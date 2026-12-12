@@ -29,17 +29,17 @@ on:
         description: 'SHA256 of checksums.txt'
         required: true
         type: string
-      notes:
-        description: 'Test notes or evidence URL'
-        required: false
+      report_json:
+        description: 'Tester report (platform, tester, environment, testedAt, steps, testedAssets with sha256)'
+        required: true
         type: string
-        default: ''
 
 env:
   GOPROXY: https://proxy.golang.org,https://goproxy.cn,direct
 
 permissions:
-  contents: read
+  # Draft releases are only visible to tokens with push access.
+  contents: write
 
 concurrency:
   group: record-release-test-${{ inputs.tag }}-${{ inputs.platform }}
@@ -49,112 +49,48 @@ jobs:
   record:
     name: Record ${{ inputs.platform }} evidence
     runs-on: ubuntu-latest
+    env:
+      PLATFORM: ${{ inputs.platform }}
+      TAG: ${{ inputs.tag }}
+      RELEASE_ID: ${{ inputs.release_id }}
+      APPROVED_MAIN_SHA: ${{ inputs.approved_main_sha }}
     steps:
-      - name: Assert main branch
+      - name: Assert dispatch from the approved main commit
         run: |
           set -euo pipefail
-          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
-            echo "ERROR: this workflow must be dispatched from main"
+          if [ "$GITHUB_REF" != "refs/heads/main" ] || [ "$GITHUB_SHA" != "$APPROVED_MAIN_SHA" ]; then
+            echo "ERROR: dispatch from main at Approved-Main-SHA"
             exit 1
           fi
 
-      - name: Validate inputs
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Download the draft assets by release ID
         run: |
           set -euo pipefail
-          PLATFORM="${{ inputs.platform }}"
-          TAG="${{ inputs.tag }}"
-          RELEASE_ID="${{ inputs.release_id }}"
-          APPROVED_SHA="${{ inputs.approved_main_sha }}"
-          CHECKSUMS_SHA256="${{ inputs.checksums_file_sha256 }}"
-
-          if [ -z "$PLATFORM" ] || [ -z "$TAG" ] || [ -z "$RELEASE_ID" ] || \
-             [ -z "$APPROVED_SHA" ] || [ -z "$CHECKSUMS_SHA256" ]; then
-            echo "ERROR: missing required input"
-            exit 1
-          fi
-
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "ERROR: invalid stable tag format: $TAG"
-            exit 1
-          fi
-
-      - name: Query release and verify metadata
-        run: |
-          set -euo pipefail
-          RELEASE_JSON=$(gh api "repos/${{ github.repository }}/releases/${{ inputs.release_id }}")
-          echo "$RELEASE_JSON" | jq '.'
-
-          RELEASE_TAG=$(echo "$RELEASE_JSON" | jq -r '.tag_name')
-          RELEASE_DRAFT=$(echo "$RELEASE_JSON" | jq -r '.draft')
-          RELEASE_PRERELEASE=$(echo "$RELEASE_JSON" | jq -r '.prerelease')
-
-          if [ "$RELEASE_TAG" != "${{ inputs.tag }}" ]; then
-            echo "ERROR: release tag mismatch"
-            exit 1
-          fi
-          if [ "$RELEASE_DRAFT" != "true" ]; then
-            echo "ERROR: release must be Draft"
-            exit 1
-          fi
-          if [ "$RELEASE_PRERELEASE" != "false" ]; then
-            echo "ERROR: stable release must not be prerelease"
-            exit 1
-          fi
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Download release assets and verify checksums
-        run: |
-          set -euo pipefail
-          mkdir -p evidence-assets
-          cd evidence-assets
-
-          gh release download "${{ inputs.tag }}" --repo "${{ github.repository }}"
-
-          if [ ! -f checksums.txt ]; then
-            echo "ERROR: checksums.txt not found in downloaded assets"
-            exit 1
-          fi
-
-          ACTUAL_CHECKSUMS_SHA256=$(sha256sum checksums.txt | awk '{print $1}')
-          if [ "$ACTUAL_CHECKSUMS_SHA256" != "${{ inputs.checksums_file_sha256 }}" ]; then
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$RELEASE_ID" =~ ^[0-9]+$ ]] || { echo "ERROR: bad tag or release ID"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            | jq -e --arg tag "$TAG" '.tag_name == $tag and .draft == true and .prerelease == false' > /dev/null
+          ./scripts/build/release-api.sh download "$GITHUB_REPOSITORY" "$RELEASE_ID" evidence-assets
+          ./scripts/build/verify-release-assets.sh evidence-assets "$TAG"
+          if [ "$(sha256sum evidence-assets/checksums.txt | awk '{print $1}')" != "$CHECKSUMS_SHA256" ]; then
             echo "ERROR: checksums.txt hash mismatch"
             exit 1
           fi
-
-          sha256sum -c checksums.txt
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHECKSUMS_SHA256: ${{ inputs.checksums_file_sha256 }}
 
-      - name: Collect tested asset names
-        id: assets
+      - name: Generate evidence JSON from the tester report
         run: |
           set -euo pipefail
-          ASSETS=$(cd evidence-assets && find . -maxdepth 1 -type f ! -name 'checksums.txt' -printf '%f\n' | sort | jq -R . | jq -s .)
-          echo "tested_assets=$ASSETS" >> "$GITHUB_OUTPUT"
-
-      - name: Generate evidence JSON
-        run: |
-          set -euo pipefail
-          TESTED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          cat > evidence.json <<EOF
-          {
-            "schemaVersion": "1.0",
-            "platform": "${{ inputs.platform }}",
-            "releaseId": "${{ inputs.release_id }}",
-            "tag": "${{ inputs.tag }}",
-            "approvedMainSha": "${{ inputs.approved_main_sha }}",
-            "checksumsFileSha256": "${{ inputs.checksums_file_sha256 }}",
-            "actor": "${{ github.actor }}",
-            "runId": "${{ github.run_id }}",
-            "runUrl": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
-            "testedAt": "$TESTED_AT",
-            "result": "PASS",
-            "testedAssetNames": ${{ steps.assets.outputs.tested_assets }},
-            "notes": "${{ inputs.notes }}"
-          }
-          EOF
-          cat evidence.json | jq '.'
+          export APPROVED_TREE=$(git rev-parse "$GITHUB_SHA^{tree}")
+          RUN_ID=$GITHUB_RUN_ID ACTOR=$GITHUB_ACTOR \
+            ./scripts/build/make-release-evidence.sh evidence-assets evidence.json
+          jq . evidence.json
+        env:
+          REPORT_JSON: ${{ inputs.report_json }}
 
       - name: Upload evidence artifact
         uses: actions/upload-artifact@v4

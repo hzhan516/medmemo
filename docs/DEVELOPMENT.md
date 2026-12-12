@@ -270,3 +270,34 @@ For the full and authoritative list, see [`Makefile`](../Makefile).
 ---
 
 *Last updated: 2026-07-14*
+
+## Release Pipeline and Evidence
+
+| Tag | Workflow | Result |
+|-----|----------|--------|
+| `vX.Y.Z-rc.N` | `build-and-release.yml` (push to `release/**`) | Public pre-release. The tag is pushed only after tests, the license check and all four builds succeed. |
+| `v0.0.0-rehearsal.N` | `release.yml` | Draft pre-release used to rehearse the stable pipeline. |
+| `vX.Y.Z` | `release.yml`, then `finalize-release.yml` | Draft until a maintainer approves the `production-release` environment. |
+
+`record-release-test.yml` stores one test run per platform. Its `report_json` input is written by the person who ran the test; the workflow checks the digests against the draft and never assumes a result:
+
+```json
+{
+  "platform": "windows-11",
+  "tester": "name or handle",
+  "environment": { "os": "Windows 11", "version": "24H2", "level": "physical" },
+  "testedAt": "2026-12-20T10:00:00Z",
+  "steps": [
+    { "name": "install", "result": "PASS" },
+    { "name": "launch", "result": "PASS" },
+    { "name": "upgrade", "result": "PASS" },
+    { "name": "rollback", "result": "PASS" },
+    { "name": "restart", "result": "PASS" }
+  ],
+  "testedAssets": [{ "name": "MedMemoSetup.exe", "sha256": "<digest>" }]
+}
+```
+
+`level` is one of `physical`, `vm`, `container`, `ci`. `finalize-release.yml` additionally requires immutable releases to be enabled (reading that setting needs a `RELEASE_ADMIN_TOKEN` secret with `administration:read`) and no open `P0`/`P1` issue without the `frozen` label.
+
+Before and after publishing, `scripts/build/verify_release_display.py --help` checks the release page and downloads every asset without installing it. `scripts/cleanup-releases.sh` only prints an inventory; it cannot delete.
