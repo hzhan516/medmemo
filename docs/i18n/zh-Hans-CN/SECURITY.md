@@ -27,6 +27,8 @@ MedMemo 的核心设计原则是**数据本地优先**：
 - **DuckDB / Kùzǔ**：仅为 v2+ 规划存根，v1.x 运行时不启用
 - **密钥管理**：API Key、加密密钥存储在平台密钥环中（macOS Keychain / Windows DPAPI / Linux Secret Service）
 
+升级数据库结构前，会在同一目录生成副本 `medmemo.db.v<旧版本>.bak`，用同一密钥加密，仅所有者可读。只保留最近一份。副本包含升级时数据库中的全部内容（包括之后删除的记录），如需彻底清除请删除该文件。回退方法：关闭 MedMemo，用副本替换 `medmemo.db`，再运行旧版本。
+
 ### 不收集的数据
 
 MedMemo **不会**将以下数据上传到任何服务器：

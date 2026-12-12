@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -135,8 +137,101 @@ func (c *SQLCipherConnector) Close() error {
 
 // Migrate 执行版本化数据库迁移，复用 SQLiteConnector 的 schema 逻辑。
 func (c *SQLCipherConnector) Migrate(ctx context.Context) error {
+	if err := c.backupBeforeUpgrade(ctx); err != nil {
+		return fmt.Errorf("failed to back up database before upgrade: %w", err)
+	}
 	// SQLCipher 的 schema 和 SQLite 完全一致，直接复用现有迁移
 	return migrateSQLiteSchema(ctx, c.db)
+}
+
+// backupBeforeUpgrade 在结构升级前留一份同密钥加密的副本，使升级可回退。
+// 只保留最近一份：更早的副本会让用户已删除的健康数据长期滞留。
+func (c *SQLCipherConnector) backupBeforeUpgrade(ctx context.Context) error {
+	var version int
+	if err := c.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return fmt.Errorf("failed to read schema version: %w", err)
+	}
+	if version == 0 || version >= migrations[len(migrations)-1].version {
+		return nil
+	}
+
+	target := fmt.Sprintf("%s.v%d.bak", c.path, version)
+	// 上次升级中断时已有的副本更接近原始状态，不覆盖
+	if _, err := os.Stat(target); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("failed to check existing backup: %w", err)
+	}
+
+	// 先写临时文件再改名，避免中断后把残缺文件当成备份
+	partial := target + ".partial"
+	if err := os.Remove(partial); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("failed to remove partial backup: %w", err)
+	}
+	if err := c.copyWhileWriteLocked(ctx, partial); err != nil {
+		return fmt.Errorf("failed to copy database: %w", err)
+	}
+	if err := os.Rename(partial, target); err != nil {
+		return fmt.Errorf("failed to finalize backup: %w", err)
+	}
+	return removeOtherBackups(c.path, target)
+}
+
+// copyWhileWriteLocked 持写锁复制数据库文件（密文原样复制）。
+// 内置 SQLite 版本不支持 VACUUM INTO；DELETE 日志模式下无写事务时主文件即完整快照。
+func (c *SQLCipherConnector) copyWhileWriteLocked(ctx context.Context, target string) (err error) {
+	conn, err := c.db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to reserve a connection: %w", err)
+	}
+	defer func() { err = errors.Join(err, conn.Close()) }()
+
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return fmt.Errorf("failed to lock database: %w", err)
+	}
+	defer func() {
+		_, unlockErr := conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		err = errors.Join(err, unlockErr)
+	}()
+	return copyPrivateFile(c.path, target)
+}
+
+func copyPrivateFile(source, target string) (err error) {
+	in, err := os.Open(source)
+	if err != nil {
+		return fmt.Errorf("failed to open source: %w", err)
+	}
+	defer func() { err = errors.Join(err, in.Close()) }()
+
+	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("failed to create copy: %w", err)
+	}
+	defer func() { err = errors.Join(err, out.Close()) }()
+
+	if _, err := io.Copy(out, in); err != nil {
+		return fmt.Errorf("failed to copy: %w", err)
+	}
+	if err := out.Sync(); err != nil {
+		return fmt.Errorf("failed to sync copy: %w", err)
+	}
+	return nil
+}
+
+func removeOtherBackups(dbPath, keep string) error {
+	old, err := filepath.Glob(dbPath + ".v*.bak")
+	if err != nil {
+		return fmt.Errorf("failed to list old backups: %w", err)
+	}
+	for _, path := range old {
+		if path == keep {
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			return fmt.Errorf("failed to remove old backup: %w", err)
+		}
+	}
+	return nil
 }
 
 // getOrCreateKey 从 secret.Store 获取数据库密钥，不存在则生成并存储。
@@ -621,17 +716,34 @@ func applyMigrationsUpTo(ctx context.Context, db *sql.DB, target int) error {
 		if version >= m.version {
 			continue
 		}
-		if _, err := db.ExecContext(ctx, m.sql); err != nil {
-			return fmt.Errorf("failed to apply migration v%d: %w", m.version, err)
-		}
-		// PRAGMA 不支持参数化，使用 strconv 避免 fmt.Sprintf 拼接
-		pragmaSQL := "PRAGMA user_version = " + strconv.Itoa(m.version)
-		if _, err := db.ExecContext(ctx, pragmaSQL); err != nil {
-			return fmt.Errorf("failed to update schema version to v%d: %w", m.version, err)
+		if err := applyMigration(ctx, db, m); err != nil {
+			return err
 		}
 		version = m.version
 	}
 
+	return nil
+}
+
+// applyMigration 把单步结构变更和版本号放在同一事务里：
+// 中断后不会留下半套结构导致重试时永远失败。
+func applyMigration(ctx context.Context, db *sql.DB, m schemaMigration) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin migration v%d: %w", m.version, err)
+	}
+	defer func() { _ = tx.Rollback() }() // 提交成功后为空操作
+
+	if _, err := tx.ExecContext(ctx, m.sql); err != nil {
+		return fmt.Errorf("failed to apply migration v%d: %w", m.version, err)
+	}
+	// PRAGMA 不支持参数化，使用 strconv 避免 fmt.Sprintf 拼接
+	if _, err := tx.ExecContext(ctx, "PRAGMA user_version = "+strconv.Itoa(m.version)); err != nil {
+		return fmt.Errorf("failed to update schema version to v%d: %w", m.version, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit migration v%d: %w", m.version, err)
+	}
 	return nil
 }
 

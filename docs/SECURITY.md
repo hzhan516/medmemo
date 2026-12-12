@@ -27,6 +27,8 @@ MedMemo's core design principle is **data-local-first**:
 - **DuckDB / Kùzǔ**: v2+ planning stubs only; these stores are not active in v1.x runtime.
 - **Key Management**: API Keys and encryption keys are stored in the platform keyring (macOS Keychain / Windows DPAPI / Linux Secret Service).
 
+Before a schema upgrade the database is copied to `medmemo.db.v<old-version>.bak` next to it, encrypted with the same key and readable only by the owner. Only the latest copy is kept. It contains everything the database held at upgrade time, including records deleted later, so delete the file if you need those records gone. To roll back, close MedMemo, replace `medmemo.db` with the copy and run the previous version.
+
 ### Data We Do Not Collect
 
 MedMemo **will never** upload the following data to any server:
