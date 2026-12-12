@@ -41,5 +41,16 @@ describe('ModelSwitcher selection', () => {
     })
     render(<ModelSwitcher />, { wrapper: MemoryRouter })
     expect(useSettingsStore.getState().activeProviderId).toBe('prov_2')
+    expect(screen.getByTestId('ms-current-name')).toHaveTextContent('Model B')
+  })
+
+  it('names the configured model even when its only provider fails the health check', async () => {
+    useSettingsStore.setState({
+      activeProviderId: null,
+      activeModelId: null,
+      providerHealthStatus: { prov_1: 'red' },
+    })
+    render(<ModelSwitcher />, { wrapper: MemoryRouter })
+    await waitFor(() => expect(screen.getByTestId('ms-current-name')).toHaveTextContent('Model A'))
   })
 })
