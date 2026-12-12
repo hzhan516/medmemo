@@ -19,7 +19,7 @@ jobs:
           go-version-file: 'go.mod'
 
       - name: Download Go modules
-        run: GOTOOLCHAIN=go1.26.4 go mod download all
+        run: go mod download all
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -69,7 +69,7 @@ jobs:
 
       - name: Verify licenses are up-to-date
         id: licenses_drift
-        run: git diff --exit-code THIRD_PARTY_LICENSES.md
+        run: git diff --exit-code THIRD_PARTY_LICENSES.md docs/i18n/zh-Hans-CN/THIRD_PARTY_LICENSES.md
         continue-on-error: true
 
       - name: Produce health report

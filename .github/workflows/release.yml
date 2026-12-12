@@ -68,13 +68,13 @@ jobs:
         run: cd web && npm ci
 
       - name: Download Go modules
-        run: GOTOOLCHAIN=go1.26.4 go mod download all
+        run: go mod download all
 
       - name: Generate licenses
         run: make licenses
 
       - name: Verify no license drift
-        run: git diff --exit-code THIRD_PARTY_LICENSES.md
+        run: git diff --exit-code THIRD_PARTY_LICENSES.md docs/i18n/zh-Hans-CN/THIRD_PARTY_LICENSES.md
 
   build:
     name: Build ${{ matrix.platform }}

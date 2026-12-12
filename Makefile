@@ -1,9 +1,5 @@
 .PHONY: all dev build test lint wire clean install-tools docs docs-check licenses fmt
 
-# 强制使用项目要求的 Go 工具链，避免本地旧版本导致解析 go.mod 失败
-GOTOOLCHAIN ?= go1.26.4
-export GOTOOLCHAIN
-
 # 版本号从 wails.json 读取（单一来源，使用 JSON 解析器而非 grep/sed）
 VERSION ?= $(shell go run scripts/read-version.go wails.json)
 LDFLAGS := -ldflags "-s -w -X main.version=v$(VERSION)"

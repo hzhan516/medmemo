@@ -90,7 +90,7 @@ jobs:
         run: node scripts/check-version-consistency.js
 
       - name: Check TODO issue references
-        run: node --test scripts/check-todo-issues.test.js && node scripts/check-todo-issues.js
+        run: node --test scripts/*.test.js && node scripts/check-todo-issues.js
 
   unit-test:
     name: Unit Test
