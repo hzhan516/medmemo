@@ -17,6 +17,7 @@ import (
 // Startup 是 Wails 启动回调，在前端加载完成后调用。
 func (a *WailsApp) Startup(ctx context.Context) {
 	a.ctx = ctx
+	go a.runExtractions(ctx) // 同时续跑上次未完成的提取任务
 
 	// 校验前端嵌入资源是否完整（编译时 embed，运行时读取）
 	if err := validateEmbeddedAssets(); err != nil {

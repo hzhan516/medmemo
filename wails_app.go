@@ -73,6 +73,9 @@ type WailsApp struct {
 
 	// 会话压缩服务（M01-会话压缩）
 	compressionService *usecase.CompressionService
+	extractionRepo     repository.ExtractionJobRepository
+	extractionQueue    *usecase.ExtractionQueue
+	extractionKick     chan struct{}
 }
 
 // NewWailsApp 构造函数，供 Wire 调用。
@@ -103,8 +106,9 @@ func NewWailsApp(
 	contextLengthResolver *usecase.ContextLengthResolver,
 	contextEstimator *usecase.ContextEstimator,
 	compressionService *usecase.CompressionService,
+	extractionRepo repository.ExtractionJobRepository,
 ) *WailsApp {
-	return &WailsApp{
+	app := &WailsApp{
 		chatOrchestrator:      chat,
 		memoryRetriever:       mem,
 		config:                cfg,
@@ -134,7 +138,11 @@ func NewWailsApp(
 		contextLengthResolver: contextLengthResolver,
 		contextEstimator:      contextEstimator,
 		compressionService:    compressionService,
+		extractionRepo:        extractionRepo,
+		extractionKick:        make(chan struct{}, 1),
 	}
+	app.extractionQueue = app.newExtractionQueue(extractionRepo)
+	return app
 }
 
 // --- Onboarding 向导相关绑定方法 ---

@@ -23,6 +23,7 @@ export function MemoryPage() {
     getMemories,
     getPendingReviews,
     getMemoryStats,
+    retryFailedExtractions,
     searchMemories,
     approveFact,
     rejectFact,
@@ -79,6 +80,15 @@ export function MemoryPage() {
   useEffect(() => {
     loadItems()
   }, [loadItems])
+
+  const handleRetryExtractions = async () => {
+    try {
+      await retryFailedExtractions()
+      await loadStats()
+    } catch (err) {
+      console.error('Failed to retry extractions:', err)
+    }
+  }
 
   const handleApprove = async (factID: string) => {
     try {
@@ -154,6 +164,15 @@ export function MemoryPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {stats && stats.failed > 0 && (
+        <div role="status" className="flex items-center justify-between gap-3 p-3 rounded-xl border border-amber-500/50 text-sm">
+          <span>{stats.failed} 条消息未能提取记忆，原文仍在对话中。</span>
+          <button onClick={handleRetryExtractions} className="px-3 py-1.5 rounded-md bg-primary text-primary-foreground">
+            重试
+          </button>
         </div>
       )}
 

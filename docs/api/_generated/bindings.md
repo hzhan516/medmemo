@@ -78,6 +78,12 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `GetEmbeddingStatus` | `() (*EmbeddingStatusResponse, error)` | GetEmbeddingStatus 获取本地 Embedding 模型状态。 |
 | `OpenEmbeddingModelDir` | `() error` | OpenEmbeddingModelDir 打开 Embedding 模型所在目录。 使用平台特定命令打开文件管理器，比 BrowserOpenURL 更可靠。 |
 
+## `wails_app_extraction.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `RetryFailedExtractions` | `() error` | RetryFailedExtractions 让提取失败的消息重新排队。 |
+
 ## `wails_app_fact_confirm.go`
 
 | Method | Signature | Description |
@@ -117,7 +123,7 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 |--------|-----------|-------------|
 | `ApproveFact` | `(factID string) error` | ApproveFact 审核通过指定事实。 |
 | `DeleteMemory` | `(factID string) error` | DeleteMemory 删除指定记忆（级联删除关联嵌入）。 |
-| `GetMemories` | `(limit int, offset int) ([]MemoryItem, error)` | GetMemories 分页获取已审批的记忆列表。 |
+| `GetMemories` | `(limit int, offset int) ([]MemoryItem, error)` | GetMemories 按创建时间倒序分页获取记忆，包含已审批、待审核与已拒绝。 |
 | `GetMemoriesBySession` | `(sessionID string) ([]MemoryItem, error)` | GetMemoriesBySession 按会话 ID 获取关联的已审批记忆。 |
 | `GetMemoryByID` | `(factID string) (MemoryItem, error)` | GetMemoryByID 按 ID 获取单条记忆详情。 |
 | `GetMemoryStats` | `() (MemoryStats, error)` | GetMemoryStats 获取记忆审核统计。 |

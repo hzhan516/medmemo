@@ -468,6 +468,13 @@ export const MockWailsApp = {
   SendMessage: (req: SendMessageRequest) => resolveHandler('SendMessage', defaultSendMessage)(req),
   SendMessageStream: (req: SendMessageRequest) => resolveHandler('SendMessageStream', defaultSendMessageStream)(req),
   StopGeneration: () => resolveHandler('StopGeneration', defaultStopGeneration)(),
+  GetMemoryStats: () =>
+    resolveHandler('GetMemoryStats', async () => ({ total: 0, approved: 0, rejected: 0, pending: 0, failed: 0 }))(),
+  GetMemories: (limit: number, offset: number) =>
+    resolveHandler('GetMemories', async (_l: number, _o: number) => [])(limit, offset),
+  GetPendingReviews: (limit: number, offset: number) =>
+    resolveHandler('GetPendingReviews', async (_l: number, _o: number) => [])(limit, offset),
+  RetryFailedExtractions: () => resolveHandler('RetryFailedExtractions', async (): Promise<void> => {})(),
   ResolveFactConfirmation: (req: unknown) =>
     resolveHandler('ResolveFactConfirmation', async (_req: unknown): Promise<void> => {})(req),
   GetConversations: () => resolveHandler('GetConversations', defaultGetConversations)(),

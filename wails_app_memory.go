@@ -30,6 +30,7 @@ type MemoryStats struct {
 	Approved int64 `json:"approved"`
 	Rejected int64 `json:"rejected"`
 	Pending  int64 `json:"pending"`
+	Failed   int64 `json:"failed"` // 提取失败、不再自动重试的消息数
 }
 
 // maskSensitiveText 对敏感文本做展示层打码：长度大于 7 个 rune 时保留前 3、后 4，
@@ -321,7 +322,14 @@ func (a *WailsApp) GetMemoryStats() (MemoryStats, error) {
 	if err != nil {
 		return MemoryStats{}, fmt.Errorf("failed to get memory stats: %w", err)
 	}
+	var failed int
+	if a.extractionRepo != nil {
+		if failed, err = a.extractionRepo.CountExtractionJobs(ctx, true); err != nil {
+			return MemoryStats{}, fmt.Errorf("failed to count failed extractions: %w", err)
+		}
+	}
 	return MemoryStats{
+		Failed:   int64(failed),
 		Total:    total,
 		Approved: approved,
 		Rejected: rejected,

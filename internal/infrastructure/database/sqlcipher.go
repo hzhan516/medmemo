@@ -700,6 +700,29 @@ var migrations = []schemaMigration{
 		ALTER TABLE extracted_facts ADD COLUMN observed_at INTEGER;
 		`,
 	},
+	{
+		version: 17,
+		sql: `
+		-- v1.1.10 D6: 事实提取任务落库，重试与死信可追踪。
+		CREATE TABLE extraction_jobs (
+			job_id TEXT PRIMARY KEY,
+			conversation_id TEXT NOT NULL,
+			content TEXT NOT NULL,
+			provider_id TEXT NOT NULL,
+			attempts INTEGER NOT NULL DEFAULT 0,
+			dead INTEGER NOT NULL DEFAULT 0,
+			last_error TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL,
+			next_attempt_at INTEGER NOT NULL
+		);
+		-- 会话删除（软删或硬删）时，排队中的原文一并清除。
+		CREATE TRIGGER extraction_jobs_soft_delete AFTER UPDATE OF deleted_at ON conversations
+		WHEN NEW.deleted_at IS NOT NULL
+		BEGIN DELETE FROM extraction_jobs WHERE conversation_id = NEW.id; END;
+		CREATE TRIGGER extraction_jobs_hard_delete AFTER DELETE ON conversations
+		BEGIN DELETE FROM extraction_jobs WHERE conversation_id = OLD.id; END;
+		`,
+	},
 }
 
 // applyMigrationsUpTo 将 schema 迁移应用到指定目标版本（含），供测试构造历史版本 fixture

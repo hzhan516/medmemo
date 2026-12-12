@@ -258,6 +258,10 @@ export function ResolveMaxContextLength(arg1, arg2) {
   return window['go']['main']['WailsApp']['ResolveMaxContextLength'](arg1, arg2);
 }
 
+export function RetryFailedExtractions() {
+  return window['go']['main']['WailsApp']['RetryFailedExtractions']();
+}
+
 export function ResolveFactConfirmation(arg1) {
   return window['go']['main']['WailsApp']['ResolveFactConfirmation'](arg1);
 }

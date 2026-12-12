@@ -233,6 +233,10 @@ export function useWails() {
     return await WailsApp.RejectFact(factID)
   }, [])
 
+  const retryFailedExtractions = useCallback(async (): Promise<void> => {
+    return await WailsApp.RetryFailedExtractions()
+  }, [])
+
   const getMemoryStats = useCallback(async (): Promise<main.MemoryStats> => {
     return await WailsApp.GetMemoryStats()
   }, [])
@@ -332,6 +336,7 @@ export function useWails() {
     approveFact,
     rejectFact,
     getMemoryStats,
+    retryFailedExtractions,
     getMemoriesBySession,
     setMemoryInjectionEnabled,
     setSessionMemoryInjection,

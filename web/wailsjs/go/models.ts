@@ -463,6 +463,7 @@ export namespace main {
 	    approved: number;
 	    rejected: number;
 	    pending: number;
+	    failed: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new MemoryStats(source);
@@ -474,6 +475,7 @@ export namespace main {
 	        this.approved = source["approved"];
 	        this.rejected = source["rejected"];
 	        this.pending = source["pending"];
+	        this.failed = source["failed"];
 	    }
 	}
 	export class MessageResponse {

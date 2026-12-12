@@ -81,7 +81,8 @@ func TestApplyMigrations_FailedStepLeavesNoPartialSchema(t *testing.T) {
 
 	original := migrations
 	defer func() { migrations = original }()
-	migrations = append(original[:len(original):len(original)], schemaMigration{
+	migrations = append([]schemaMigration(nil), original...)
+	migrations = append(migrations, schemaMigration{
 		version: latest + 1,
 		sql:     "CREATE TABLE half_done (id INTEGER); INSERT INTO no_such_table VALUES (1);",
 	})
