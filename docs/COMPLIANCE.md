@@ -67,6 +67,11 @@ The de-identification strength is user-configurable and applied only to cloud re
 | **strict** | De-identifies **all** user messages; adds an L1.5 deterministic fallback stage (birth dates, age+name, addresses, medical/record numbers, license plates, passport numbers, IP addresses); and runs L2 NER at a **lower confidence threshold of 0.5** for higher recall. |
 | **off** | Skips outbound de-identification entirely. Only for users who explicitly accept the informed risk. |
 
+At both `standard` and `strict`, everything else that leaves the device with the request (earlier turns,
+system context, approved memory facts and knowledge snippets) also goes through the pipeline, and its
+placeholders are replaced by an irreversible marker. Injected memory or knowledge that cannot be
+de-identified is dropped; an earlier turn falls back to L1-only masking.
+
 **Strict NER 0.5 threshold — rationale and trade-off.** Strict mode prioritizes recall to minimize
 outbound PII: lowering the threshold from 0.75 to 0.5 captures more low-confidence candidate entities.
 The trade-off is reduced precision and possible over-masking. Because L2/strict masking uses

@@ -752,7 +752,7 @@ func TestInjectMemories_Authoritative(t *testing.T) {
 	result = injectMemories(msgs, memories)
 	require.Len(t, result, 2)
 	assert.Equal(t, models.RoleSystem, result[0].Role)
-	assert.Contains(t, result[0].Content, "- 用户 体重是 110kg")
+	assert.Contains(t, result[0].Content, "- 用户 体重是 110kg（录入日期未知）")
 	assert.Contains(t, result[0].Content, "你是健康信息助手")
 
 	result = injectMemories(msgs, nil)
@@ -785,21 +785,6 @@ func TestInjectMemories_SensitiveExcluded(t *testing.T) {
 	result = injectMemories(msgs, []*entity.HealthMemory{{Content: "用户 手机 13800138000", IsSensitive: true}})
 	require.Len(t, result, 1)
 	assert.Equal(t, models.RoleUser, result[0].Role)
-}
-
-func TestCitationSourceType(t *testing.T) {
-	t.Parallel()
-
-	assert.Equal(t, entity.SourceMedicalGuideline, citationSourceType(entity.KnowledgeCitation{
-		Title: "高血压诊疗指南",
-	}))
-	assert.Equal(t, entity.SourceMedicalGuideline, citationSourceType(entity.KnowledgeCitation{
-		Source: "expert consensus",
-	}))
-	assert.Equal(t, entity.SourceEvidenceDB, citationSourceType(entity.KnowledgeCitation{
-		Title:  "健康科普",
-		Source: "local-kb",
-	}))
 }
 
 // TestIsLocalProvider 验证本地 provider 判断。
@@ -1402,12 +1387,12 @@ func TestChatOrchestrator_Strict_MasksAllUserMessages(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, mock.lastMessages, 3)
 	assert.Equal(t, "[MASKED]", mock.lastMessages[0].Content, "严格级应脱敏首条用户消息")
-	assert.Equal(t, "助手回复", mock.lastMessages[1].Content, "助手消息不脱敏")
+	assert.Equal(t, "[MASKED]", mock.lastMessages[1].Content, "助手回复可能带回还原出的原文，出网前同样处理")
 	assert.Equal(t, "[MASKED]", mock.lastMessages[2].Content, "严格级应脱敏末条用户消息")
 }
 
-// TestChatOrchestrator_Standard_MasksLastUserMessageOnly 验证标准级仅脱敏最后一条用户消息。
-func TestChatOrchestrator_Standard_MasksLastUserMessageOnly(t *testing.T) {
+// TestChatOrchestrator_Standard_MasksHistoryToo 验证标准级下历史轮次不会以原文出网。
+func TestChatOrchestrator_Standard_MasksHistoryToo(t *testing.T) {
 	t.Parallel()
 	mock := &mockLLMClient{chatReply: "收到"}
 	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
@@ -1427,8 +1412,8 @@ func TestChatOrchestrator_Standard_MasksLastUserMessageOnly(t *testing.T) {
 	_, err := orch.Execute(context.Background(), req)
 	require.NoError(t, err)
 	require.Len(t, mock.lastMessages, 3)
-	assert.Equal(t, "第一条含隐私", mock.lastMessages[0].Content, "标准级不脱敏首条用户消息")
-	assert.Equal(t, "[MASKED]", mock.lastMessages[2].Content, "标准级仅脱敏末条用户消息")
+	assert.Equal(t, "[MASKED]", mock.lastMessages[0].Content, "历史用户消息不得原文出网")
+	assert.Equal(t, "[MASKED]", mock.lastMessages[2].Content, "当前问题已脱敏")
 }
 
 // TestChatOrchestrator_Strict_FailClosed_Degrades 验证严格级脱敏失败时 fail-closed 降级，

@@ -19,6 +19,8 @@ const (
 	SourceEvidenceDB SourceType = "evidence_db"
 	// SourceKnowledgeGraph 医学知识图谱。
 	SourceKnowledgeGraph SourceType = "knowledge_graph"
+	// SourceUserDocument 用户自行导入、未经核验的资料。
+	SourceUserDocument SourceType = "user_document"
 	// SourceLLMInternal LLM 内部推理，最低可信度。
 	SourceLLMInternal SourceType = "llm_internal"
 )
@@ -28,6 +30,7 @@ var baseConfidenceMap = map[SourceType]float64{
 	SourceMedicalGuideline: 0.95,
 	SourceEvidenceDB:       0.85,
 	SourceKnowledgeGraph:   0.75,
+	SourceUserDocument:     0.70,
 	SourceLLMInternal:      0.60,
 }
 

@@ -298,11 +298,22 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 		}
 	}
 
+	// 脱敏只覆盖了部分消息；历史轮次和后续注入的上下文在出网前同样必须处理。
+	redact := func(string) (string, bool) { return "", false }
+	outbound := !local && c.deidPipeline != nil && req.DesensitizationLevel != models.DesensitizationOff
+	if outbound {
+		redact = func(text string) (string, bool) { return c.redactForCloud(ctx, text, req.DesensitizationLevel) }
+		messages = redactEarlierTurns(messages, req.DesensitizationLevel, redact)
+	}
+
 	// 记忆检索（对脱敏后的内容检索，避免敏感信息进入 query）
 	if c.memoryRetriever != nil {
 		lastIdx := findLastUserMessage(messages)
 		if lastIdx >= 0 {
 			memories, _ := c.memoryRetriever.RetrieveForContext(ctx, messages[lastIdx].Content, string(req.ConversationID), 3)
+			if outbound {
+				memories = redactMemories(memories, redact)
+			}
 			if len(memories) > 0 {
 				messages = injectMemories(messages, memories)
 			}
@@ -318,8 +329,11 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 			if err == nil && len(results) > 0 {
 				builtCitations, snippets, _ := c.citationBuilder.Build(ctx, results, 3)
 				citations = builtCitations
+				if outbound {
+					snippets = redactAll(snippets, redact)
+				}
 				if len(snippets) > 0 {
-					knowledgeCtx := "以下是与当前问题相关的医学知识片段，供你参考（不对外展示）：\n" + strings.Join(snippets, "\n")
+					knowledgeCtx := "以下是用户本地导入、未经医学核验的资料片段，仅供参考（不对外展示）：\n" + strings.Join(snippets, "\n")
 					messages = injectSystemPrefix(messages, knowledgeCtx)
 				}
 			}
@@ -567,7 +581,8 @@ func (c *ChatOrchestrator) calculateConfidence(ctx context.Context, reply string
 	var sources []entity.KnowledgeSource
 	if len(citations) > 0 {
 		for _, ci := range citations {
-			sources = append(sources, c.confidenceAggregator.tagger.Tag(citationSourceType(ci), ci.Title))
+			// 导入内容没有经过核验的出处；标题和格式不能抬高其来源等级。
+			sources = append(sources, c.confidenceAggregator.tagger.Tag(entity.SourceUserDocument, ci.Title))
 		}
 	} else {
 		sources = []entity.KnowledgeSource{
@@ -621,16 +636,6 @@ func (c *ChatOrchestrator) calculateConfidence(ctx context.Context, reply string
 	)
 	result.Citations = citations
 	return result
-}
-
-// citationSourceType 根据引用标题/来源推断置信度来源类型。
-func citationSourceType(ci entity.KnowledgeCitation) entity.SourceType {
-	lower := strings.ToLower(ci.Title + " " + ci.Source)
-	if strings.Contains(lower, "指南") || strings.Contains(lower, "guideline") ||
-		strings.Contains(lower, "共识") || strings.Contains(lower, "consensus") {
-		return entity.SourceMedicalGuideline
-	}
-	return entity.SourceEvidenceDB
 }
 
 // resolveLLMClient 根据 ProviderID 从 store 查找配置并动态创建 LLMClient。
