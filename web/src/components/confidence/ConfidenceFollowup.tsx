@@ -12,8 +12,8 @@ interface ConfidenceFollowupProps {
  *
  * 触发条件：
  * - C 级 (50-69%)：💡 提示块，列出缺失信息帮助更准确判断
- * - D 级 (30-49%)：❗ 警告块，建议尽快就医
- * - E 级 (0-29%)：🚫 危险块，必须就医
+ * - D 级 (30-49%)：❗ 警告块，信息有限
+ * - E 级 (0-29%)：🚫 危险块，无法评估
  *
  * 缺失信息项为可点击按钮，点击后自动填入输入框。
  */
@@ -107,7 +107,7 @@ function getTitle(level: ConfidenceLevel): string {
     case 'C':
       return '以下信息可以帮助我更准确判断'
     case 'D':
-      return '信息不足，建议尽快就医'
+      return '信息有限'
     case 'E':
       return 'AI 无法提供有效建议'
     default:
@@ -120,9 +120,9 @@ function getDescription(level: ConfidenceLevel): string {
     case 'C':
       return '补充这些信息后，我可以给出更准确的建议。'
     case 'D':
-      return '不要自行判断，请尽快就医寻求专业帮助。'
+      return '不要自行判断，建议向医生咨询。'
     case 'E':
-      return '请立即就医，AI 无法根据现有信息提供有效建议。'
+      return '现有信息无法评估，请向医生咨询。'
     default:
       return ''
   }

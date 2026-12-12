@@ -85,7 +85,7 @@ func TestConfidenceAggregator_Calculate_LowScore(t *testing.T) {
 	// 各项均低分，应得到 E 级
 	assert.Less(t, result.OverallScore, 30.0)
 	assert.Equal(t, entity.ConfidenceLevelE, result.Level)
-	assert.Equal(t, "必须就医", result.Suggestion)
+	assert.Equal(t, "信息不足，无法评估，请咨询医生", result.Suggestion)
 }
 
 func TestConfidenceAggregator_Calculate_EmergencyOverride(t *testing.T) {

@@ -125,10 +125,10 @@ func generateExplanation(score float64, missing []string) string {
 		if score >= 50 {
 			return fmt.Sprintf("您未提供%s，补充这些信息可以提高判断准确性。", items)
 		}
-		return fmt.Sprintf("信息不足：缺少%s，强烈建议补充后再次咨询或尽快就医。", items)
+		return fmt.Sprintf("信息不足：缺少%s，建议补充后再次咨询，或向医生咨询。", items)
 	}
 	if score >= 30 {
-		return "信息不足或情况复杂，建议尽快就医，不要自行判断。"
+		return "信息不足或情况复杂，建议向医生咨询，不要自行判断。"
 	}
-	return "AI 无法提供有效建议，请立即就医。"
+	return "现有信息无法评估，请向医生咨询。"
 }

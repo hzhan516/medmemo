@@ -175,8 +175,8 @@ func TestConfidenceLevel_Suggestion(t *testing.T) {
 		{ConfidenceLevelA, "可作为参考"},
 		{ConfidenceLevelB, "建议与医生讨论"},
 		{ConfidenceLevelC, "仅供参考，强烈建议咨询医生"},
-		{ConfidenceLevelD, "建议尽快就医"},
-		{ConfidenceLevelE, "必须就医"},
+		{ConfidenceLevelD, "信息有限，建议咨询医生"},
+		{ConfidenceLevelE, "信息不足，无法评估，请咨询医生"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.level.String(), func(t *testing.T) {
@@ -248,4 +248,14 @@ func TestAccuracyStats_Accuracy_ZeroTotal(t *testing.T) {
 	}
 	// 冷启动默认基准值 0.75
 	assert.InDelta(t, 0.75, stats.Accuracy(), 0.001)
+}
+
+// 低分只表示信息不足，紧急程度由独立的紧急检测决定。
+func TestLowScoreNeverDemandsMedicalVisit(t *testing.T) {
+	for _, level := range []ConfidenceLevel{ConfidenceLevelA, ConfidenceLevelB, ConfidenceLevelC, ConfidenceLevelD, ConfidenceLevelE, ""} {
+		s := level.Suggestion()
+		for _, urgent := range []string{"必须", "尽快就医", "立即就医"} {
+			assert.NotContains(t, s, urgent, "level %q", level)
+		}
+	}
 }

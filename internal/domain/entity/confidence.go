@@ -182,11 +182,11 @@ func (cl ConfidenceLevel) Suggestion() string {
 	case ConfidenceLevelC:
 		return "仅供参考，强烈建议咨询医生"
 	case ConfidenceLevelD:
-		return "建议尽快就医"
+		return "信息有限，建议咨询医生"
 	case ConfidenceLevelE:
-		return "必须就医"
+		return "信息不足，无法评估，请咨询医生"
 	default:
-		return "必须就医"
+		return "信息不足，无法评估，请咨询医生"
 	}
 }
 

@@ -117,7 +117,7 @@ func TestConfidenceAggregator_Calculate_Boundary_At0(t *testing.T) {
 	agg := NewConfidenceAggregator()
 	result := agg.CalculateWithRawScore(0.0, []string{})
 	assert.Equal(t, entity.ConfidenceLevelE, result.Level)
-	assert.Equal(t, "必须就医", result.Suggestion)
+	assert.Equal(t, "信息不足，无法评估，请咨询医生", result.Suggestion)
 }
 
 // TestConfidenceAggregator_Calculate_ExplanationHighScore 验证高分解释文本。
@@ -141,7 +141,7 @@ func TestConfidenceAggregator_Calculate_ExplanationLowScoreNoMissing(t *testing.
 	t.Parallel()
 	agg := NewConfidenceAggregator()
 	result := agg.CalculateWithRawScore(40.0, []string{})
-	assert.Contains(t, result.Explanation, "尽快就医")
+	assert.Contains(t, result.Explanation, "向医生咨询")
 }
 
 // TestKnowledgeSourceTagger_Tag_UnknownSourceDefaults 验证未知来源降级为 llm_internal。

@@ -50,8 +50,8 @@ export const levelSuggestion: Record<ConfidenceLevel, string> = {
   A: '可作为参考',
   B: '建议与医生讨论',
   C: '仅供参考，强烈建议咨询医生',
-  D: '建议尽快就医',
-  E: '必须就医',
+  D: '信息有限，建议咨询医生',
+  E: '信息不足，无法评估，请咨询医生',
 }
 
 export const dimensionLabels: Record<keyof ConfidenceBreakdown, string> = {
