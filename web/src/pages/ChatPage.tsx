@@ -206,7 +206,7 @@ export function ChatPage() {
         <ChatInput
           ref={chatInputRef}
           onSend={sendMessage}
-          onStop={stopGeneration}
+          onStop={pendingFacts.length > 0 ? cancelFactConfirmation : stopGeneration}
           onNewConversation={handleNewConversation}
           isLoading={isStreaming}
           blockedByEmergency={inputBlockedByEmergency}
