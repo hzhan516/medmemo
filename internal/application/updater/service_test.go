@@ -540,3 +540,21 @@ func TestServiceDownloadUpdate_AppImageExecutablePermission(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0755), stat.Mode().Perm())
 }
+
+// A release picked by tag still has to respect the channel and never downgrade.
+func TestServiceGetUpdateInfoByVersionGuards(t *testing.T) {
+	for name, tc := range map[string]struct {
+		current string
+		info    entity.UpdateInfo
+	}{
+		"prerelease on the stable channel": {"v1.1.9", entity.UpdateInfo{Version: "v1.1.10-rc.1", Prerelease: true}},
+		"downgrade":                        {"v1.1.10", entity.UpdateInfo{Version: "v1.1.3"}},
+		"already installed":                {"v1.1.10", entity.UpdateInfo{Version: "v1.1.10"}},
+	} {
+		info := tc.info
+		svc := NewService(&mockUpdater{tagInfo: &info}, &mockInstaller{}, models.ChannelStable)
+		if _, err := svc.GetUpdateInfoByVersion(context.Background(), tc.current, info.Version); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
