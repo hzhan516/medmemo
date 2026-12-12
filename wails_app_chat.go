@@ -480,7 +480,7 @@ func (a *WailsApp) StopGeneration() {
 // GenerateTitle 异步生成本地会话标题，通过 Wails Events 推送结果。
 // 前端应在首条用户消息发送后调用此方法。
 // 当前直接采用本地规则，避免将用户首条消息原文发往云端标题模型；
-// 云端标题恢复方案见 TODO(#041)。
+// 云端标题恢复方案见 #281。
 func (a *WailsApp) GenerateTitle(convID string, userMessage string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 3*time.Second)

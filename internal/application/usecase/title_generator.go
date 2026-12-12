@@ -15,7 +15,8 @@ import (
 
 // TitleGenerator 编排会话标题的 AI 自动生成。
 // 当前已停用：WailsApp.GenerateTitle 直接使用 FallbackTitle，避免将用户首条消息原文发往云端。
-// 类型与构造函数保留，减少 Wire 变动；云端标题恢复方案见 TODO(#041)。
+// 类型与构造函数保留，减少 Wire 变动。
+// TODO(hzhan516): 按会话 provider 选模型并脱敏后恢复云端标题生成 (#281)
 type TitleGenerator struct {
 	llmClient port.LLMClient
 }

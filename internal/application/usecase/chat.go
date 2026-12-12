@@ -742,7 +742,7 @@ func (c *ChatOrchestrator) ExtractFactsFromReply(ctx context.Context, userConten
 	sd := NewSensitiveDetector()
 	for _, f := range facts {
 		restored := restoreFactFields(f, localRestore)
-		if restored || sd.Detect(f) { // 医学关键词不驱动 IsSensitive（见 M04 TODO#040）
+		if restored || sd.Detect(f) { // 医学关键词不驱动 IsSensitive（见 #280）
 			f.IsSensitive = true
 		}
 	}

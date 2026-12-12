@@ -70,7 +70,7 @@ func NewFamilyMember(name string, gender Gender) *FamilyMember {
 
 // AddRelation 添加亲属关系，返回 error 以支持环检测等校验。
 func (m *FamilyMember) AddRelation(to models.MemberID, relType RelationType) error {
-	// TODO(作者): 实现血缘关系环检测 [Issue#002]
+	// TODO(hzhan516): 实现血缘关系环检测 (#277)
 	m.Relations = append(m.Relations, FamilyRelation{
 		ToMemberID: to,
 		Type:       relType,
