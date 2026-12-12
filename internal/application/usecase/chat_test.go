@@ -521,7 +521,7 @@ func TestChatOrchestrator_Execute_LocalAnswer_Weight(t *testing.T) {
 
 	resp, err := orch.Execute(context.Background(), req)
 	require.NoError(t, err)
-	assert.Equal(t, "记录中显示，你当前体重为 110公斤。", resp.Reply)
+	assert.Equal(t, "记录中显示，你的体重为 110公斤。（录入日期未知；测量时间未知，现在是否仍如此尚未确认）", resp.Reply)
 	// LLM 不应被调用
 	assert.Empty(t, mock.lastMessages)
 }
@@ -627,9 +627,9 @@ func TestChatOrchestrator_StreamExecute_LocalAnswer(t *testing.T) {
 		chunks = append(chunks, chunk)
 	})
 	require.NoError(t, err)
-	assert.Equal(t, "记录中显示，你当前体重为 110公斤。", final)
+	assert.Equal(t, "记录中显示，你的体重为 110公斤。（录入日期未知；测量时间未知，现在是否仍如此尚未确认）", final)
 	require.Len(t, chunks, 1)
-	assert.Equal(t, "记录中显示，你当前体重为 110公斤。", chunks[0])
+	assert.Equal(t, "记录中显示，你的体重为 110公斤。（录入日期未知；测量时间未知，现在是否仍如此尚未确认）", chunks[0])
 	// StreamChat 不应被调用
 	assert.Empty(t, mock.streamCallbacks)
 }
@@ -738,10 +738,10 @@ func TestInjectMemories_Authoritative(t *testing.T) {
 	require.Len(t, result, 2)
 	assert.Equal(t, models.RoleSystem, result[0].Role)
 	assert.Contains(t, result[0].Content, "已确认的个人健康档案")
-	assert.Contains(t, result[0].Content, "视为权威且当前有效")
-	assert.Contains(t, result[0].Content, "不要重复向用户询问已知信息")
+	assert.Contains(t, result[0].Content, "测量时间未知")
+	assert.Contains(t, result[0].Content, "其余情况不要重复询问")
 	assert.Contains(t, result[0].Content, "不构成诊断依据")
-	assert.Contains(t, result[0].Content, "- 用户 体重是 110kg")
+	assert.Contains(t, result[0].Content, "- 用户 体重是 110kg（录入日期未知）")
 	assert.Contains(t, result[0].Content, "- 用户 对青霉素过敏")
 	assert.Equal(t, models.RoleUser, result[1].Role)
 

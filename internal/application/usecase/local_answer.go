@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"strings"
+	"time"
 
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 )
@@ -39,5 +40,13 @@ func (s *LocalAnswerService) Format(intent MemoryIntent, fact *entity.ExtractedF
 
 	out := strings.ReplaceAll(tmpl, "{subject}", s.cfg.UserSubject)
 	out = strings.ReplaceAll(out, "{object}", fact.Object)
-	return out
+	return out + "（" + recordedOn(fact.CreatedAt) + "；测量时间未知，现在是否仍如此尚未确认）"
+}
+
+// recordedOn 描述录入时间。它不是测量时间，两者不能混用。
+func recordedOn(createdAt time.Time) string {
+	if createdAt.IsZero() {
+		return "录入日期未知"
+	}
+	return "录入日期 " + createdAt.Format(time.DateOnly)
 }

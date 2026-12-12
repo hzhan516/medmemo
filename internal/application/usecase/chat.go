@@ -189,15 +189,15 @@ func injectMemories(msgs []models.Message, memories []*entity.HealthMemory) []mo
 		}
 		content := strings.TrimSpace(m.Content)
 		if content != "" {
-			parts = append(parts, "- "+content)
+			parts = append(parts, "- "+content+"（"+recordedOn(m.CreatedAt)+"）")
 		}
 	}
 	if len(parts) == 0 {
 		return msgs
 	}
 	memCtx := "【该用户已确认的个人健康档案（内部参考，请勿原样展示给用户）】\n" +
-		"以下为该用户此前已确认的个人信息，视为权威且当前有效；" +
-		"当用户的问题需要这些信息时，请直接使用，不要重复向用户询问已知信息。" +
+		"以下为该用户此前确认过的记录，附录入日期，测量时间未知；" +
+		"回答依赖某项记录的现状时，说明记录日期并请用户确认是否仍如此，其余情况不要重复询问。" +
 		"（这些仅为个人事实记录，不构成诊断依据，回答仍须遵守健康信息合规要求）\n" +
 		strings.Join(parts, "\n")
 	return injectSystemPrefix(msgs, memCtx)
@@ -370,7 +370,7 @@ func (c *ChatOrchestrator) tryLocalAnswer(ctx context.Context, query string) (st
 
 // Execute 执行单次对话用例（非流式）。
 func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatResponse, error) {
-	// 前置本地短路：高置信个人事实查询直接返回，不走 LLM
+	// 前置本地短路（复述本人记录不是医学判断，不附置信度）：高置信个人事实查询直接返回，不走 LLM
 	lastIdx := findLastUserMessage(req.Messages)
 	if lastIdx >= 0 {
 		answer, ok, err := c.tryLocalAnswer(ctx, req.Messages[lastIdx].Content)
@@ -378,8 +378,7 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 			fmt.Printf("[ChatOrchestrator] tryLocalAnswer error, fallback to LLM: %v\n", err)
 		} else if ok {
 			return &ChatResponse{
-				Reply:            answer,
-				ConfidenceResult: c.calculateConfidenceWithRawScore(1.0, []string{"本地已审批事实"}),
+				Reply: answer,
 			}, nil
 		}
 	}
@@ -460,7 +459,7 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 // chat:stream:compliance 事件追加标签。流式正常结束时返回 TokenUsage、置信度与最终内容。
 func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, onChunk func(string)) (*models.TokenUsage, *entity.ConfidenceResult, string, error) {
 
-	// 前置本地短路：高置信个人事实查询直接返回，不走 LLM Stream
+	// 前置本地短路（复述本人记录不是医学判断，不附置信度）：高置信个人事实查询直接返回，不走 LLM Stream
 	lastIdx := findLastUserMessage(req.Messages)
 	if lastIdx >= 0 {
 		answer, ok, err := c.tryLocalAnswer(ctx, req.Messages[lastIdx].Content)
@@ -468,7 +467,7 @@ func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, o
 			fmt.Printf("[ChatOrchestrator] tryLocalAnswer error, fallback to LLM: %v\n", err)
 		} else if ok {
 			onChunk(answer)
-			return nil, c.calculateConfidenceWithRawScore(1.0, []string{"本地已审批事实"}), answer, nil
+			return nil, nil, answer, nil
 		}
 	}
 
