@@ -5,3 +5,4 @@
 #Global-Invariants: Domain imports only the standard library and pkg/models; adapters never import application and infrastructure never imports business code; cloud traffic passes two-level de-identification first while local and loopback providers skip it and strict mode is fail-closed; never output definitive diagnoses, dosages, or treatment plans and emergency symptoms always trigger mandatory care reminders; wails.json info.productVersion is the version source of truth; wire_gen.go and wailsjs bindings are generated and never edited by hand.
 #Volume: id=meta kind=meta path=aoci.meta.txt format=meta-v1 depends=- state=enabled
 #Volume: id=code kind=code path=aoci.code.txt format=object-fras-v2 depends=meta state=enabled
+#Volume: id=database kind=database path=aoci.database.txt format=table-fras-v2 depends=meta state=enabled

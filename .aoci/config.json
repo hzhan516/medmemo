@@ -343,6 +343,19 @@
   "automation": {
     "mode": "auto"
   },
+  "database_sources": [
+    {
+      "source_id": "medmemo-sqlite",
+      "engine": "sqlite",
+      "path": "/home/doyle/.medmemo/aoci-schema.db",
+      "namespaces": [
+        "main"
+      ],
+      "connect_timeout_seconds": 10,
+      "query_timeout_seconds": 30,
+      "enabled": true
+    }
+  ],
   "ai": {
     "enabled": false,
     "provider": "openai-compatible",
@@ -354,5 +367,6 @@
     "max_input_tokens": 0,
     "token_accounting": "auto",
     "prompt_snapshot": "redacted"
-  }
+  },
+  "database": {}
 }

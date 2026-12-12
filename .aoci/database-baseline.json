@@ -1,0 +1,232 @@
+{
+  "version": "database-evidence-baseline/v1",
+  "sources": [
+    {
+      "source_id": "medmemo-sqlite",
+      "engine": "sqlite",
+      "database": "/home/doyle/.medmemo/aoci-schema.db",
+      "namespaces": [
+        "main"
+      ],
+      "include_namespaces": [],
+      "exclude_namespaces": [],
+      "include_tables": [],
+      "exclude_tables": [],
+      "case_semantics": {
+        "identifier_case": "preserve_ascii_case_insensitive"
+      },
+      "evidence_version": "database-evidence/v1",
+      "source_snapshot_sha256": "a0c37528d6636fab3d3dc4956e938c06e74007cebda1db48f8e0c49351ead959",
+      "tables": [
+        {
+          "object_ref": "database://medmemo-sqlite/main/answer_accuracy_stats",
+          "table_evidence_sha256": "aa67a4f7e8f082e72ac73baa6fd6805896d9e030a125d266195cf3b4d67cc4bc",
+          "component_hashes": {
+            "columns": "95c38abd00e0b9859687bd97630bfe4f916d471e3cb8bf80d2c31904439dd493",
+            "primary_key": "7fec838275f4a2668748eac64a5a45d1113ea85ce1bca86b1e4b093349ae2439",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "6c436fe08c2ebb97ac3fd3aab0622b7d9c1bb46ab2347a3f10e01fed863d5c16",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/answer_feedback",
+          "table_evidence_sha256": "27d159704d0ce87647eda86e43634c0d5ac2d7321e73ecc21b7fa83552ccef84",
+          "component_hashes": {
+            "columns": "5c844500dab8e2cd5a90cdf0acdd7e1f1aaf1d4846b5594f3efa1ba26a3532e5",
+            "primary_key": "eeed772c9e2ab783dcce4774fe1135d4d5652453d1bc14ac549b864d62439712",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "b15c4ea64f97b9aca8b050fcab8efe35808696435b6f5abff0d2aaa8e48278ad",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/audit_logs",
+          "table_evidence_sha256": "bf19623bfca7f65b74cad8b60fcbbbdcfc3c83fe51383562fd19390b79f4083d",
+          "component_hashes": {
+            "columns": "eea8c4d354af0ad2b2343da4ae2df50bb0a1be0b9c7fcf51852a37406cdcb5a9",
+            "primary_key": "72600e39cee054d3648366236e95614b07942c37d7913e85a2b0be9ad3abe0ed",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "14866b30fe2fa32dbf23f848c8c5ead2e581856f88523b4d67ddcc6f85aa5612",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/conversations",
+          "table_evidence_sha256": "511a53d389d3d980f8b19dde1458269b9abda684685a37aa57bd4ceeb153027c",
+          "component_hashes": {
+            "columns": "06f0b99f3443845e16cded930cc1046e21c30ff008823a1360f9609c52392597",
+            "primary_key": "72600e39cee054d3648366236e95614b07942c37d7913e85a2b0be9ad3abe0ed",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "8741e66e95f5682906ca9fe9abfbeaf3ea1ee923304a4417ac1a410d65f34ec2",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/disclaimer_acceptance",
+          "table_evidence_sha256": "0525423391142248194b7141608ba6568a2d1f8b7052194dd0010fc8f6336b87",
+          "component_hashes": {
+            "columns": "907936293c1734f15fce2c7fd088cd9b822637c11da0a6cba30769681784b7ea",
+            "primary_key": "173e1e1e3bae4dcc013e6c1494bb0334f787a90bf6a897544b96857fccd3f9b8",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "7b1e1b861d4fcb4472d427e04c2d1f17867fa63ba94b09751cc5678fe5ac9b49",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/extracted_facts",
+          "table_evidence_sha256": "fab65a64a65a756592cbd7ac347cd080d6cc9896405e1bdc099e2c9b7dd93d55",
+          "component_hashes": {
+            "columns": "df1243e638e05d25f8c8e0132a9e39c986736d52205041989fda21639164281c",
+            "primary_key": "0f3c5c67bd8f12c6fc0bebe8b07cb0c86e843fdf0cbfa5eaa221555cf6d39cf1",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "57cdb7754532c6ce3162487fa17432747e0843f1e3171b407d96a9bebf61e937",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/knowledge_chunks",
+          "table_evidence_sha256": "731363b84592d47fe112c2c0b514ead22db607b9556ef63363b2627c9cf23d9b",
+          "component_hashes": {
+            "columns": "fe7599a8d81a36453e47b38aff098a9c4d220275d6831359477368792e323916",
+            "primary_key": "4aee8554f17ee47ac4646d5a42c290e0002a3dbe6330eaea21bdba23f0bd135d",
+            "unique_constraints": "d9b68f2f98ec8463bd7db01446f1cbd2be1b50b01248f1df5df035b5d3e926ce",
+            "foreign_keys": "c80b26ade0572f3be21f42208ea6e3993458d44da7bfa8e6e76efd989e3621d3",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "f954cb55563f25c0813055ac74082eeea8a72cfebb84263859b55f4f32e3d3f6",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/knowledge_documents",
+          "table_evidence_sha256": "77add66f3f85ef2360bb634e1d6f243a44d0662d90c0819d18d71f1fc4f5062c",
+          "component_hashes": {
+            "columns": "f24b1ebe15a1f3482559ca8ef708da43028d838847b698233a74564e733d82d4",
+            "primary_key": "5e71f0a017128525c0ab67e7748b3c1e2c45cda7765c3929ed1aeaa5aecd0a79",
+            "unique_constraints": "c95b10afe39fcc1dd46f79338bdf18fcb5924be47c0a7f4fc4a97f7923b53873",
+            "foreign_keys": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "389cb9e096ab66b1079624aa34527937a56452276441d8ae4cfba8a7281f8ad0",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/knowledge_embeddings",
+          "table_evidence_sha256": "248622bce61a107f8abd2467ccd00d765f20e4eebdc9be223cc41f080d044ec4",
+          "component_hashes": {
+            "columns": "f892c748ef0988bad66f1249faa3b850762b93d4ddbbed00a2b5de09e5162dcf",
+            "primary_key": "4aee8554f17ee47ac4646d5a42c290e0002a3dbe6330eaea21bdba23f0bd135d",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "09a532e5eaf94a3e01616a9cedb6f7f5326bbd3b023872dde56e9b05b5e6177b",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "d044a96d6958e0e2aa002a6b54ae90ebddc2cea384ef8592cf09f088b3d3fa94",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/knowledge_import_jobs",
+          "table_evidence_sha256": "da9410c790b73d7cce3608c6c673dac53347d0884d9fb1f5115337b71c12a0b1",
+          "component_hashes": {
+            "columns": "dbaa8ba37b053ed04316f06ed0d31138bad948c18d443bbb3a8c43949df6cbe6",
+            "primary_key": "1b70c6c044eef426733faf7a38618032a12d9584150bed93e8c0198c1409e035",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "e3f8d461d40254afabb44cdd600dd5ccdcb610ca4618c37d7bf70624d09f5381",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/knowledge_terms",
+          "table_evidence_sha256": "67a221a818815b09af35e37cb2d5fcc3717aa8d0fd2640cab2ed97b787a0d4c8",
+          "component_hashes": {
+            "columns": "75ed7c3d8d8d4854d83859883a13181adf209aa5194709593115e716c83e8ef0",
+            "primary_key": "354f416a0f164bc1f83480eb338cd0b289db272e500dc8c54dbca7b66986da83",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "09a532e5eaf94a3e01616a9cedb6f7f5326bbd3b023872dde56e9b05b5e6177b",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "2f01c05e94e80389d04eccfe504d2355d02b9998fc5ea34cf918ceb0c1938ef5",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/memories",
+          "table_evidence_sha256": "01ed6cfb83be6452d12af1a71037a8e8f17b9dfcdb7683ab9310ae6d1e0f4ede",
+          "component_hashes": {
+            "columns": "f6ab46a20c35411bb66c8e8a4939ee8c3b35b670c52f8a0042efe1220f10c67a",
+            "primary_key": "72600e39cee054d3648366236e95614b07942c37d7913e85a2b0be9ad3abe0ed",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "523a978342e9e6ac298be5feae28107cd91607f41858c0baa925921dcd163e6e",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/messages",
+          "table_evidence_sha256": "67487117648a71b1a78410a7e90da6d7f670f0b497acfbae59e7185b70cce9ab",
+          "component_hashes": {
+            "columns": "45d9ec5408cd35c33028f27b60320ed9776388aaa2554cda65dfe3e554d949e7",
+            "primary_key": "72600e39cee054d3648366236e95614b07942c37d7913e85a2b0be9ad3abe0ed",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "bfa7f14a562297daec9e0d5e173058266f759fa147e474f5efee41ebc187973e",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "6d6d2523a3669230ad793f217d2f8c1c825c1eab8587f10293a256e0886ccee3",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/providers",
+          "table_evidence_sha256": "bbb1eb0a7e9c785669f85830408900ebb5eb590d8d4eebf6d316bc4714923e5e",
+          "component_hashes": {
+            "columns": "e203d2845142c9d77744a749c723c755aab7e9d4488c5d4c6af75268e94109c9",
+            "primary_key": "72600e39cee054d3648366236e95614b07942c37d7913e85a2b0be9ad3abe0ed",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "5908ebbfbed230a0612bcd4797a993d625d4282cdfbce7dbd7c1f5dd94c52a42",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/raw_dialogues",
+          "table_evidence_sha256": "bff969c99890bd35e62c8c7fe4435708fd5aeebb752b1b99e82e4e34b81d2ae2",
+          "component_hashes": {
+            "columns": "265ba8ea46c30321f54ae428a9c978e83d8c5e49aae4c0185de2a9c08d4eaa04",
+            "primary_key": "26a38df3c5a578b2929caedff4169dd0248081dfe6c0d8b92e8d9bcdb2cf6b4b",
+            "unique_constraints": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "foreign_keys": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "62ff782264fa44b298c5b0b9e1e750824c5c8871ca631810dac86092f125ff9f",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        },
+        {
+          "object_ref": "database://medmemo-sqlite/main/semantic_embeddings",
+          "table_evidence_sha256": "e33081cc495bf42b83fc92d422998e45b0aab347be7659d18354baf54a959ac8",
+          "component_hashes": {
+            "columns": "fcbe2470307e10b5f3fbb4273f49b87064a0ce8151fcc3402ca2b0a47641fc78",
+            "primary_key": "72dd1fc9363e00e04d82c7cdfada33d3228ab2ca67c92bb350a8d99337274fdb",
+            "unique_constraints": "b4f21c5fb7cb56d5ebde19b71596bf58b80e5592761425bfc7b8b8c6ec5c7b36",
+            "foreign_keys": "6a417bf2c9358226fc8b1fd4fde079d4fc1a0bc66cf33e343da6fb52b0a572c8",
+            "checks": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "indexes": "ad91ccfa24c59aab2d012b8aeee09ada17ec91844d511f3d57fc32a980f3484d",
+            "partition": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed"
+          }
+        }
+      ]
+    }
+  ]
+}
