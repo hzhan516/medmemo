@@ -1,0 +1,44 @@
+# Changelog
+
+Notable changes to MedMemo. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
+
+简体中文版本见 [`docs/i18n/zh-Hans-CN/CHANGELOG.md`](docs/i18n/zh-Hans-CN/CHANGELOG.md).
+
+## [1.1.10] - Unreleased
+
+Release candidates `rc.5` to `rc.13` are included in this entry.
+
+### Added
+
+- A confirmation card before outdated health records are used: still about right, update, skip this time, or cancel the question.
+- Measurement time recorded separately from entry time, with a validity period per data type.
+- Encrypted copy of the database before a schema upgrade.
+- Failed memory extraction is retried three times, then listed on the memory page with a retry button.
+- Weights for keyword and vector knowledge search in `config.yaml`.
+
+### Changed
+
+- Memory, keyword and vector retrieval run concurrently.
+- Low confidence scores no longer tell the user to see a doctor.
+- Imported documents are treated as unverified user material.
+- Conversation titles are generated locally.
+
+### Fixed
+
+- Skipped or superseded values could still reach the model.
+- The memory page showed nothing while records waited for review.
+- The header showed no model after the first provider was added.
+- Importing knowledge could split Chinese characters and question–answer pairs.
+- Update checks could offer a wrong channel, architecture or package.
+
+### Security
+
+- Cloud requests are blocked when redaction fails at the standard level, and injected records and earlier turns are redacted too.
+- Fact extraction goes through redaction before reaching a cloud model.
+- Updates are refused without a matching checksum.
+
+## Earlier versions
+
+See [GitHub Releases](https://github.com/hzhan516/medmemo/releases).
+
+[1.1.10]: https://github.com/hzhan516/medmemo/compare/v1.1.7...main

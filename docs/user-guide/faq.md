@@ -152,6 +152,14 @@ To force a specific folder, set `MEDMEMO_DATA_DIR` or `data_dir` in `config.yaml
 
 ---
 
+### Q29: Why does MedMemo ask me to confirm a record before answering?
+
+The record is older than its validity period, or its measurement date is unknown. Choose "still about right", enter a new value, skip it for this question, or cancel.
+
+### Q30: What does "messages could not be turned into memories" mean?
+
+Extraction failed several times, for example because the model service was unreachable. Your messages are still in the conversation; press Retry on the memory page once the service works.
+
 ## Still Have Questions?
 
 - [GitHub Issues](https://github.com/hzhan516/medmemo/issues) — Ask the community
