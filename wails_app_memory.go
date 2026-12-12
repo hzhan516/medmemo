@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -80,14 +81,15 @@ func (a *WailsApp) requireAuth() error {
 	return nil
 }
 
-// GetMemories 分页获取已审批的记忆列表。
+// GetMemories 按创建时间倒序分页获取记忆，包含已审批、待审核与已拒绝。
 func (a *WailsApp) GetMemories(limit int, offset int) ([]MemoryItem, error) {
 	if err := a.requireAuth(); err != nil {
 		return nil, err
 	}
-	if limit <= 0 || limit > 100 {
+	if limit <= 0 {
 		limit = 20
 	}
+	limit = min(limit, maxMemoryPage)
 	if offset < 0 {
 		offset = 0
 	}
@@ -99,7 +101,7 @@ func (a *WailsApp) GetMemories(limit int, offset int) ([]MemoryItem, error) {
 		return nil, fmt.Errorf("fact repository not initialized")
 	}
 
-	facts, err := a.factRepo.ListByStatus(ctx, entity.FactStatusApproved, offset, limit)
+	facts, err := a.listAllFacts(ctx, offset, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list memories: %w", err)
 	}
@@ -109,6 +111,27 @@ func (a *WailsApp) GetMemories(limit int, offset int) ([]MemoryItem, error) {
 		items = append(items, factToMemoryItem(f))
 	}
 	return items, nil
+}
+
+// maxMemoryPage 与前端按状态筛选时一次读取的条数一致。
+const maxMemoryPage = 1000
+
+// listAllFacts 合并三种状态后分页。
+// ponytail: 每页读取各状态的前 offset+limit 条；数据量过大时改为仓储层单条 SQL 分页。
+func (a *WailsApp) listAllFacts(ctx context.Context, offset, limit int) ([]*entity.ExtractedFact, error) {
+	var all []*entity.ExtractedFact
+	for _, status := range []entity.FactStatus{entity.FactStatusApproved, entity.FactStatusPending, entity.FactStatusRejected} {
+		facts, err := a.factRepo.ListByStatus(ctx, status, 0, offset+limit)
+		if err != nil {
+			return nil, fmt.Errorf("failed to list %s facts: %w", status, err)
+		}
+		all = append(all, facts...)
+	}
+	slices.SortStableFunc(all, func(x, y *entity.ExtractedFact) int { return y.CreatedAt.Compare(x.CreatedAt) })
+	if offset >= len(all) {
+		return nil, nil
+	}
+	return all[offset:min(offset+limit, len(all))], nil
 }
 
 // GetMemoryByID 按 ID 获取单条记忆详情。
