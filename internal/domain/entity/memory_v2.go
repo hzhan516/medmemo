@@ -112,6 +112,8 @@ type ExtractedFact struct {
 	ScoredAt     *time.Time
 	ReviewedAt   *time.Time
 	CreatedAt    time.Time
+	// ObservedAt 是实际测量时间；旧记录与自动提取的记录未知时保持 nil。
+	ObservedAt *time.Time
 }
 
 // NewExtractedFact 创建新的事实记录。

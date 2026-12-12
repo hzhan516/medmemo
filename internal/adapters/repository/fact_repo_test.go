@@ -556,3 +556,24 @@ func TestFactRepo_SearchApproved(t *testing.T) {
 		require.Len(t, facts, 1)
 	})
 }
+
+func TestFactRepo_ObservedAtRoundTrip(t *testing.T) {
+	repo, cleanup := setupFactTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	unknown := entity.NewExtractedFact("用户", "体重是", "110公斤", 0.9, nil)
+	require.NoError(t, repo.Save(ctx, unknown))
+	got, err := repo.GetByID(ctx, unknown.FactID)
+	require.NoError(t, err)
+	assert.Nil(t, got.ObservedAt, "未知测量时间保持未知")
+
+	observed := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	known := entity.NewExtractedFact("用户", "身高是", "180厘米", 0.9, nil)
+	known.ObservedAt = &observed
+	require.NoError(t, repo.Save(ctx, known))
+	byID, err := repo.FindByIDs(ctx, []string{known.FactID})
+	require.NoError(t, err)
+	require.NotNil(t, byID[known.FactID].ObservedAt)
+	assert.True(t, observed.Equal(*byID[known.FactID].ObservedAt))
+}

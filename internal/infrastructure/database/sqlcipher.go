@@ -598,6 +598,13 @@ var migrations = []schemaMigration{
 		ALTER TABLE providers ADD COLUMN models TEXT DEFAULT '[]';
 		`,
 	},
+	{
+		version: 16,
+		sql: `
+		-- v1.1.10: 实际测量时间与录入时间分开记录；历史记录保持 NULL（未知）。
+		ALTER TABLE extracted_facts ADD COLUMN observed_at INTEGER;
+		`,
+	},
 }
 
 // applyMigrationsUpTo 将 schema 迁移应用到指定目标版本（含），供测试构造历史版本 fixture
