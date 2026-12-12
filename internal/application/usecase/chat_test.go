@@ -384,28 +384,6 @@ func TestChatOrchestrator_Execute_WithDeidentify(t *testing.T) {
 	assert.Equal(t, "联系我 {{EMAIL_abc12345}}", mock.lastMessages[0].Content)
 }
 
-// TestChatOrchestrator_Execute_DeidentifyFallback 验证脱敏失败时降级透传原始文本。
-func TestChatOrchestrator_Execute_DeidentifyFallback(t *testing.T) {
-	t.Parallel()
-	mock := &mockLLMClient{chatReply: "明白"}
-	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
-	deid := &mockDeidentifier{err: fmt.Errorf("pipeline unavailable")}
-	orch := newTestOrchestrator(mock, comp, deid, nil, nil)
-
-	req := ChatRequest{
-		Messages:   []models.Message{{Role: models.RoleUser, Content: "原始内容"}},
-		Model:      models.ProviderKimi,
-		ProviderID: "test-provider",
-	}
-
-	resp, err := orch.Execute(context.Background(), req)
-	require.NoError(t, err)
-	assert.Equal(t, "明白", resp.Reply)
-	// 验证降级后 LLM 收到的是原始文本
-	require.Len(t, mock.lastMessages, 1)
-	assert.Equal(t, "原始内容", mock.lastMessages[0].Content)
-}
-
 // TestChatOrchestrator_Execute_WithMemory 验证检索到的记忆被注入上下文。
 func TestChatOrchestrator_Execute_WithMemory(t *testing.T) {
 	t.Parallel()
@@ -1444,14 +1422,12 @@ func TestChatOrchestrator_Strict_FailClosed_Degrades(t *testing.T) {
 	assert.NotContains(t, prepared.Messages[lastIdx].Content, "110101199001011234")
 }
 
-// TestChatOrchestrator_Standard_KeepsRawFallback 验证标准级脱敏失败保持既有原文回退（非 fail-closed）。
-func TestChatOrchestrator_Standard_KeepsRawFallback(t *testing.T) {
+// TestChatOrchestrator_Standard_BlocksWhenRedactionFails 标准级脱敏失败时原文不得发往云端。
+func TestChatOrchestrator_Standard_BlocksWhenRedactionFails(t *testing.T) {
 	t.Parallel()
 	mock := &mockLLMClient{chatReply: "收到"}
 	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
-	deid := &mockDeidentifier{err: fmt.Errorf("pipeline down")}
-	orch := newTestOrchestrator(mock, comp, deid, nil, nil)
-
+	orch := newTestOrchestrator(mock, comp, &mockDeidentifier{err: fmt.Errorf("pipeline down")}, nil, nil)
 	req := ChatRequest{
 		Messages:             []models.Message{{Role: models.RoleUser, Content: "原始内容 X"}},
 		Model:                models.ProviderKimi,
@@ -1459,11 +1435,11 @@ func TestChatOrchestrator_Standard_KeepsRawFallback(t *testing.T) {
 		DesensitizationLevel: models.DesensitizationStandard,
 	}
 
-	prepared := orch.PreparePrompt(context.Background(), req)
-	assert.False(t, prepared.DeidFailed, "标准级不触发 fail-closed")
-	lastIdx := findLastUserMessage(prepared.Messages)
-	require.GreaterOrEqual(t, lastIdx, 0)
-	assert.Equal(t, "原始内容 X", prepared.Messages[lastIdx].Content, "标准级失败保持原文回退")
+	_, err := orch.Execute(context.Background(), req)
+	require.ErrorIs(t, err, ErrRedactionBlocked)
+	_, _, _, err = orch.StreamExecute(context.Background(), req, func(string) {})
+	require.ErrorIs(t, err, ErrRedactionBlocked)
+	assert.Empty(t, mock.lastMessages, "nothing may reach the model")
 }
 
 // TestChatOrchestrator_AssemblePromptForEstimate 验证估算组装与 PreparePrompt 返回一致的消息。

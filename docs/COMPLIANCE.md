@@ -83,6 +83,9 @@ the cost of some prompt detail.
 sends the raw text. It degrades to L1-only de-identification (or fully masks the message if L1 also
 fails) and requires explicit user confirmation before sending the degraded content.
 
+**Standard fail-closed.** If de-identification of the current message fails under standard mode for a
+cloud provider, the send is blocked with an error and nothing leaves the device.
+
 ### Local / Loopback Skip Assumption (Security Caveat)
 
 Local providers (Ollama / llama.cpp) and loopback endpoints (`localhost`, `127.0.0.1`, `::1`) skip

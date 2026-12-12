@@ -270,6 +270,11 @@ func (a *WailsApp) maybeAutoCompress(ctx context.Context, chatReq *usecase.ChatR
 
 	// 组装一次真实 prompt（记忆/知识检索 + 脱敏），供估算与发送复用。
 	prepared := a.chatOrchestrator.PreparePrompt(ctx, *chatReq)
+	if prepared.RedactionBlocked {
+		// 压缩摘要可能调用云端模型，拦截时不能继续。
+		chatReq.Prepared = &prepared
+		return
+	}
 
 	est, err := a.contextEstimator.Estimate(ctx, usecase.EstimatorInput{
 		Messages:        chatReq.Messages,

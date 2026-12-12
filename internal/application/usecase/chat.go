@@ -126,7 +126,12 @@ type PreparedPrompt struct {
 	// DeidDegraded 为严格级脱敏降级后的用户消息（L1-only 或完全遮蔽），
 	// 供确认预览与 ForceSend 发送使用，保证不外泄原文。
 	DeidDegraded []models.Message
+	// RedactionBlocked 表示标准级脱敏失败，本次不得发往云端。
+	RedactionBlocked bool
 }
+
+// ErrRedactionBlocked 表示脱敏失败，发送已拦截。
+var ErrRedactionBlocked = errors.New("脱敏失败，已拦截发送，内容未发往云端")
 
 // ChatResponse 对话响应 DTO。
 type ChatResponse struct {
@@ -270,7 +275,7 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 
 	messages := req.Messages
 	var deidResult models.DeidentifyResult
-	var deidFailed bool
+	var deidFailed, blocked bool
 	var deidDegraded []models.Message
 
 	// 基于 provider 判断是否为本地模型；查询失败时保守视为云端（fail-closed）。
@@ -292,8 +297,9 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 					messages = make([]models.Message, len(req.Messages))
 					copy(messages, req.Messages)
 					messages[lastIdx].Content = r.SafeText
+				} else {
+					blocked = true
 				}
-				// 标准级脱敏失败保持既有降级：继续使用原始文本（非 fail-closed）。
 			}
 		}
 	}
@@ -341,11 +347,12 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 	}
 
 	return PreparedPrompt{
-		Messages:     messages,
-		Deid:         deidResult,
-		Citations:    citations,
-		DeidFailed:   deidFailed,
-		DeidDegraded: deidDegraded,
+		RedactionBlocked: blocked,
+		Messages:         messages,
+		Deid:             deidResult,
+		Citations:        citations,
+		DeidFailed:       deidFailed,
+		DeidDegraded:     deidDegraded,
 	}
 }
 
@@ -398,6 +405,9 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 	}
 
 	prepared := c.prepareMessages(ctx, req)
+	if prepared.RedactionBlocked {
+		return nil, ErrRedactionBlocked
+	}
 	messages, deidResult, citations := prepared.Messages, prepared.Deid, prepared.Citations
 
 	// 根据 ProviderID 动态创建 LLMClient
@@ -490,6 +500,9 @@ func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, o
 	prepCtx, prepCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer prepCancel()
 	prepared := c.prepareMessages(prepCtx, req)
+	if prepared.RedactionBlocked {
+		return nil, nil, "", ErrRedactionBlocked
+	}
 	messages, deidResult, citations := prepared.Messages, prepared.Deid, prepared.Citations
 
 	// provider 查询使用独立 context，确保不受预处理耗时影响
