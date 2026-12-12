@@ -22,3 +22,9 @@ for (const [expected, text] of CASES) {
         assert.strictEqual(classifyLicense(text), expected);
     });
 }
+
+test('the Chinese list links back to files from its own directory', () => {
+    const { toChinese } = require('./licenses/merge-licenses');
+    const zh = toChinese('> 🌐 [中文版本](./docs/i18n/zh-Hans-CN/THIRD_PARTY_LICENSES.md)\n[MIT License](./LICENSE)\n');
+    assert.strictEqual(zh, '> 🌐 [English version](../../../THIRD_PARTY_LICENSES.md)\n[MIT License](../../../LICENSE)\n');
+});
