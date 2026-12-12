@@ -134,6 +134,18 @@ func TestUpdateSavesANewMeasurement(t *testing.T) {
 	assert.Equal(t, "110公斤", f.fact.Object, "history is kept")
 	require.Len(t, f.repo.facts, 2)
 	assert.Empty(t, f.pending(t, "c1", "我现在多重"))
+
+	for _, fact := range f.repo.facts {
+		if fact.Object == "102公斤" {
+			f.repo.byPredicate["体重是"] = []*entity.ExtractedFact{fact}
+		}
+	}
+	resp, err := f.orch.Execute(context.Background(), ChatRequest{
+		ConversationID: "c1", Messages: []models.Message{{Role: models.RoleUser, Content: "我现在多重"}},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, resp.Reply, "测量日期 "+observed.Format(time.DateOnly))
+	assert.NotContains(t, resp.Reply, "确认", "a new measurement is not a confirmation of an old one")
 }
 
 func TestResolveRejectsBadInput(t *testing.T) {

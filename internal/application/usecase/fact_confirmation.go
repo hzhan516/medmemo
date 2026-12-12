@@ -177,7 +177,7 @@ func (c *ChatOrchestrator) saveUpdatedFact(ctx context.Context, old *entity.Extr
 	if err := c.factRepo.Save(ctx, updated); err != nil {
 		return fmt.Errorf("failed to save updated fact: %w", err)
 	}
-	c.confirmations.put(r.ConversationID, updated, FactConfirm)
+	c.confirmations.put(r.ConversationID, updated, FactUpdate)
 	if old.ListsMultipleValues() {
 		c.confirmations.put(r.ConversationID, old, FactSkip)
 	}
@@ -208,6 +208,8 @@ func (c *ChatOrchestrator) usableMemories(ctx context.Context, conversation mode
 		}
 		switch choice, _ := c.confirmations.choice(conversation, fact.FactID); {
 		case choice == FactSkip:
+		case choice == FactUpdate:
+			usable = append(usable, memory)
 		case choice == FactConfirm:
 			confirmed := *memory
 			confirmed.Content += "（本人本次确认仍大致如此）"

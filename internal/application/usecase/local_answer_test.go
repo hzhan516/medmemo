@@ -55,7 +55,7 @@ func TestLocalAnswerService_Format(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(string(tt.intent), func(t *testing.T) {
-			got := svc.Format(tt.intent, tt.fact, false)
+			got := svc.Format(tt.intent, tt.fact, "")
 			assert.Equal(t, tt.expected, got)
 		})
 	}
@@ -67,7 +67,7 @@ func TestLocalAnswerService_Format_ConfigurableSubject(t *testing.T) {
 	cfg.UserSubject = "用户"
 	svc := NewLocalAnswerService(cfg)
 
-	got := svc.Format(IntentPersonalWeight, &entity.ExtractedFact{Object: "110公斤"}, false)
+	got := svc.Format(IntentPersonalWeight, &entity.ExtractedFact{Object: "110公斤"}, "")
 	assert.Equal(t, "记录中显示，用户的体重为 110公斤。（录入日期未知；测量时间未知，现在是否仍如此尚未确认）", got)
 }
 
@@ -77,7 +77,7 @@ func TestLocalAnswerService_Format_CustomTemplate(t *testing.T) {
 	cfg.Templates[IntentPersonalWeight] = "{subject}的体重是{object}"
 	svc := NewLocalAnswerService(cfg)
 
-	got := svc.Format(IntentPersonalWeight, &entity.ExtractedFact{Object: "110公斤"}, false)
+	got := svc.Format(IntentPersonalWeight, &entity.ExtractedFact{Object: "110公斤"}, "")
 	assert.Equal(t, "你的体重是110公斤（录入日期未知；测量时间未知，现在是否仍如此尚未确认）", got)
 }
 

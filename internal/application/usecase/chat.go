@@ -389,13 +389,11 @@ func (c *ChatOrchestrator) tryLocalAnswer(ctx context.Context, conversation mode
 		}
 		return "", false, fmt.Errorf("本地事实查询失败: %w", err)
 	}
-	switch choice, _ := c.confirmations.choice(conversation, fact.FactID); choice {
-	case FactSkip:
+	choice, _ := c.confirmations.choice(conversation, fact.FactID)
+	if choice == FactSkip {
 		return "按您的选择，本次不使用这项记录。", true, nil
-	case FactConfirm:
-		return c.localAnswer.Format(result.Intent, fact, true), true, nil
 	}
-	return c.localAnswer.Format(result.Intent, fact, false), true, nil
+	return c.localAnswer.Format(result.Intent, fact, choice), true, nil
 }
 
 // Execute 执行单次对话用例（非流式）。

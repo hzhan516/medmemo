@@ -14,7 +14,7 @@ import (
 func TestLocalAnswer_StatesWhenTheFactWasRecorded(t *testing.T) {
 	recorded := time.Now().AddDate(0, 0, -90)
 	answer := NewLocalAnswerService(nil).Format(IntentPersonalWeight,
-		&entity.ExtractedFact{Object: "60公斤", CreatedAt: recorded}, false)
+		&entity.ExtractedFact{Object: "60公斤", CreatedAt: recorded}, "")
 
 	assert.Contains(t, answer, "录入日期 "+recorded.Format(time.DateOnly))
 	assert.Contains(t, answer, "测量时间未知")
