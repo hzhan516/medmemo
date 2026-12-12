@@ -53,6 +53,10 @@ func (a *WailsApp) SendMessage(req SendMessageRequest) (*SendMessageResponse, er
 		DesensitizationLevel: a.config.DesensitizationLevel,
 	}
 
+	if a.factConfirmationBlocksSend(ctx, &chatReq, req.AIMessageID) {
+		return &SendMessageResponse{Warnings: []string{"FACT_CONFIRM_REQUIRED"}}, nil
+	}
+
 	a.maybeAutoCompress(ctx, &chatReq)
 
 	// 严格级 fail-closed：脱敏降级时需用户确认后方可发送。
@@ -115,6 +119,10 @@ func (a *WailsApp) SendMessageStream(req SendMessageRequest) (err error) {
 		Model:                models.ProviderType(req.Model),
 		ProviderID:           req.ProviderID,
 		DesensitizationLevel: a.config.DesensitizationLevel,
+	}
+
+	if a.factConfirmationBlocksSend(ctx, &chatReq, req.AIMessageID) {
+		return nil
 	}
 
 	a.maybeAutoCompress(ctx, &chatReq)

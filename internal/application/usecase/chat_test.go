@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -204,7 +205,12 @@ type mockFactRepository struct {
 	err         error
 }
 
-func (m *mockFactRepository) Save(_ context.Context, _ *entity.ExtractedFact) error { return nil }
+func (m *mockFactRepository) Save(_ context.Context, f *entity.ExtractedFact) error {
+	if m.facts != nil {
+		m.facts[f.FactID] = f
+	}
+	return nil
+}
 func (m *mockFactRepository) GetByID(_ context.Context, factID string) (*entity.ExtractedFact, error) {
 	f, ok := m.facts[factID]
 	if !ok {
@@ -222,7 +228,12 @@ func (m *mockFactRepository) FindByIDs(_ context.Context, factIDs []string) (map
 	return result, nil
 }
 func (m *mockFactRepository) ListByStatus(_ context.Context, _ entity.FactStatus, _, _ int) ([]*entity.ExtractedFact, error) {
-	return nil, nil
+	var out []*entity.ExtractedFact
+	for _, f := range m.facts {
+		out = append(out, f)
+	}
+	slices.SortFunc(out, func(a, b *entity.ExtractedFact) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	return out, m.err
 }
 func (m *mockFactRepository) ListPending(_ context.Context, _, _ int) ([]*entity.ExtractedFact, error) {
 	return nil, nil

@@ -86,6 +86,19 @@ fails) and requires explicit user confirmation before sending the degraded conte
 **Standard fail-closed.** If de-identification of the current message fails under standard mode for a
 cloud provider, the send is blocked with an error and nothing leaves the device.
 
+### Stored Health Facts: Confirm Before Use
+
+A stored record is treated as current only within its window, counted from the measurement time (weight
+7 days, height 365 days; age, medication, symptoms and point readings every consultation; allergies and
+history never expire). An unknown measurement time counts as expired. When a question depends on such a
+record, sending pauses and the user chooses: still roughly right (an estimate; the original date is
+kept), enter a new value (saved as a new record), or do not use it this time (removed from every
+outbound entry point). A choice lasts for the current conversation, at most 24 hours (2 hours for acute
+symptoms), and is not persisted. Emergency input is never held back by this step.
+
+Limits: dependency on a record is detected by keywords, and a skipped value is removed by exact text
+match, so a reworded value or unit is not recognised.
+
 ### Local / Loopback Skip Assumption (Security Caveat)
 
 Local providers (Ollama / llama.cpp) and loopback endpoints (`localhost`, `127.0.0.1`, `::1`) skip

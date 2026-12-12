@@ -1,0 +1,242 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/hzhan516/medmemo/internal/domain/entity"
+	"github.com/hzhan516/medmemo/pkg/models"
+)
+
+// FactChoice 是本人对一条待核实记录给出的处理方式。
+type FactChoice string
+
+const (
+	// FactConfirm 表示"仍大致如此"，只是本人估计，不改变原测量时间。
+	FactConfirm FactChoice = "confirm"
+	// FactUpdate 表示另存一条新的测量。
+	FactUpdate FactChoice = "update"
+	// FactSkip 表示本次咨询的任何入口都不使用该值。
+	FactSkip FactChoice = "skip"
+	// FactRevoke 撤回此前的选择。
+	FactRevoke FactChoice = "revoke"
+)
+
+const (
+	approvedFactScanLimit = 1000
+	skippedValueMarker    = "[本次不使用]"
+	clockSkewAllowance    = 5 * time.Minute
+	maxFactValueRunes     = 100
+)
+
+// ErrInvalidFactResolution 表示核实请求不合法。
+var ErrInvalidFactResolution = errors.New("invalid fact resolution")
+
+// FactResolution 是一次核实操作。Value 与 ObservedAt 仅用于 FactUpdate。
+type FactResolution struct {
+	ConversationID models.ConversationID
+	FactID         string
+	Choice         FactChoice
+	Value          string
+	ObservedAt     time.Time
+}
+
+type confirmation struct {
+	choice  FactChoice
+	value   string
+	expires time.Time
+}
+
+// confirmationStore 只保存当前咨询的选择：换会话或重启后一律重新核实。
+type confirmationStore struct {
+	mu           sync.Mutex
+	conversation models.ConversationID
+	entries      map[string]confirmation
+	now          func() time.Time
+}
+
+func newConfirmationStore() *confirmationStore {
+	return &confirmationStore{entries: map[string]confirmation{}, now: time.Now}
+}
+
+func (s *confirmationStore) enter(conversation models.ConversationID) {
+	if s.conversation != conversation {
+		s.conversation = conversation
+		s.entries = map[string]confirmation{}
+	}
+}
+
+func (s *confirmationStore) put(conversation models.ConversationID, fact *entity.ExtractedFact, choice FactChoice) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.enter(conversation)
+	s.entries[fact.FactID] = confirmation{choice: choice, value: fact.Object, expires: s.now().Add(fact.ConfirmationTTL())}
+}
+
+func (s *confirmationStore) revoke(conversation models.ConversationID, factID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.enter(conversation)
+	delete(s.entries, factID)
+}
+
+func (s *confirmationStore) choice(conversation models.ConversationID, factID string) (FactChoice, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.enter(conversation)
+	entry, ok := s.entries[factID]
+	if !ok || !s.now().Before(entry.expires) {
+		delete(s.entries, factID)
+		return "", false
+	}
+	return entry.choice, true
+}
+
+// skippedValues 不受有效期限制：本次咨询内跳过的值不应再次出现。
+func (s *confirmationStore) skippedValues(conversation models.ConversationID) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.enter(conversation)
+	var values []string
+	for _, entry := range s.entries {
+		if entry.choice == FactSkip && utf8.RuneCountInString(entry.value) > 1 {
+			values = append(values, entry.value)
+		}
+	}
+	return values
+}
+
+// PendingFacts 返回回答 query 前需要本人核实的记录。
+func (c *ChatOrchestrator) PendingFacts(ctx context.Context, conversation models.ConversationID, query string) ([]*entity.ExtractedFact, error) {
+	if c.factRepo == nil || c.localAnswer == nil {
+		return nil, nil
+	}
+	facts, err := c.factRepo.ListByStatus(ctx, entity.FactStatusApproved, 0, approvedFactScanLimit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list approved facts: %w", err)
+	}
+	now := time.Now()
+	seen := map[string]bool{}
+	var pending []*entity.ExtractedFact
+	for _, fact := range facts {
+		if fact.Subject != c.localAnswer.Subject() {
+			continue
+		}
+		// 结果按录入时间倒序：单值指标只核实最新一条，清单类（如用药）逐条核对。
+		if !fact.ListsMultipleValues() {
+			if seen[fact.Predicate] {
+				continue
+			}
+			seen[fact.Predicate] = true
+		}
+		if _, resolved := c.confirmations.choice(conversation, fact.FactID); !resolved && fact.NeedsConfirmation(query, now) {
+			pending = append(pending, fact)
+		}
+	}
+	return pending, nil
+}
+
+// ResolveFact 记录本人的选择。重复提交结果相同。
+func (c *ChatOrchestrator) ResolveFact(ctx context.Context, r FactResolution) error {
+	if c.factRepo == nil || r.ConversationID == "" {
+		return fmt.Errorf("conversation is required: %w", ErrInvalidFactResolution)
+	}
+	fact, err := c.factRepo.GetByID(ctx, r.FactID)
+	if err != nil {
+		return fmt.Errorf("failed to load fact: %w", err)
+	}
+	switch r.Choice {
+	case FactConfirm, FactSkip:
+		c.confirmations.put(r.ConversationID, fact, r.Choice)
+	case FactRevoke:
+		c.confirmations.revoke(r.ConversationID, fact.FactID)
+	case FactUpdate:
+		return c.saveUpdatedFact(ctx, fact, r)
+	default:
+		return fmt.Errorf("unknown choice %q: %w", r.Choice, ErrInvalidFactResolution)
+	}
+	return nil
+}
+
+func (c *ChatOrchestrator) saveUpdatedFact(ctx context.Context, old *entity.ExtractedFact, r FactResolution) error {
+	value := strings.TrimSpace(r.Value)
+	if value == "" || utf8.RuneCountInString(value) > maxFactValueRunes || r.ObservedAt.IsZero() || r.ObservedAt.After(time.Now().Add(clockSkewAllowance)) {
+		return fmt.Errorf("a short new value and a past measurement time are required: %w", ErrInvalidFactResolution)
+	}
+	updated := entity.NewExtractedFact(old.Subject, old.Predicate, value, 1, old.SourceMsgIDs)
+	updated.Status = entity.FactStatusApproved
+	updated.IsSensitive = old.IsSensitive
+	reviewed := time.Now().UTC()
+	observed := r.ObservedAt.UTC()
+	updated.ReviewedAt, updated.ObservedAt = &reviewed, &observed
+	if err := c.factRepo.Save(ctx, updated); err != nil {
+		return fmt.Errorf("failed to save updated fact: %w", err)
+	}
+	c.confirmations.put(r.ConversationID, updated, FactConfirm)
+	if old.ListsMultipleValues() {
+		c.confirmations.put(r.ConversationID, old, FactSkip)
+	}
+	return nil
+}
+
+// usableMemories 去掉跳过的、以及过期且未经本人确认的事实记忆。查询失败时不注入任何记忆。
+func (c *ChatOrchestrator) usableMemories(ctx context.Context, conversation models.ConversationID, query string, memories []*entity.HealthMemory) []*entity.HealthMemory {
+	if c.factRepo == nil || len(memories) == 0 {
+		return memories
+	}
+	ids := make([]string, len(memories))
+	for i, m := range memories {
+		ids[i] = string(m.ID)
+	}
+	facts, err := c.factRepo.FindByIDs(ctx, ids)
+	if err != nil {
+		fmt.Printf("[ChatOrchestrator] fact validity check failed, memories withheld: %v\n", err)
+		return nil
+	}
+	now := time.Now()
+	var usable []*entity.HealthMemory
+	for _, memory := range memories {
+		fact, isFact := facts[string(memory.ID)]
+		if !isFact {
+			usable = append(usable, memory)
+			continue
+		}
+		switch choice, _ := c.confirmations.choice(conversation, fact.FactID); {
+		case choice == FactSkip:
+		case choice == FactConfirm:
+			confirmed := *memory
+			confirmed.Content += "（本人本次确认仍大致如此）"
+			usable = append(usable, &confirmed)
+		case !fact.StaleAt(now) || entity.AsksHistory(query):
+			usable = append(usable, memory)
+		}
+	}
+	return usable
+}
+
+// ScrubSkipped 从出站消息中移除本次跳过的值，避免经历史、摘要或知识片段重新引入。
+// 当前这条用户输入保持原样。
+// ponytail: 按原文匹配，改写过单位或措辞的值无法识别。
+func (c *ChatOrchestrator) ScrubSkipped(conversation models.ConversationID, messages []models.Message) []models.Message {
+	values := c.confirmations.skippedValues(conversation)
+	if len(values) == 0 {
+		return messages
+	}
+	current := findLastUserMessage(messages)
+	out := make([]models.Message, len(messages))
+	copy(out, messages)
+	for i := range out {
+		if i == current {
+			continue
+		}
+		for _, value := range values {
+			out[i].Content = strings.ReplaceAll(out[i].Content, value, skippedValueMarker)
+		}
+	}
+	return out
+}

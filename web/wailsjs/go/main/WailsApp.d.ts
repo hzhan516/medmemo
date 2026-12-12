@@ -134,6 +134,8 @@ export function ReportComplianceFeedback(arg1:string,arg2:string):Promise<void>;
 
 export function ResolveMaxContextLength(arg1:string,arg2:string):Promise<number>;
 
+export function ResolveFactConfirmation(arg1:main.ResolveFactRequest):Promise<void>;
+
 export function RestoreConversation(arg1:string):Promise<void>;
 
 export function SaveAPIKey(arg1:string,arg2:string):Promise<void>;

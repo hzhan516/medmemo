@@ -28,7 +28,7 @@ func (s *LocalAnswerService) Subject() string {
 
 // Format 根据意图和事实内容返回本地模板回答。
 // 未配置的意图或事实对象为空时返回空字符串。
-func (s *LocalAnswerService) Format(intent MemoryIntent, fact *entity.ExtractedFact) string {
+func (s *LocalAnswerService) Format(intent MemoryIntent, fact *entity.ExtractedFact, confirmed bool) string {
 	tmpl, ok := s.cfg.Templates[intent]
 	if !ok {
 		return ""
@@ -40,7 +40,19 @@ func (s *LocalAnswerService) Format(intent MemoryIntent, fact *entity.ExtractedF
 
 	out := strings.ReplaceAll(tmpl, "{subject}", s.cfg.UserSubject)
 	out = strings.ReplaceAll(out, "{object}", fact.Object)
-	return out + "（" + recordedOn(fact.CreatedAt) + "；测量时间未知，现在是否仍如此尚未确认）"
+	return out + "（" + provenance(fact, confirmed) + "）"
+}
+
+// provenance 说明记录的时间来源。本人确认只是估计，不改变原测量时间。
+func provenance(fact *entity.ExtractedFact, confirmed bool) string {
+	when := recordedOn(fact.CreatedAt) + "；测量时间未知"
+	if fact.ObservedAt != nil {
+		when = "测量日期 " + fact.ObservedAt.Local().Format(time.DateOnly)
+	}
+	if confirmed {
+		return when + "；本人本次确认仍大致如此"
+	}
+	return when + "，现在是否仍如此尚未确认"
 }
 
 // recordedOn 描述录入时间。它不是测量时间，两者不能混用。

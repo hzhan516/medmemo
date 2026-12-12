@@ -560,6 +560,26 @@ export namespace main {
 	        this.pull_progress = source["pull_progress"];
 	    }
 	}
+	export class ResolveFactRequest {
+	    conversation_id: string;
+	    fact_id: string;
+	    choice: string;
+	    value: string;
+	    observed_date: string;
+
+	    static createFrom(source: any = {}) {
+	        return new ResolveFactRequest(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.conversation_id = source["conversation_id"];
+	        this.fact_id = source["fact_id"];
+	        this.choice = source["choice"];
+	        this.value = source["value"];
+	        this.observed_date = source["observed_date"];
+	    }
+	}
 	export class SendMessageRequest {
 	    conversation_id: string;
 	    messages: models.Message[];

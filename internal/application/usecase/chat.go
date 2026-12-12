@@ -65,6 +65,7 @@ type ChatOrchestrator struct {
 	accuracyService      *AccuracyService
 	knowledgeSearch      *KnowledgeSearchService
 	citationBuilder      *CitationBuilder
+	confirmations        *confirmationStore
 	// 全局事实提取限流器，跨调用共享速率限制
 	factExtractMu       sync.Mutex
 	factExtractLastCall time.Time
@@ -91,6 +92,7 @@ func NewChatOrchestrator(deps ChatOrchestratorDeps) *ChatOrchestrator {
 		knowledgeSearch:      deps.KnowledgeSearch,
 		citationBuilder:      deps.CitationBuilder,
 		factExtractMinGap:    15 * time.Second,
+		confirmations:        newConfirmationStore(),
 	}
 }
 
@@ -317,6 +319,7 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 		lastIdx := findLastUserMessage(messages)
 		if lastIdx >= 0 {
 			memories, _ := c.memoryRetriever.RetrieveForContext(ctx, messages[lastIdx].Content, string(req.ConversationID), 3)
+			memories = c.usableMemories(ctx, req.ConversationID, messages[lastIdx].Content, memories)
 			if outbound {
 				memories = redactMemories(memories, redact)
 			}
@@ -348,7 +351,7 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 
 	return PreparedPrompt{
 		RedactionBlocked: blocked,
-		Messages:         messages,
+		Messages:         c.ScrubSkipped(req.ConversationID, messages),
 		Deid:             deidResult,
 		Citations:        citations,
 		DeidFailed:       deidFailed,
@@ -374,7 +377,7 @@ func (c *ChatOrchestrator) calculateConfidenceWithRawScore(score float64, source
 // tryLocalAnswer 尝试对高置信个人事实查询进行本地短路回答。
 // 命中 approved fact 时返回 (answer, true, nil)；未命中时返回 ("", false, nil)；
 // 数据库异常时返回错误（调用方应降级到 LLM 链路）。
-func (c *ChatOrchestrator) tryLocalAnswer(ctx context.Context, query string) (string, bool, error) {
+func (c *ChatOrchestrator) tryLocalAnswer(ctx context.Context, conversation models.ConversationID, query string) (string, bool, error) {
 	result := c.intentResolver.Resolve(query)
 	if result == nil || result.Confidence != ConfidenceHigh {
 		return "", false, nil
@@ -386,7 +389,13 @@ func (c *ChatOrchestrator) tryLocalAnswer(ctx context.Context, query string) (st
 		}
 		return "", false, fmt.Errorf("本地事实查询失败: %w", err)
 	}
-	return c.localAnswer.Format(result.Intent, fact), true, nil
+	switch choice, _ := c.confirmations.choice(conversation, fact.FactID); choice {
+	case FactSkip:
+		return "按您的选择，本次不使用这项记录。", true, nil
+	case FactConfirm:
+		return c.localAnswer.Format(result.Intent, fact, true), true, nil
+	}
+	return c.localAnswer.Format(result.Intent, fact, false), true, nil
 }
 
 // Execute 执行单次对话用例（非流式）。
@@ -394,7 +403,7 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 	// 前置本地短路（复述本人记录不是医学判断，不附置信度）：高置信个人事实查询直接返回，不走 LLM
 	lastIdx := findLastUserMessage(req.Messages)
 	if lastIdx >= 0 {
-		answer, ok, err := c.tryLocalAnswer(ctx, req.Messages[lastIdx].Content)
+		answer, ok, err := c.tryLocalAnswer(ctx, req.ConversationID, req.Messages[lastIdx].Content)
 		if err != nil {
 			fmt.Printf("[ChatOrchestrator] tryLocalAnswer error, fallback to LLM: %v\n", err)
 		} else if ok {
@@ -486,7 +495,7 @@ func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, o
 	// 前置本地短路（复述本人记录不是医学判断，不附置信度）：高置信个人事实查询直接返回，不走 LLM Stream
 	lastIdx := findLastUserMessage(req.Messages)
 	if lastIdx >= 0 {
-		answer, ok, err := c.tryLocalAnswer(ctx, req.Messages[lastIdx].Content)
+		answer, ok, err := c.tryLocalAnswer(ctx, req.ConversationID, req.Messages[lastIdx].Content)
 		if err != nil {
 			fmt.Printf("[ChatOrchestrator] tryLocalAnswer error, fallback to LLM: %v\n", err)
 		} else if ok {
