@@ -84,6 +84,23 @@ export function ModelSwitcher() {
     return enabledModels.find((m) => m.modelId === activeModelId && m.providerId === activeProviderId)
   }, [enabledModels, activeModelId, activeProviderId])
 
+  // 未选过模型（如刚添加首个服务）或所选模型已删除、停用时自动选一个。
+  // 仅按配置判断：服务暂时不健康时保留用户的选择，由发送路径回退。
+  useEffect(() => {
+    const configured = providers.some(
+      (p) =>
+        p.enabled &&
+        p.id === activeProviderId &&
+        (p.models?.length
+          ? p.models.some((m) => m.enabled && m.id === activeModelId)
+          : p.modelId === activeModelId)
+    )
+    const first = enabledModels[0]
+    if (configured || !first) return
+    setActiveModelId(first.modelId)
+    setActiveProviderId(first.providerId)
+  }, [providers, enabledModels, activeProviderId, activeModelId, setActiveModelId, setActiveProviderId])
+
   const activeStatus: ProviderHealthStatus = activeProviderId
     ? (healthStatus[activeProviderId] ?? 'unknown')
     : 'unknown'
