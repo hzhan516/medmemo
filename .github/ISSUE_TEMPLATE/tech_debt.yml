@@ -1,0 +1,57 @@
+name: Tech debt (code marker)
+description: Track a TODO/FIXME/HACK/BUG/XXX marker in the code. Used by maintainers and coding agents.
+title: "[Debt] "
+labels: [tech-debt]
+body:
+  - type: dropdown
+    id: marker
+    attributes:
+      label: Marker type
+      options: [TODO, FIXME, HACK, BUG, XXX]
+    validations:
+      required: true
+
+  - type: input
+    id: location
+    attributes:
+      label: Code location
+      description: File path and line of the marker.
+      placeholder: internal/domain/entity/family.go:73
+    validations:
+      required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options: [M01, M02, M03, M04, M05, M06, M07, Infrastructure]
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: P0 blocks release, P1 core feature, P2 improvement.
+      options: [P0, P1, P2]
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What is missing or wrong, and why it was deferred.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Executable checks that prove the issue is resolved (test names or commands). The marker must be removed from the code.
+      placeholder: |
+        - [ ] `go test ./internal/domain/entity/ -run TestAddRelation_RejectsCycle` passes
+        - [ ] `node scripts/check-todo-issues.js` passes and the marker is gone
+    validations:
+      required: true
