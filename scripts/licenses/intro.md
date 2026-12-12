@@ -18,15 +18,8 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 |:------:|:--------|
 | ✅ | Fully compatible with MIT — no additional obligations |
 | ⚠️ | Compatible with MIT — minor obligations (attribution, file-level copyleft) |
-| ❓ | License not automatically detected — manually verified compatible |
+| ❓ | License not automatically detected — **not verified**; review before distribution |
 
-### Summary Statistics
-
-| Ecosystem | Total Dependencies | MIT | Apache-2.0 | BSD-* | ISC | MPL-2.0 | Other |
-|:----------|:------------------:|:---:|:----------:|:-----:|:---:|:-------:|:-----:|
-| Go | — | — | — | — | — | — | — |
-| Node.js | — | — | — | — | — | — | — |
-
-**Overall Assessment**: ✅ All dependencies are compatible with the MIT License. No GPL/AGPL/SSPL dependencies detected.
+**Scope**: this inventory covers the whole Go module build list, including modules that are not linked into the shipped binary, plus the production npm packages. Automatic detection is a text match and does not replace review of the copyleft, Creative Commons or `UNKNOWN` rows.
 
 ---

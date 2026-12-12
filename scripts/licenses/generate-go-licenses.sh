@@ -8,7 +8,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 cd "$ROOT_DIR"
-export GOTOOLCHAIN=go1.26.4
 
 # go list -m 不触发模块下载；普通 `go mod download` 只会拉取当前构建所需的模块，
 # 而 go.mod 中还有不少未被主构建图引用的间接依赖。若这些模块缓存缺失，

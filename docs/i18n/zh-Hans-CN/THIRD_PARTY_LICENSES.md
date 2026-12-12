@@ -1,9 +1,9 @@
 # Third-Party Licenses
 
-> 🌐 [English version](../../../THIRD_PARTY_LICENSES.md)
+> 🌐 [中文版本](./docs/i18n/zh-Hans-CN/THIRD_PARTY_LICENSES.md)
 
 > **Project**: MedMemo — Open-source desktop health information tool
-> **Project License**: [MIT License](../../../LICENSE)
+> **Project License**: [MIT License](./LICENSE)
 > **Last updated**: 2026-07-14
 
 ---
@@ -18,16 +18,9 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 |:------:|:--------|
 | ✅ | Fully compatible with MIT — no additional obligations |
 | ⚠️ | Compatible with MIT — minor obligations (attribution, file-level copyleft) |
-| ❓ | License not automatically detected — manually verified compatible |
+| ❓ | License not automatically detected — **not verified**; review before distribution |
 
-### Summary Statistics
-
-| Ecosystem | Total Dependencies | MIT | Apache-2.0 | BSD-* | ISC | MPL-2.0 | Other |
-|:----------|:------------------:|:---:|:----------:|:-----:|:---:|:-------:|:-----:|
-| Go | — | — | — | — | — | — | — |
-| Node.js | — | — | — | — | — | — | — |
-
-**Overall Assessment**: ✅ All dependencies are compatible with the MIT License. No GPL/AGPL/SSPL dependencies detected.
+**Scope**: this inventory covers the whole Go module build list, including modules that are not linked into the shipped binary, plus the production npm packages. Automatic detection is a text match and does not replace review of the copyleft, Creative Commons or `UNKNOWN` rows.
 
 ---
 
@@ -39,24 +32,24 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | atomicgo.dev/keyboard | v0.2.9 | MIT |
 | atomicgo.dev/schedule | v0.1.0 | MIT |
 | cloud.google.com/go | v0.65.0 | Apache-2.0 |
-| codeberg.org/go-fonts/liberation | v0.5.0 | UNKNOWN |
-| codeberg.org/go-latex/latex | v0.1.0 | UNKNOWN |
+| codeberg.org/go-fonts/liberation | v0.5.0 | BSD-3-Clause |
+| codeberg.org/go-latex/latex | v0.1.0 | BSD-3-Clause |
 | codeberg.org/go-pdf/fpdf | v0.10.0 | MIT |
-| dario.cat/mergo | v1.0.0 | UNKNOWN |
+| dario.cat/mergo | v1.0.0 | BSD-3-Clause |
 | git.sr.ht/~jackmordaunt/go-toast/v2 | v2.0.3 | MIT |
-| git.sr.ht/~sbinet/gg | v0.6.0 | UNKNOWN |
+| git.sr.ht/~sbinet/gg | v0.6.0 | MIT |
 | github.com/99designs/go-keychain | v0.0.0-20191008050251-8e49817e8af4 | MIT |
 | github.com/99designs/keyring | v1.2.2 | MIT |
-| github.com/Masterminds/semver | v1.5.0 | UNKNOWN |
+| github.com/Masterminds/semver | v1.5.0 | MIT |
 | github.com/MetalBlueberry/go-plotly | v0.7.0 | MIT |
 | github.com/Microsoft/go-winio | v0.6.1 | MIT |
-| github.com/ProtonMail/go-crypto | v1.1.5 | UNKNOWN |
+| github.com/ProtonMail/go-crypto | v1.1.5 | BSD-3-Clause |
 | github.com/acarl005/stripansi | v0.0.0-20180116102854-5a71ef0e047d | MIT |
-| github.com/ajstarks/svgo | v0.0.0-20211024235047-1546f124cd8b | UNKNOWN |
-| github.com/alecthomas/chroma/v2 | v2.14.0 | UNKNOWN |
-| github.com/andybalholm/brotli | v1.2.0 | UNKNOWN |
+| github.com/ajstarks/svgo | v0.0.0-20211024235047-1546f124cd8b | CC-BY-4.0 |
+| github.com/alecthomas/chroma/v2 | v2.14.0 | MIT |
+| github.com/andybalholm/brotli | v1.2.0 | MIT |
 | github.com/aymanbagabas/go-osc52/v2 | v2.0.1 | MIT |
-| github.com/aymanbagabas/go-udiff | v0.3.1 | UNKNOWN |
+| github.com/aymanbagabas/go-udiff | v0.3.1 | BSD-3-Clause |
 | github.com/aymerick/douceur | v0.2.0 | MIT |
 | github.com/bep/debounce | v1.2.1 | MIT |
 | github.com/bitfield/script | v0.24.0 | MIT |
@@ -71,50 +64,50 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | github.com/chewxy/math32 | v1.11.1 | BSD-2-Clause |
 | github.com/clipperhouse/displaywidth | v0.11.0 | MIT |
 | github.com/clipperhouse/uax29/v2 | v2.7.0 | MIT |
-| github.com/cloudflare/circl | v1.3.7 | UNKNOWN |
+| github.com/cloudflare/circl | v1.3.7 | BSD-3-Clause |
 | github.com/containerd/console | v1.0.3 | Apache-2.0 |
-| github.com/cyphar/filepath-securejoin | v0.3.6 | UNKNOWN |
+| github.com/cyphar/filepath-securejoin | v0.3.6 | BSD-3-Clause |
 | github.com/danieljoos/wincred | v1.2.3 | MIT |
 | github.com/daulet/tokenizers | v1.27.0 | MIT |
 | github.com/davecgh/go-spew | v1.1.2-0.20180830191138-d8f796af33cc | ISC |
 | github.com/dlclark/regexp2 | v1.11.0 | MIT |
-| github.com/dmarkham/enumer | v1.6.1 | UNKNOWN |
-| github.com/dustin/go-humanize | v1.0.1 | UNKNOWN |
+| github.com/dmarkham/enumer | v1.6.1 | BSD-2-Clause |
+| github.com/dustin/go-humanize | v1.0.1 | MIT |
 | github.com/dvsekhvalnov/jose2go | v1.8.0 | MIT |
-| github.com/edsrzf/mmap-go | v1.2.0 | UNKNOWN |
+| github.com/edsrzf/mmap-go | v1.2.0 | BSD-3-Clause |
 | github.com/eliben/go-sentencepiece | v0.7.0 | Apache-2.0 |
-| github.com/emirpasic/gods | v1.18.1 | UNKNOWN |
+| github.com/emirpasic/gods | v1.18.1 | BSD-2-Clause |
 | github.com/erkkah/margaid | v0.3.0 | ISC |
 | github.com/flytam/filenamify | v1.2.0 | MIT |
-| github.com/fsnotify/fsnotify | v1.9.0 | UNKNOWN |
-| github.com/go-errors/errors | v1.5.1 | UNKNOWN |
-| github.com/go-git/gcfg | v1.5.1-0.20230307220236-3a3c6141e376 | UNKNOWN |
+| github.com/fsnotify/fsnotify | v1.9.0 | BSD-3-Clause |
+| github.com/go-errors/errors | v1.5.1 | MIT |
+| github.com/go-git/gcfg | v1.5.1-0.20230307220236-3a3c6141e376 | BSD-3-Clause |
 | github.com/go-git/go-billy/v5 | v5.6.2 | Apache-2.0 |
 | github.com/go-git/go-git/v5 | v5.13.2 | Apache-2.0 |
 | github.com/go-logr/logr | v1.4.3 | Apache-2.0 |
 | github.com/go-ole/go-ole | v1.3.0 | MIT |
-| github.com/godbus/dbus | v0.0.0-20190726142602-4481cbc300e2 | UNKNOWN |
-| github.com/godbus/dbus/v5 | v5.2.2 | UNKNOWN |
-| github.com/gofrs/flock | v0.13.0 | UNKNOWN |
-| github.com/gofrs/uuid | v4.4.0+incompatible | UNKNOWN |
-| github.com/golang/freetype | v0.0.0-20170609003504-e2365dfdc4a0 | UNKNOWN |
+| github.com/godbus/dbus | v0.0.0-20190726142602-4481cbc300e2 | BSD-2-Clause |
+| github.com/godbus/dbus/v5 | v5.2.2 | BSD-2-Clause |
+| github.com/gofrs/flock | v0.13.0 | BSD-3-Clause |
+| github.com/gofrs/uuid | v4.4.0+incompatible | MIT |
+| github.com/golang/freetype | v0.0.0-20170609003504-e2365dfdc4a0 | FTL OR GPL |
 | github.com/golang/groupcache | v0.0.0-20210331224755-41bb18bfe9da | Apache-2.0 |
-| github.com/golang/protobuf | v1.5.0 | UNKNOWN |
+| github.com/golang/protobuf | v1.5.0 | BSD-3-Clause |
 | github.com/gomlx/bsplines | v0.2.0 | Apache-2.0 |
 | github.com/gomlx/exceptions | v0.0.3 | Apache-2.0 |
 | github.com/gomlx/go-huggingface | v0.3.5 | Apache-2.0 |
 | github.com/gomlx/go-xla | v0.2.2 | Apache-2.0 |
 | github.com/gomlx/gomlx | v0.27.3 | Apache-2.0 |
 | github.com/gomlx/onnx-gomlx | v0.4.2 | Apache-2.0 |
-| github.com/google/go-cmp | v0.7.0 | UNKNOWN |
+| github.com/google/go-cmp | v0.7.0 | BSD-3-Clause |
 | github.com/google/pprof | v0.0.0-20250317173921-a4b03ec1a45e | Apache-2.0 |
 | github.com/google/shlex | v0.0.0-20191202100458-e7afc7fbc510 | Apache-2.0 |
 | github.com/google/subcommands | v1.2.0 | Apache-2.0 |
-| github.com/google/uuid | v1.6.0 | UNKNOWN |
+| github.com/google/uuid | v1.6.0 | BSD-3-Clause |
 | github.com/google/wire | v0.7.0 | Apache-2.0 |
 | github.com/gookit/color | v1.5.4 | MIT |
-| github.com/gorilla/css | v1.0.1 | UNKNOWN |
-| github.com/gorilla/websocket | v1.5.3 | UNKNOWN |
+| github.com/gorilla/css | v1.0.1 | BSD-3-Clause |
+| github.com/gorilla/websocket | v1.5.3 | BSD-2-Clause |
 | github.com/gsterjov/go-libsecret | v0.0.0-20161001094733-a6f4afe4910c | MIT |
 | github.com/hashicorp/golang-lru/v2 | v2.0.7 | MPL-2.0 |
 | github.com/itchyny/gojq | v0.12.13 | MIT |
@@ -123,17 +116,17 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | github.com/janpfeifer/go-benchmarks | v0.1.1 | MIT |
 | github.com/janpfeifer/gonb | v0.11.3 | MIT |
 | github.com/janpfeifer/must | v0.2.0 | Apache-2.0 |
-| github.com/jaypipes/ghw | v0.21.3 | UNKNOWN |
+| github.com/jaypipes/ghw | v0.21.3 | Apache-2.0 |
 | github.com/jaypipes/pcidb | v1.1.1 | Apache-2.0 |
 | github.com/jbenet/go-context | v0.0.0-20150711004518-d14ea06fba99 | MIT |
 | github.com/jchv/go-winloader | v0.0.0-20250406163304-c1995be93bd1 | ISC |
 | github.com/kevinburke/ssh_config | v1.2.0 | MIT |
-| github.com/klauspost/compress | v1.18.5 | MIT |
+| github.com/klauspost/compress | v1.18.5 | Apache-2.0 |
 | github.com/knights-analytics/hugot | v0.7.4 | Apache-2.0 |
 | github.com/knights-analytics/ortgenai | v0.3.1 | MIT |
-| github.com/kr/pretty | v0.3.1 | UNKNOWN |
-| github.com/kr/pty | v1.1.1 | UNKNOWN |
-| github.com/kr/text | v0.2.0 | UNKNOWN |
+| github.com/kr/pretty | v0.3.1 | MIT |
+| github.com/kr/pty | v1.1.1 | MIT |
+| github.com/kr/text | v0.2.0 | MIT |
 | github.com/labstack/echo/v4 | v4.15.2 | MIT |
 | github.com/labstack/gommon | v0.5.0 | MIT |
 | github.com/leaanthony/clir | v1.3.0 | MIT |
@@ -144,48 +137,48 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | github.com/leaanthony/u | v1.1.1 | MIT |
 | github.com/leaanthony/winicon | v1.0.0 | MIT |
 | github.com/lithammer/fuzzysearch | v1.1.8 | MIT |
-| github.com/lucasb-eyer/go-colorful | v1.3.0 | UNKNOWN |
+| github.com/lucasb-eyer/go-colorful | v1.3.0 | MIT |
 | github.com/matryer/is | v1.4.1 | MIT |
 | github.com/mattn/go-colorable | v0.1.14 | MIT |
 | github.com/mattn/go-isatty | v0.0.22 | MIT |
 | github.com/mattn/go-runewidth | v0.0.21 | MIT |
-| github.com/microcosm-cc/bluemonday | v1.0.27 | UNKNOWN |
+| github.com/microcosm-cc/bluemonday | v1.0.27 | BSD-3-Clause |
 | github.com/mitchellh/colorstring | v0.0.0-20190213212951-d06e56a500db | MIT |
 | github.com/mtibben/percent | v0.2.1 | MIT |
 | github.com/muesli/reflow | v0.3.0 | MIT |
 | github.com/muesli/termenv | v0.16.0 | MIT |
-| github.com/mutecomm/go-sqlcipher | v0.0.0-20190227152316-55dbde17881f | UNKNOWN |
+| github.com/mutecomm/go-sqlcipher | v0.0.0-20190227152316-55dbde17881f | BSD-3-Clause |
 | github.com/ncruces/go-strftime | v1.0.0 | MIT |
-| github.com/nfnt/resize | v0.0.0-20180221191011-83c6a9932646 | UNKNOWN |
-| github.com/niemeyer/pretty | v0.0.0-20200227124842-a10e7caefd8e | UNKNOWN |
+| github.com/nfnt/resize | v0.0.0-20180221191011-83c6a9932646 | ISC |
+| github.com/niemeyer/pretty | v0.0.0-20200227124842-a10e7caefd8e | MIT |
 | github.com/parquet-go/bitpack | v1.0.0 | Apache-2.0 |
 | github.com/parquet-go/jsonlite | v1.5.0 | MIT |
 | github.com/parquet-go/parquet-go | v0.29.0 | Apache-2.0 |
 | github.com/pascaldekloe/name | v1.0.0 | UNKNOWN |
-| github.com/pierrec/lz4/v4 | v4.1.26 | UNKNOWN |
+| github.com/pierrec/lz4/v4 | v4.1.26 | BSD-3-Clause |
 | github.com/pjbgf/sha1cd | v0.3.2 | Apache-2.0 |
-| github.com/pkg/browser | v0.0.0-20240102092130-5ac0b6a4141c | UNKNOWN |
-| github.com/pkg/errors | v0.9.1 | UNKNOWN |
-| github.com/pmezard/go-difflib | v1.0.1-0.20181226105442-5d4384ee4fb2 | UNKNOWN |
+| github.com/pkg/browser | v0.0.0-20240102092130-5ac0b6a4141c | BSD-2-Clause |
+| github.com/pkg/errors | v0.9.1 | BSD-2-Clause |
+| github.com/pmezard/go-difflib | v1.0.1-0.20181226105442-5d4384ee4fb2 | BSD-2-Clause |
 | github.com/pterm/pterm | v0.12.80 | MIT |
-| github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | UNKNOWN |
+| github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause |
 | github.com/rivo/uniseg | v0.4.7 | MIT |
-| github.com/rogpeppe/go-internal | v1.14.1 | UNKNOWN |
+| github.com/rogpeppe/go-internal | v1.14.1 | BSD-3-Clause |
 | github.com/sabhiram/go-gitignore | v0.0.0-20210923224102-525f6e181f06 | MIT |
 | github.com/samber/lo | v1.53.0 | MIT |
 | github.com/schollz/progressbar/v3 | v3.19.0 | MIT |
-| github.com/sergi/go-diff | v1.3.2-0.20230802210424-5b0b94c5c0d3 | UNKNOWN |
+| github.com/sergi/go-diff | v1.3.2-0.20230802210424-5b0b94c5c0d3 | MIT |
 | github.com/skeema/knownhosts | v1.3.0 | Apache-2.0 |
-| github.com/streadway/quantile | v0.0.0-20220407130108-4246515d968d | UNKNOWN |
+| github.com/streadway/quantile | v0.0.0-20220407130108-4246515d968d | BSD-2-Clause |
 | github.com/stretchr/objx | v0.5.2 | MIT |
 | github.com/stretchr/testify | v1.11.1 | MIT |
-| github.com/tc-hib/winres | v0.3.1 | UNKNOWN |
+| github.com/tc-hib/winres | v0.3.1 | ISC |
 | github.com/tidwall/gjson | v1.14.2 | MIT |
 | github.com/tidwall/match | v1.1.1 | MIT |
 | github.com/tidwall/pretty | v1.2.0 | MIT |
 | github.com/tidwall/sjson | v1.2.5 | MIT |
 | github.com/tkrajina/go-reflector | v0.5.8 | Apache-2.0 |
-| github.com/twpayne/go-geom | v1.6.1 | UNKNOWN |
+| github.com/twpayne/go-geom | v1.6.1 | BSD-2-Clause |
 | github.com/valyala/bytebufferpool | v1.0.0 | MIT |
 | github.com/valyala/fasttemplate | v1.2.2 | MIT |
 | github.com/viant/afs | v1.30.0 | Apache-2.0 |
@@ -202,47 +195,47 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | github.com/x448/float16 | v0.8.4 | MIT |
 | github.com/xanzy/ssh-agent | v0.3.3 | Apache-2.0 |
 | github.com/xo/terminfo | v0.0.0-20220910002029-abceb7e1c41e | MIT |
-| github.com/yalue/onnxruntime_go | v1.30.1 | UNKNOWN |
+| github.com/yalue/onnxruntime_go | v1.30.1 | MIT |
 | github.com/yuin/goldmark | v1.7.4 | MIT |
 | github.com/yuin/goldmark-emoji | v1.0.3 | MIT |
 | github.com/yusufpapurcu/wmi | v1.2.4 | MIT |
-| golang.org/x/crypto | v0.52.0 | UNKNOWN |
-| golang.org/x/exp | v0.0.0-20260508232706-74f9aab9d74a | UNKNOWN |
-| golang.org/x/image | v0.43.0 | UNKNOWN |
-| golang.org/x/mod | v0.36.0 | UNKNOWN |
-| golang.org/x/net | v0.55.0 | UNKNOWN |
-| golang.org/x/sync | v0.21.0 | UNKNOWN |
-| golang.org/x/sys | v0.46.0 | UNKNOWN |
-| golang.org/x/term | v0.43.0 | UNKNOWN |
-| golang.org/x/text | v0.38.0 | UNKNOWN |
-| golang.org/x/time | v0.15.0 | UNKNOWN |
-| golang.org/x/tools | v0.45.0 | UNKNOWN |
-| golang.org/x/tools/go/expect | v0.1.1-deprecated | UNKNOWN |
-| golang.org/x/tools/go/packages/packagestest | v0.1.1-deprecated | UNKNOWN |
-| gonum.org/v1/gonum | v0.16.0 | UNKNOWN |
-| gonum.org/v1/plot | v0.15.2 | UNKNOWN |
-| google.golang.org/protobuf | v1.36.11 | UNKNOWN |
-| gopkg.in/check.v1 | v1.0.0-20201130134442-10cb98267c6c | UNKNOWN |
-| gopkg.in/warnings.v0 | v0.1.2 | UNKNOWN |
+| golang.org/x/crypto | v0.52.0 | BSD-3-Clause |
+| golang.org/x/exp | v0.0.0-20260508232706-74f9aab9d74a | BSD-3-Clause |
+| golang.org/x/image | v0.43.0 | BSD-3-Clause |
+| golang.org/x/mod | v0.37.0 | BSD-3-Clause |
+| golang.org/x/net | v0.55.0 | BSD-3-Clause |
+| golang.org/x/sync | v0.21.0 | BSD-3-Clause |
+| golang.org/x/sys | v0.46.0 | BSD-3-Clause |
+| golang.org/x/term | v0.43.0 | BSD-3-Clause |
+| golang.org/x/text | v0.39.0 | BSD-3-Clause |
+| golang.org/x/time | v0.15.0 | BSD-3-Clause |
+| golang.org/x/tools | v0.47.0 | BSD-3-Clause |
+| golang.org/x/tools/go/expect | v0.1.1-deprecated | BSD-3-Clause |
+| golang.org/x/tools/go/packages/packagestest | v0.1.1-deprecated | BSD-3-Clause |
+| gonum.org/v1/gonum | v0.16.0 | BSD-3-Clause |
+| gonum.org/v1/plot | v0.15.2 | BSD-3-Clause |
+| google.golang.org/protobuf | v1.36.11 | BSD-3-Clause |
+| gopkg.in/check.v1 | v1.0.0-20201130134442-10cb98267c6c | BSD-2-Clause |
+| gopkg.in/warnings.v0 | v0.1.2 | BSD-2-Clause |
 | gopkg.in/yaml.v2 | v2.4.0 | Apache-2.0 |
-| gopkg.in/yaml.v3 | v3.0.1 | MIT |
-| howett.net/plist | v1.0.2-0.20250314012144-ee69052608d9 | UNKNOWN |
+| gopkg.in/yaml.v3 | v3.0.1 | Apache-2.0 |
+| howett.net/plist | v1.0.2-0.20250314012144-ee69052608d9 | BSD-3-Clause |
 | k8s.io/klog/v2 | v2.140.0 | Apache-2.0 |
-| modernc.org/cc/v4 | v4.28.4 | UNKNOWN |
-| modernc.org/ccgo/v4 | v4.34.4 | UNKNOWN |
-| modernc.org/fileutil | v1.4.0 | UNKNOWN |
-| modernc.org/gc/v2 | v2.6.5 | UNKNOWN |
-| modernc.org/gc/v3 | v3.1.3 | UNKNOWN |
-| modernc.org/goabi0 | v0.2.0 | UNKNOWN |
-| modernc.org/libc | v1.73.4 | UNKNOWN |
-| modernc.org/mathutil | v1.7.1 | UNKNOWN |
-| modernc.org/memory | v1.11.0 | UNKNOWN |
-| modernc.org/opt | v0.2.0 | UNKNOWN |
-| modernc.org/sortutil | v1.2.1 | UNKNOWN |
-| modernc.org/sqlite | v1.53.0 | UNKNOWN |
-| modernc.org/strutil | v1.2.1 | UNKNOWN |
-| modernc.org/token | v1.1.0 | UNKNOWN |
-| mvdan.cc/sh/v3 | v3.7.0 | UNKNOWN |
+| modernc.org/cc/v4 | v4.28.4 | BSD-3-Clause |
+| modernc.org/ccgo/v4 | v4.34.4 | BSD-3-Clause |
+| modernc.org/fileutil | v1.4.0 | BSD-3-Clause |
+| modernc.org/gc/v2 | v2.6.5 | BSD-3-Clause |
+| modernc.org/gc/v3 | v3.1.3 | BSD-3-Clause |
+| modernc.org/goabi0 | v0.2.0 | BSD-3-Clause |
+| modernc.org/libc | v1.73.4 | BSD-3-Clause |
+| modernc.org/mathutil | v1.7.1 | BSD-3-Clause |
+| modernc.org/memory | v1.11.0 | BSD-3-Clause |
+| modernc.org/opt | v0.2.0 | BSD-3-Clause |
+| modernc.org/sortutil | v1.2.1 | BSD-3-Clause |
+| modernc.org/sqlite | v1.53.0 | BSD-3-Clause |
+| modernc.org/strutil | v1.2.1 | BSD-3-Clause |
+| modernc.org/token | v1.1.0 | BSD-3-Clause |
+| mvdan.cc/sh/v3 | v3.7.0 | BSD-3-Clause |
 
 ## Node.js Dependencies
 
@@ -377,7 +370,7 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | micromatch | 4.0.8 | MIT | https://github.com/micromatch/micromatch |
 | ms | 2.1.3 | MIT | https://github.com/vercel/ms |
 | mz | 2.7.0 | MIT | https://github.com/normalize/mz |
-| nanoid | 3.3.12 | MIT | https://github.com/ai/nanoid |
+| nanoid | 3.3.17 | MIT | https://github.com/ai/nanoid |
 | normalize-path | 3.0.0 | MIT | https://github.com/jonschlinkert/normalize-path |
 | object-assign | 4.1.1 | MIT | https://github.com/sindresorhus/object-assign |
 | object-hash | 3.0.0 | MIT | https://github.com/puleos/object-hash |
@@ -394,15 +387,15 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | postcss-nested | 6.2.0 | MIT | https://github.com/postcss/postcss-nested |
 | postcss-selector-parser | 6.1.2 | MIT | https://github.com/postcss/postcss-selector-parser |
 | postcss-value-parser | 4.2.0 | MIT | https://github.com/TrySound/postcss-value-parser |
-| postcss | 8.5.16 | MIT | https://github.com/postcss/postcss |
+| postcss | 8.5.25 | MIT | https://github.com/postcss/postcss |
 | prismjs | 1.30.0 | MIT | https://github.com/PrismJS/prism |
 | property-information | 7.2.0 | MIT | https://github.com/wooorm/property-information |
 | queue-microtask | 1.2.3 | MIT | https://github.com/feross/queue-microtask |
 | react-dom | 18.3.1 | MIT | https://github.com/facebook/react |
 | react-hook-form | 7.81.0 | MIT | https://github.com/react-hook-form/react-hook-form |
 | react-markdown | 10.1.0 | MIT | https://github.com/remarkjs/react-markdown |
-| react-router-dom | 7.18.1 | MIT | https://github.com/remix-run/react-router |
-| react-router | 7.18.1 | MIT | https://github.com/remix-run/react-router |
+| react-router-dom | 7.18.2 | MIT | https://github.com/remix-run/react-router |
+| react-router | 7.18.2 | MIT | https://github.com/remix-run/react-router |
 | react-virtuoso | 4.18.10 | MIT | https://github.com/petyosi/react-virtuoso |
 | react | 18.3.1 | MIT | https://github.com/facebook/react |
 | read-cache | 1.0.0 | MIT | https://github.com/TrySound/read-cache |
