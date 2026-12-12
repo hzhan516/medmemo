@@ -3,10 +3,12 @@ package usecase
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/hzhan516/medmemo/internal/application/port"
@@ -81,30 +83,17 @@ func (i *KnowledgeImporter) ImportFile(ctx context.Context, filePath string, con
 		return job, fmt.Errorf("failed to save knowledge document: %w", err)
 	}
 
-	// 填充 document_id 到 chunks
-	for _, c := range chunks {
-		c.DocumentID = doc.DocumentID
-		c.ChunkID = fmt.Sprintf("%s-%d", doc.DocumentID, c.ChunkIndex)
-		c.CreatedAt = time.Now()
-	}
-	if err := i.repo.SaveChunks(ctx, chunks); err != nil {
+	if err := i.saveChunksAndTerms(ctx, doc.DocumentID, chunks); err != nil {
+		// 删除半成品，否则按 checksum 去重会把它当作已导入而无法重试。
+		// ponytail: 补偿删除挡不住进程被杀；需要时改为仓储层单事务写入。
+		if cleanupErr := i.repo.DeleteDocument(context.WithoutCancel(ctx), doc.DocumentID); cleanupErr != nil {
+			err = errors.Join(err, fmt.Errorf("failed to remove partial document: %w", cleanupErr))
+		}
 		job.Status = entity.KnowledgeImportError
 		job.ErrorMessage = err.Error()
 		job.UpdatedAt = time.Now()
 		_ = i.repo.SaveImportJob(ctx, job)
-		return job, fmt.Errorf("failed to save knowledge chunks: %w", err)
-	}
-
-	// 为每个片段建立关键词索引
-	for _, c := range chunks {
-		termFreq := i.tokenizer.Tokenize(c.Content)
-		if err := i.repo.SaveTerms(ctx, c.ChunkID, doc.DocumentID, termFreq); err != nil {
-			job.Status = entity.KnowledgeImportError
-			job.ErrorMessage = err.Error()
-			job.UpdatedAt = time.Now()
-			_ = i.repo.SaveImportJob(ctx, job)
-			return job, fmt.Errorf("failed to save knowledge terms: %w", err)
-		}
+		return job, fmt.Errorf("failed to index knowledge document: %w", err)
 	}
 
 	// 可选：生成向量嵌入
@@ -140,11 +129,32 @@ func (i *KnowledgeImporter) ImportFile(ctx context.Context, filePath string, con
 	return job, nil
 }
 
+func (i *KnowledgeImporter) saveChunksAndTerms(ctx context.Context, documentID string, chunks []*entity.KnowledgeChunk) error {
+	for _, c := range chunks {
+		c.DocumentID = documentID
+		c.ChunkID = fmt.Sprintf("%s-%d", documentID, c.ChunkIndex)
+		c.CreatedAt = time.Now()
+	}
+	if err := i.repo.SaveChunks(ctx, chunks); err != nil {
+		return fmt.Errorf("failed to save knowledge chunks: %w", err)
+	}
+	for _, c := range chunks {
+		if err := i.repo.SaveTerms(ctx, c.ChunkID, documentID, i.tokenizer.Tokenize(c.Content)); err != nil {
+			return fmt.Errorf("failed to save knowledge terms: %w", err)
+		}
+	}
+	return nil
+}
+
 // parseAndChunk 根据扩展名解析文件并切分。
 func (i *KnowledgeImporter) parseAndChunk(filePath string, content []byte) (*entity.KnowledgeDocument, []*entity.KnowledgeChunk, error) {
 	ext := strings.ToLower(filepath.Ext(filePath))
 	base := filepath.Base(filePath)
 	title := strings.TrimSuffix(base, filepath.Ext(base))
+
+	if !utf8.Valid(content) {
+		return nil, nil, errors.New("knowledge file is not valid UTF-8")
+	}
 
 	switch ext {
 	case ".md", ".markdown":
