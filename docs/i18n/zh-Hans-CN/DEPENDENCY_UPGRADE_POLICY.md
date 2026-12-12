@@ -131,7 +131,7 @@ wails build -platform linux/amd64
 
 ## 升级后检查清单
 
-- [ ] 如果版本锁定发生变化，更新 `AGENTS.md` 技术栈表格。
+- [ ] 如果锁定的 Major 版本发生变化，更新 `AGENTS.md` 的 Dependency locks 章节。
 - [ ] 如果有新依赖加入锁定清单，更新 `docs/DEPENDENCY_UPGRADE_POLICY.md`。
 - [ ] 中文翻译已在 `docs/i18n/zh-Hans-CN/DEPENDENCY_UPGRADE_POLICY.md` 中同步。
 - [ ] 如果需要新的 `ignore` 规则，更新 `.github/dependabot.yml`。

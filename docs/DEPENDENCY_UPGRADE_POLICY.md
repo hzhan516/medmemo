@@ -131,7 +131,7 @@ wails build -platform linux/amd64
 
 ## Post-Upgrade Checklist
 
-- [ ] `AGENTS.md` technology stack table updated if version lock changed.
+- [ ] `AGENTS.md` § Dependency locks updated if a locked major version changed.
 - [ ] `docs/DEPENDENCY_UPGRADE_POLICY.md` updated if new dependencies are added to the locked list.
 - [ ] Chinese translation synchronized in `docs/i18n/zh-Hans-CN/DEPENDENCY_UPGRADE_POLICY.md`.
 - [ ] `.github/dependabot.yml` updated if new `ignore` rules are needed.
