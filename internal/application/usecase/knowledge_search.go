@@ -3,10 +3,25 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/hzhan516/medmemo/internal/application/port"
 	"github.com/hzhan516/medmemo/internal/domain/repository"
 )
+
+// rrfSmoothing 是倒数排名融合的常用平滑常数。
+const rrfSmoothing = 60
+
+// RetrievalWeights 是两路知识检索在融合排序中的权重；0 表示关闭该路。
+type RetrievalWeights struct {
+	Keyword float64
+	Vector  float64
+}
+
+// DefaultRetrievalWeights 两路等权。
+func DefaultRetrievalWeights() RetrievalWeights {
+	return RetrievalWeights{Keyword: 1, Vector: 1}
+}
 
 // KnowledgeSearchService 提供知识库检索能力。
 type KnowledgeSearchService struct {
@@ -14,11 +29,12 @@ type KnowledgeSearchService struct {
 	tokenizer    *KnowledgeTokenizer
 	embeddingSvc port.EmbeddingService
 	reranker     *KnowledgeReranker
+	weights      RetrievalWeights
 }
 
 // NewKnowledgeSearchService 构造函数。
-func NewKnowledgeSearchService(repo repository.KnowledgeRepository, tokenizer *KnowledgeTokenizer, embeddingSvc port.EmbeddingService, reranker *KnowledgeReranker) *KnowledgeSearchService {
-	return &KnowledgeSearchService{repo: repo, tokenizer: tokenizer, embeddingSvc: embeddingSvc, reranker: reranker}
+func NewKnowledgeSearchService(repo repository.KnowledgeRepository, tokenizer *KnowledgeTokenizer, embeddingSvc port.EmbeddingService, reranker *KnowledgeReranker, weights RetrievalWeights) *KnowledgeSearchService {
+	return &KnowledgeSearchService{repo: repo, tokenizer: tokenizer, embeddingSvc: embeddingSvc, reranker: reranker, weights: weights}
 }
 
 // Search 执行混合检索；若向量服务不可用则自动回退到纯关键词检索。
@@ -29,45 +45,67 @@ func (s *KnowledgeSearchService) Search(ctx context.Context, query string, limit
 		return nil, nil
 	}
 
-	keywordResults, err := s.repo.SearchKeyword(ctx, terms, limit)
-	if err != nil {
-		return nil, fmt.Errorf("keyword search failed: %w", err)
-	}
-	for _, r := range keywordResults {
-		r.SourceType = "keyword"
-	}
-
+	// 两路互不依赖，并行执行使总耗时取决于较慢的一路
 	var vectorResults []*repository.KnowledgeSearchResult
-	if s.embeddingSvc != nil && s.embeddingSvc.IsAvailable() {
-		embedding, err := s.embeddingSvc.EmbedSingle(ctx, query)
-		if err == nil {
-			vectorResults, err = s.repo.SearchVector(ctx, embedding, limit)
-			if err != nil {
-				// 向量检索失败不阻断，记录并回退到关键词
-				vectorResults = nil
-			}
-		}
+	var vectorDone sync.WaitGroup
+	if s.weights.Vector > 0 {
+		vectorDone.Go(func() { vectorResults = s.vectorCandidates(ctx, query, limit) })
 	}
-	for _, r := range vectorResults {
-		r.SourceType = "vector"
+	keywordResults, err := s.keywordCandidates(ctx, terms, limit)
+	vectorDone.Wait()
+	if err != nil {
+		return nil, err
 	}
-
-	var candidates []*repository.KnowledgeSearchResult
-	if len(vectorResults) == 0 {
-		candidates = keywordResults
-	} else {
-		candidates = RRFMerge([][]*repository.KnowledgeSearchResult{keywordResults, vectorResults}, []float64{1.0, 1.0}, 60, limit)
-		for _, r := range candidates {
-			if r.SourceType != "keyword" && r.SourceType != "vector" {
-				r.SourceType = "hybrid"
-			}
-		}
-	}
+	candidates := s.merge(keywordResults, vectorResults, limit)
 
 	if s.reranker != nil && len(candidates) > 0 {
 		candidates = s.reranker.Rerank(candidates, query)
 	}
 	return candidates, nil
+}
+
+func (s *KnowledgeSearchService) keywordCandidates(ctx context.Context, terms []string, limit int) ([]*repository.KnowledgeSearchResult, error) {
+	if s.weights.Keyword <= 0 {
+		return nil, nil
+	}
+	results, err := s.repo.SearchKeyword(ctx, terms, limit)
+	if err != nil {
+		return nil, fmt.Errorf("keyword search failed: %w", err)
+	}
+	for _, r := range results {
+		r.SourceType = "keyword"
+	}
+	return results, nil
+}
+
+// vectorCandidates 失败时返回空：向量检索是增强项，不阻断关键词结果。
+func (s *KnowledgeSearchService) vectorCandidates(ctx context.Context, query string, limit int) []*repository.KnowledgeSearchResult {
+	results, err := s.SearchVector(ctx, query, limit)
+	if err != nil {
+		fmt.Printf("[knowledge] vector search skipped: %v\n", err)
+		return nil
+	}
+	for _, r := range results {
+		r.SourceType = "vector"
+	}
+	return results
+}
+
+func (s *KnowledgeSearchService) merge(keyword, vector []*repository.KnowledgeSearchResult, limit int) []*repository.KnowledgeSearchResult {
+	if len(vector) == 0 {
+		return keyword
+	}
+	if len(keyword) == 0 {
+		return vector
+	}
+	merged := RRFMerge([][]*repository.KnowledgeSearchResult{keyword, vector},
+		[]float64{s.weights.Keyword, s.weights.Vector}, rrfSmoothing, limit)
+	for _, r := range merged {
+		if r.SourceType != "keyword" && r.SourceType != "vector" {
+			r.SourceType = "hybrid"
+		}
+	}
+	return merged
 }
 
 // SearchKeyword 仅执行关键词检索。

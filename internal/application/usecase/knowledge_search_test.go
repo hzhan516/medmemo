@@ -72,7 +72,7 @@ func (e *searchEmbeddingStub) ModelVersion() string { return e.modelVersion }
 func (e *searchEmbeddingStub) IsAvailable() bool    { return e.available }
 
 func newSearchService(repo *searchRepoStub, emb *searchEmbeddingStub) *KnowledgeSearchService {
-	return NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), emb, NewKnowledgeReranker())
+	return NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), emb, NewKnowledgeReranker(), DefaultRetrievalWeights())
 }
 
 func TestKnowledgeSearchService_Search_EmptyQueryReturnsNil(t *testing.T) {

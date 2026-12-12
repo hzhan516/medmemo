@@ -65,3 +65,7 @@ MedMemo does not automatically move, copy, or merge databases between these loca
 ---
 
 *Last updated: 2026-08-05*
+
+## Knowledge search weights
+
+`~/.medmemo/config.yaml` accepts `keyword_search_weight` and `vector_search_weight` (default `1`). They weight the two paths when results are merged; `0` turns a path off. Negative values, or `0` for both, stop startup with an error. Memory recall is not part of this merge and has no weight.

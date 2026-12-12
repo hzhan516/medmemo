@@ -54,6 +54,8 @@ type rawConfig struct {
 	DataRetentionDays         *int                       `json:"data_retention_days" yaml:"data_retention_days"`
 	EmbeddingModelDownloadURL string                     `json:"embedding_model_download_url" yaml:"embedding_model_download_url"`
 	CompressionSettings       models.CompressionSettings `json:"compression_settings" yaml:"compression_settings"`
+	KeywordSearchWeight       *float64                   `json:"keyword_search_weight" yaml:"keyword_search_weight"`
+	VectorSearchWeight        *float64                   `json:"vector_search_weight" yaml:"vector_search_weight"`
 }
 
 // Load 加载并校验配置，返回领域层 AppConfig。
@@ -83,6 +85,9 @@ func (l *Loader) Load() (*models.AppConfig, error) {
 	l.applyEnvOverrides(raw)
 
 	cfg := l.toDomain(raw)
+	if cfg.KeywordSearchWeight == 0 && cfg.VectorSearchWeight == 0 {
+		return nil, fmt.Errorf("both knowledge search weights are zero: %w", models.ErrInvalidConfig)
+	}
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("config validation failed: %w", err)
 	}
@@ -115,6 +120,8 @@ func (l *Loader) loadDefaults() *rawConfig {
 		DesensitizationLevel:      desensitizationLevel,
 		DataRetentionDays:         new(defaultDataRetentionDays),
 		EmbeddingModelDownloadURL: "",
+		KeywordSearchWeight:       new(1.0),
+		VectorSearchWeight:        new(1.0),
 	}
 }
 
@@ -223,6 +230,12 @@ func (l *Loader) toDomain(raw *rawConfig) *models.AppConfig {
 	cfg.DesensitizationLevel = cfg.DesensitizationLevel.Normalize()
 	if raw.DataRetentionDays != nil {
 		cfg.DataRetentionDays = *raw.DataRetentionDays
+	}
+	if raw.KeywordSearchWeight != nil {
+		cfg.KeywordSearchWeight = *raw.KeywordSearchWeight
+	}
+	if raw.VectorSearchWeight != nil {
+		cfg.VectorSearchWeight = *raw.VectorSearchWeight
 	}
 	return cfg
 }

@@ -52,7 +52,7 @@ func preparedWithContext(t *testing.T, provider *models.ProviderConfig, deid Dei
 		MemoryRetriever: &mockMemoryQuerier{memories: []*entity.HealthMemory{
 			{Content: "虚构档案 紧急联系人 " + syntheticPhone},
 		}},
-		KnowledgeSearch: NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), nil, nil),
+		KnowledgeSearch: NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), nil, nil, DefaultRetrievalWeights()),
 		CitationBuilder: NewCitationBuilder(repo),
 	})
 	prepared := orch.PreparePrompt(context.Background(), ChatRequest{

@@ -82,7 +82,8 @@ func InitializeApp() (*App, func(), error) {
 	knowledgeRepoSQLite := repository.NewKnowledgeRepoSQLite(sqlCipherConnector)
 	knowledgeTokenizer := usecase.NewKnowledgeTokenizer()
 	knowledgeReranker := usecase.NewKnowledgeReranker()
-	knowledgeSearchService := usecase.NewKnowledgeSearchService(knowledgeRepoSQLite, knowledgeTokenizer, embeddingServiceAdapter, knowledgeReranker)
+	retrievalWeights := NewRetrievalWeights(appConfig)
+	knowledgeSearchService := usecase.NewKnowledgeSearchService(knowledgeRepoSQLite, knowledgeTokenizer, embeddingServiceAdapter, knowledgeReranker, retrievalWeights)
 	citationBuilder := usecase.NewCitationBuilder(knowledgeRepoSQLite)
 	chatOrchestratorDeps := usecase.ChatOrchestratorDeps{
 		LLMFactory:           llmClientFactory,

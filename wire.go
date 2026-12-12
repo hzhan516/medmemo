@@ -74,6 +74,7 @@ func InitializeApp() (*App, func(), error) {
 		pipeline.Set,
 		NewAppConfig,
 		NewSQLCipherConnectorFromConfig,
+		NewRetrievalWeights,
 		onnx.Set,
 		secret.Set,
 		adapterUpdater.ProviderSet,

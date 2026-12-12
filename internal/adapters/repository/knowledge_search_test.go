@@ -47,7 +47,7 @@ func TestKnowledgeSearchService_KeywordOnly(t *testing.T) {
 	chunker := usecase.NewKnowledgeChunker(512, 32)
 	tokenizer := usecase.NewKnowledgeTokenizer()
 	importer := usecase.NewKnowledgeImporter(repo, chunker, tokenizer, nil)
-	searchSvc := usecase.NewKnowledgeSearchService(repo, tokenizer, nil, nil)
+	searchSvc := usecase.NewKnowledgeSearchService(repo, tokenizer, nil, nil, usecase.DefaultRetrievalWeights())
 
 	content := []byte("# 健康指南\n\n感冒通常由病毒引起。发热是身体免疫反应。")
 	_, err := importer.ImportFile(ctx, "guide.md", content, false)
@@ -84,7 +84,7 @@ func TestKnowledgeSearchService_HybridUsesVector(t *testing.T) {
 	require.NoError(t, repo.SaveEmbedding(ctx, "chunk_vec", "test-model", len(vec), vec))
 
 	// 查询词与内容关键词不匹配，但向量完全匹配，应触发向量召回
-	searchSvc := usecase.NewKnowledgeSearchService(repo, tokenizer, &staticEmbeddingSvc{vec: vec}, nil)
+	searchSvc := usecase.NewKnowledgeSearchService(repo, tokenizer, &staticEmbeddingSvc{vec: vec}, nil, usecase.DefaultRetrievalWeights())
 
 	results, err := searchSvc.Search(ctx, "跑步锻炼", 10)
 	require.NoError(t, err)
@@ -106,7 +106,7 @@ func TestKnowledgeSearchService_RerankBoostPhrase(t *testing.T) {
 	ctx := context.Background()
 	tokenizer := usecase.NewKnowledgeTokenizer()
 	reranker := newSpyReranker()
-	searchSvc := usecase.NewKnowledgeSearchService(repo, tokenizer, nil, reranker.KnowledgeReranker)
+	searchSvc := usecase.NewKnowledgeSearchService(repo, tokenizer, nil, reranker.KnowledgeReranker, usecase.DefaultRetrievalWeights())
 
 	// 构造两个片段，关键词检索时后者命中，但精确短语匹配应让前者排到第一
 	require.NoError(t, repo.SaveDocument(ctx, &entity.KnowledgeDocument{
@@ -154,7 +154,7 @@ func TestKnowledgeSearchService_KeywordOnlyReranks(t *testing.T) {
 	tokenizer := usecase.NewKnowledgeTokenizer()
 	reranker := newSpyReranker()
 	// embedding 服务不可用，强制走 keyword-only 路径
-	searchSvc := usecase.NewKnowledgeSearchService(repo, tokenizer, nil, reranker.KnowledgeReranker)
+	searchSvc := usecase.NewKnowledgeSearchService(repo, tokenizer, nil, reranker.KnowledgeReranker, usecase.DefaultRetrievalWeights())
 
 	require.NoError(t, repo.SaveDocument(ctx, &entity.KnowledgeDocument{
 		DocumentID: "doc_ko",
@@ -182,7 +182,7 @@ func TestKnowledgeSearchService_HybridFallbackToKeyword(t *testing.T) {
 	chunker := usecase.NewKnowledgeChunker(512, 32)
 	tokenizer := usecase.NewKnowledgeTokenizer()
 	importer := usecase.NewKnowledgeImporter(repo, chunker, tokenizer, nil)
-	searchSvc := usecase.NewKnowledgeSearchService(repo, tokenizer, nil, nil)
+	searchSvc := usecase.NewKnowledgeSearchService(repo, tokenizer, nil, nil, usecase.DefaultRetrievalWeights())
 
 	content := []byte("# 健康指南\n\n感冒通常由病毒引起。")
 	_, err := importer.ImportFile(ctx, "guide.md", content, false)

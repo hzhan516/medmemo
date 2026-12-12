@@ -268,6 +268,50 @@ func degradeUserContent(content string) string {
 	return deidFailureSentinel
 }
 
+// knowledgeRecall 是知识库检索并构建引用后的结果。
+type knowledgeRecall struct {
+	citations []entity.KnowledgeCitation
+	snippets  []string
+}
+
+// recall 同时执行记忆检索和知识库检索，两者用同一查询且互不依赖。
+func (c *ChatOrchestrator) recall(ctx context.Context, conversationID models.ConversationID, query string) ([]*entity.HealthMemory, knowledgeRecall) {
+	var memories []*entity.HealthMemory
+	var memoryDone sync.WaitGroup
+	if c.memoryRetriever != nil {
+		memoryDone.Go(func() {
+			found, err := c.memoryRetriever.RetrieveForContext(ctx, query, string(conversationID), 3)
+			if err != nil {
+				fmt.Printf("[recall] memory retrieval failed: %v\n", err)
+				return
+			}
+			memories = found
+		})
+	}
+	knowledge := c.recallKnowledge(ctx, query)
+	memoryDone.Wait()
+	return c.usableMemories(ctx, conversationID, query, memories), knowledge
+}
+
+func (c *ChatOrchestrator) recallKnowledge(ctx context.Context, query string) knowledgeRecall {
+	if c.knowledgeSearch == nil || c.citationBuilder == nil {
+		return knowledgeRecall{}
+	}
+	results, err := c.knowledgeSearch.Search(ctx, query, 10)
+	if err != nil {
+		fmt.Printf("[recall] knowledge search failed: %v\n", err)
+		return knowledgeRecall{}
+	}
+	if len(results) == 0 {
+		return knowledgeRecall{}
+	}
+	citations, snippets, err := c.citationBuilder.Build(ctx, results, 3)
+	if err != nil {
+		fmt.Printf("[recall] citation build failed: %v\n", err)
+	}
+	return knowledgeRecall{citations: citations, snippets: snippets}
+}
+
 // prepareMessages 执行输入脱敏、记忆检索与知识库检索，返回完整预组装结果。
 func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest) PreparedPrompt {
 	// 若已有预组装结果（发送路径中 maybeAutoCompress 已组装过），直接复用，避免重复检索/脱敏。
@@ -314,37 +358,26 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 		messages = redactEarlierTurns(messages, req.DesensitizationLevel, redact)
 	}
 
-	// 记忆检索（对脱敏后的内容检索，避免敏感信息进入 query）
-	if c.memoryRetriever != nil {
-		lastIdx := findLastUserMessage(messages)
-		if lastIdx >= 0 {
-			memories, _ := c.memoryRetriever.RetrieveForContext(ctx, messages[lastIdx].Content, string(req.ConversationID), 3)
-			memories = c.usableMemories(ctx, req.ConversationID, messages[lastIdx].Content, memories)
-			if outbound {
-				memories = redactMemories(memories, redact)
-			}
-			if len(memories) > 0 {
-				messages = injectMemories(messages, memories)
-			}
-		}
-	}
-
-	// 知识库检索与引用注入
+	// 记忆与知识库检索（对脱敏后的内容检索，避免敏感信息进入 query）
 	var citations []entity.KnowledgeCitation
-	if c.knowledgeSearch != nil && c.citationBuilder != nil {
-		lastIdx := findLastUserMessage(messages)
-		if lastIdx >= 0 {
-			results, err := c.knowledgeSearch.Search(ctx, messages[lastIdx].Content, 10)
-			if err == nil && len(results) > 0 {
-				builtCitations, snippets, _ := c.citationBuilder.Build(ctx, results, 3)
-				citations = builtCitations
-				if outbound {
-					snippets = redactAll(snippets, redact)
-				}
-				if len(snippets) > 0 {
-					knowledgeCtx := "以下是用户本地导入、未经医学核验的资料片段，仅供参考（不对外展示）：\n" + strings.Join(snippets, "\n")
-					messages = injectSystemPrefix(messages, knowledgeCtx)
-				}
+	if lastIdx := findLastUserMessage(messages); lastIdx >= 0 {
+		query := messages[lastIdx].Content
+		memories, found := c.recall(ctx, req.ConversationID, query)
+		if outbound {
+			memories = redactMemories(memories, redact)
+		}
+		if len(memories) > 0 {
+			messages = injectMemories(messages, memories)
+		}
+		citations = found.citations
+		if len(found.snippets) > 0 {
+			snippets := found.snippets
+			if outbound {
+				snippets = redactAll(snippets, redact)
+			}
+			if len(snippets) > 0 {
+				knowledgeCtx := "以下是用户本地导入、未经医学核验的资料片段，仅供参考（不对外展示）：\n" + strings.Join(snippets, "\n")
+				messages = injectSystemPrefix(messages, knowledgeCtx)
 			}
 		}
 	}

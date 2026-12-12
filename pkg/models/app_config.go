@@ -21,11 +21,16 @@ type AppConfig struct {
 	DataRetentionDays         int                  // 本地数据留存天数，0 表示永久保留
 	EmbeddingModelDownloadURL string               // Embedding 模型下载页面 URL（可选）
 	CompressionSettings       CompressionSettings  // 会话压缩设置
+	KeywordSearchWeight       float64              // 知识库关键词检索权重，0 表示关闭
+	VectorSearchWeight        float64              // 知识库向量检索权重，0 表示关闭
 }
 
 // Validate 校验配置合法性。
 func (c *AppConfig) Validate() error {
 	if c.DataDir == "" {
+		return ErrInvalidConfig
+	}
+	if c.KeywordSearchWeight < 0 || c.VectorSearchWeight < 0 {
 		return ErrInvalidConfig
 	}
 	return nil

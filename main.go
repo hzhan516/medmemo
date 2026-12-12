@@ -18,6 +18,7 @@ import (
 	"github.com/hzhan516/medmemo/internal/adapters/ai"
 	"github.com/hzhan516/medmemo/internal/application/pipeline"
 	"github.com/hzhan516/medmemo/internal/application/port"
+	"github.com/hzhan516/medmemo/internal/application/usecase"
 	"github.com/hzhan516/medmemo/internal/infrastructure/config"
 	"github.com/hzhan516/medmemo/internal/infrastructure/database"
 	"github.com/hzhan516/medmemo/internal/infrastructure/onnx"
@@ -181,6 +182,11 @@ func findBundledModelDir(resourceDir string) string {
 // defaultChannel 由构建版本推导，保证配置默认值与 updater 服务一致。
 func NewAppConfig(defaultChannel models.UpdateChannel) (*models.AppConfig, error) {
 	return config.NewLoader("", defaultChannel).Load()
+}
+
+// NewRetrievalWeights 从配置读取知识检索权重。
+func NewRetrievalWeights(cfg *models.AppConfig) usecase.RetrievalWeights {
+	return usecase.RetrievalWeights{Keyword: cfg.KeywordSearchWeight, Vector: cfg.VectorSearchWeight}
 }
 
 // NewSQLCipherConnectorFromConfig 从 AppConfig 获取数据目录创建数据库连接。
