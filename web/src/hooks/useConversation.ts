@@ -5,6 +5,7 @@ import { useSettingsStore } from '@/stores/settingsStore'
 import { useProviderStore } from '@/stores/providerStore'
 import { useWails } from './useWails'
 import { EventsOn } from '@wails/runtime/runtime'
+import { useFactConfirmation } from './useFactConfirmation'
 import type { ConfidenceResult, ConfidenceLevel, KnowledgeCitation } from '@/components/confidence/types'
 
 // 合法置信度等级集合，用于数据校验
@@ -80,6 +81,8 @@ export function useConversation() {
   )
 
   const [error, setError] = useState<string | null>(null)
+  const { pendingFacts, rememberRequest, resolveFact, cancelFactConfirmation } =
+    useFactConfirmation(currentConversationId, setError)
 
   // 注册 Wails 流式事件监听
   // 所有事件按 conversation_id 路由到对应会话，消除 currentConversationId 闭包依赖
@@ -309,13 +312,15 @@ export function useConversation() {
 
         // 使用已快照的历史消息 + 当前用户消息构造请求，不重复读取 store
         // ai_message_id 由前端生成，确保反馈统计与持久化消息使用同一 id
-        await wails.sendMessageStream({
+        const request = {
           conversation_id: convId,
           messages: [...history, { role: 'user', content: content.trim() }],
           model: targetModelId || targetProvider?.modelId || 'kimi-lite',
           provider_id: targetProvider?.id || '',
           ai_message_id: aiMsgId,
-        } as Parameters<typeof wails.sendMessageStream>[0])
+        } as Parameters<typeof wails.sendMessageStream>[0]
+        rememberRequest(request)
+        await wails.sendMessageStream(request)
 
         // 首条用户消息后异步生成标题（不阻塞流式输出）
         if (history.filter((m) => m.role === 'user').length === 0) {
@@ -345,6 +350,7 @@ export function useConversation() {
       activeStatus,
       fallbackProvider,
       setActiveProviderId,
+      rememberRequest,
     ]
   )
 
@@ -499,6 +505,9 @@ export function useConversation() {
     handleEmergencyNotEmergency,
     handleAcknowledgeWarning,
     error,
+    pendingFacts,
+    resolveFact,
+    cancelFactConfirmation,
     reportComplianceFeedback: async (messageId: string, ruleID: string) => {
       const msg = messages.find((m) => m.id === messageId)
       if (!msg) return

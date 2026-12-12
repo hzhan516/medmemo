@@ -41,6 +41,13 @@ export function useWails() {
     []
   )
 
+  const resolveFactConfirmation = useCallback(
+    async (req: main.ResolveFactRequest): Promise<void> => {
+      return await WailsApp.ResolveFactConfirmation(req)
+    },
+    []
+  )
+
   const stopGeneration = useCallback(async (): Promise<void> => {
     return await WailsApp.StopGeneration()
   }, [])
@@ -277,6 +284,7 @@ export function useWails() {
   return {
     sendMessage,
     sendMessageStream,
+    resolveFactConfirmation,
     stopGeneration,
     getConversations,
     getDeletedConversations,

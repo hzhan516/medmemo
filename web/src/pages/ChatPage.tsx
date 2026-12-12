@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { ChatContainer } from '@/components/chat/ChatContainer'
+import { FactConfirmCard } from '@/components/chat/FactConfirmCard'
 import { ChatInput, type ChatInputHandle } from '@/components/chat/ChatInput'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { Header } from '@/components/layout/Header'
@@ -31,6 +32,9 @@ export function ChatPage() {
     handleAcknowledgeWarning,
     reportComplianceFeedback,
     error,
+    pendingFacts,
+    resolveFact,
+    cancelFactConfirmation,
   } = useConversation()
 
   const lastDeleted = useChatStore((s) => s.lastDeleted)
@@ -187,6 +191,16 @@ export function ChatPage() {
               撤销
             </button>
           </div>
+        )}
+
+        {pendingFacts.length > 0 && (
+          <FactConfirmCard
+            key={pendingFacts[0].fact_id}
+            fact={pendingFacts[0]}
+            remaining={pendingFacts.length}
+            onResolve={resolveFact}
+            onCancel={cancelFactConfirmation}
+          />
         )}
 
         <ChatInput
