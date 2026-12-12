@@ -111,28 +111,43 @@ func (s *confirmationStore) skippedValues(conversation models.ConversationID) []
 	return values
 }
 
+// approvedFacts 按录入时间倒序返回本人的已审批事实，并标出已被同一指标新值取代的记录。
+func (c *ChatOrchestrator) approvedFacts(ctx context.Context) ([]*entity.ExtractedFact, map[string]bool, error) {
+	all, err := c.factRepo.ListByStatus(ctx, entity.FactStatusApproved, 0, approvedFactScanLimit)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to list approved facts: %w", err)
+	}
+	var facts []*entity.ExtractedFact
+	superseded := map[string]bool{}
+	seen := map[string]bool{}
+	for _, fact := range all {
+		if fact.Subject != c.localAnswer.Subject() {
+			continue
+		}
+		facts = append(facts, fact)
+		// 清单类（如用药）可同时有多条，不存在取代关系。
+		if !fact.ListsMultipleValues() {
+			superseded[fact.FactID] = seen[fact.Predicate]
+			seen[fact.Predicate] = true
+		}
+	}
+	return facts, superseded, nil
+}
+
 // PendingFacts 返回回答 query 前需要本人核实的记录。
 func (c *ChatOrchestrator) PendingFacts(ctx context.Context, conversation models.ConversationID, query string) ([]*entity.ExtractedFact, error) {
 	if c.factRepo == nil || c.localAnswer == nil {
 		return nil, nil
 	}
-	facts, err := c.factRepo.ListByStatus(ctx, entity.FactStatusApproved, 0, approvedFactScanLimit)
+	facts, superseded, err := c.approvedFacts(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to list approved facts: %w", err)
+		return nil, err
 	}
 	now := time.Now()
-	seen := map[string]bool{}
 	var pending []*entity.ExtractedFact
 	for _, fact := range facts {
-		if fact.Subject != c.localAnswer.Subject() {
+		if superseded[fact.FactID] {
 			continue
-		}
-		// 结果按录入时间倒序：单值指标只核实最新一条，清单类（如用药）逐条核对。
-		if !fact.ListsMultipleValues() {
-			if seen[fact.Predicate] {
-				continue
-			}
-			seen[fact.Predicate] = true
 		}
 		if _, resolved := c.confirmations.choice(conversation, fact.FactID); !resolved && fact.NeedsConfirmation(query, now) {
 			pending = append(pending, fact)
@@ -151,14 +166,34 @@ func (c *ChatOrchestrator) ResolveFact(ctx context.Context, r FactResolution) er
 		return fmt.Errorf("failed to load fact: %w", err)
 	}
 	switch r.Choice {
-	case FactConfirm, FactSkip:
+	case FactConfirm:
 		c.confirmations.put(r.ConversationID, fact, r.Choice)
+	case FactSkip:
+		return c.skipItem(ctx, r.ConversationID, fact)
 	case FactRevoke:
 		c.confirmations.revoke(r.ConversationID, fact.FactID)
 	case FactUpdate:
 		return c.saveUpdatedFact(ctx, fact, r)
 	default:
 		return fmt.Errorf("unknown choice %q: %w", r.Choice, ErrInvalidFactResolution)
+	}
+	return nil
+}
+
+// skipItem 跳过一项数据；单值指标连同它的历史取值一起排除。
+func (c *ChatOrchestrator) skipItem(ctx context.Context, conversation models.ConversationID, fact *entity.ExtractedFact) error {
+	c.confirmations.put(conversation, fact, FactSkip)
+	if fact.ListsMultipleValues() {
+		return nil
+	}
+	facts, _, err := c.approvedFacts(ctx)
+	if err != nil {
+		return err
+	}
+	for _, other := range facts {
+		if other.Predicate == fact.Predicate {
+			c.confirmations.put(conversation, other, FactSkip)
+		}
 	}
 	return nil
 }
@@ -198,7 +233,13 @@ func (c *ChatOrchestrator) usableMemories(ctx context.Context, conversation mode
 		fmt.Printf("[ChatOrchestrator] fact validity check failed, memories withheld: %v\n", err)
 		return nil
 	}
+	_, superseded, err := c.approvedFacts(ctx)
+	if err != nil {
+		fmt.Printf("[ChatOrchestrator] fact validity check failed, memories withheld: %v\n", err)
+		return nil
+	}
 	now := time.Now()
+	history := entity.AsksHistory(query)
 	var usable []*entity.HealthMemory
 	for _, memory := range memories {
 		fact, isFact := facts[string(memory.ID)]
@@ -206,17 +247,12 @@ func (c *ChatOrchestrator) usableMemories(ctx context.Context, conversation mode
 			usable = append(usable, memory)
 			continue
 		}
-		switch choice, _ := c.confirmations.choice(conversation, fact.FactID); {
-		case choice == FactSkip:
-		case choice == FactUpdate:
-			usable = append(usable, memory)
-		case choice == FactConfirm:
-			confirmed := *memory
-			confirmed.Content += "（本人本次确认仍大致如此）"
-			usable = append(usable, &confirmed)
-		case !fact.StaleAt(now) || entity.AsksHistory(query):
-			usable = append(usable, memory)
+		choice, _ := c.confirmations.choice(conversation, fact.FactID)
+		current := choice != "" || (!superseded[fact.FactID] && !fact.StaleAt(now))
+		if choice == FactSkip || (!current && !history) {
+			continue
 		}
+		usable = append(usable, annotated(memory, fact, choice))
 	}
 	return usable
 }
@@ -241,4 +277,18 @@ func (c *ChatOrchestrator) ScrubSkipped(conversation models.ConversationID, mess
 		}
 	}
 	return out
+}
+
+// annotated 在记忆上标明测量日期与本次确认，避免模型把估计当作新测量。
+func annotated(memory *entity.HealthMemory, fact *entity.ExtractedFact, choice FactChoice) *entity.HealthMemory {
+	note := ""
+	if fact.ObservedAt != nil {
+		note = "（测量日期 " + fact.ObservedAt.Local().Format(time.DateOnly) + "）"
+	}
+	if choice == FactConfirm {
+		note += "（本人本次确认仍大致如此）"
+	}
+	marked := *memory
+	marked.Content += note
+	return &marked
 }

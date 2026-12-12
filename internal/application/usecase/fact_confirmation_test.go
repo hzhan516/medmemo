@@ -161,3 +161,42 @@ func TestResolveRejectsBadInput(t *testing.T) {
 		assert.Error(t, f.orch.ResolveFact(ctx, r), "%+v", r)
 	}
 }
+
+// 同一指标的旧值被新值取代后，无论确认还是跳过都不能再当现值发出。
+func TestSupersededValuesNeverReachTheModel(t *testing.T) {
+	for _, choice := range []FactChoice{FactConfirm, FactSkip} {
+		newer := entity.NewExtractedFact("用户", "体重是", "101公斤", 1, nil)
+		newer.Status = entity.FactStatusApproved
+		observed := time.Now()
+		newer.ObservedAt = &observed
+		older := entity.NewExtractedFact("用户", "体重是", "102公斤", 1, nil)
+		older.Status = entity.FactStatusApproved
+		older.ObservedAt = &observed
+		older.CreatedAt = newer.CreatedAt.Add(-time.Hour)
+
+		var memories []*entity.HealthMemory
+		for _, f := range []*entity.ExtractedFact{newer, older} {
+			memories = append(memories, &entity.HealthMemory{ID: models.MemoryID(f.FactID), Content: "用户 体重是 " + f.Object, CreatedAt: f.CreatedAt})
+		}
+		repo := &mockFactRepository{facts: map[string]*entity.ExtractedFact{newer.FactID: newer, older.FactID: older}}
+		orch := newTestOrchestrator(&mockLLMClient{}, newTestComplianceChecker(t, mustEmptyRulesPath(t)), nil, &mockMemoryQuerier{memories: memories}, repo)
+		require.NoError(t, orch.ResolveFact(context.Background(), FactResolution{ConversationID: "c1", FactID: newer.FactID, Choice: choice}))
+
+		prepared := orch.PreparePrompt(context.Background(), ChatRequest{ConversationID: "c1", Messages: []models.Message{
+			{Role: models.RoleUser, Content: "我之前说过 102公斤"},
+			{Role: models.RoleUser, Content: "按现在的体重安排运动"},
+		}})
+		var sent string
+		for _, m := range prepared.Messages {
+			sent += m.Content + "\n"
+		}
+		assert.NotContains(t, sent, "体重是 102公斤", "choice %s", choice)
+		if choice == FactSkip {
+			assert.NotContains(t, sent, "102公斤", "skipping the item covers its older values")
+			assert.NotContains(t, sent, "101公斤")
+		} else {
+			assert.Contains(t, sent, "101公斤")
+			assert.Contains(t, sent, "测量日期 "+observed.Format(time.DateOnly))
+		}
+	}
+}
