@@ -26,6 +26,9 @@ func init() {
 
 const dbKeyName = "db_key"
 
+// busyTimeoutMS 是锁冲突时的最长等待。
+const busyTimeoutMS = 5000
+
 // SQLCipherConnector SQLCipher 加密数据库连接管理器。
 // AES-256-GCM page-level 透明加密，密钥通过 secret.Store 管理。
 type SQLCipherConnector struct {
@@ -80,7 +83,9 @@ func NewSQLCipherConnector(dataDir string, store secret.Store) (*SQLCipherConnec
 	}
 
 	// 打开加密数据库（DSN 中通过 _pragma_key 传递密钥）
-	dsn := fmt.Sprintf("%s?_pragma_key=x'%x'", dbPath, key)
+	// 连接级设置必须写在 DSN 里：执行 PRAGMA 只影响连接池中的某一个连接。
+	// immediate 事务开始即取写锁，避免读后升级锁时绕过 busy_timeout 直接报错。
+	dsn := fmt.Sprintf("%s?_pragma_key=x'%x'&_busy_timeout=%d&_foreign_keys=1&_txlock=immediate", dbPath, key, busyTimeoutMS)
 	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open sqlcipher database: %w", err)
@@ -95,18 +100,6 @@ func NewSQLCipherConnector(dataDir string, store secret.Store) (*SQLCipherConnec
 	// 连接池配置：桌面端并发场景（流式对话 + 异步事实提取 + UI 查询）需要更大池子
 	db.SetMaxOpenConns(25)
 	db.SetMaxIdleConns(10)
-
-	// 设置 busy_timeout：锁冲突时自动重试最多 5 秒，避免立即返回 SQLITE_BUSY
-	if _, err := db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("failed to set busy timeout: %w", err)
-	}
-
-	// 启用外键约束
-	if _, err := db.Exec("PRAGMA foreign_keys = ON"); err != nil {
-		_ = db.Close() // 外键启用失败后的清理关闭，关闭错误非关键（上方已返回主错误）
-		return nil, fmt.Errorf("failed to enable foreign keys: %w", err)
-	}
 
 	// DELETE journal 模式，避免 WAL 空主文件导致的密钥验证问题
 	if _, err := db.Exec("PRAGMA journal_mode = DELETE"); err != nil {

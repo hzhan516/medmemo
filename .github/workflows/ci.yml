@@ -9,6 +9,8 @@ on:
 
 env:
   GOPROXY: https://proxy.golang.org,https://goproxy.cn,direct
+  # SQLCipher 默认按整秒做锁忙等待，需开启 usleep，否则并发写报 database is locked。
+  CGO_CFLAGS: "-O2 -g -DHAVE_USLEEP=1"
 
 jobs:
   lint:
@@ -395,5 +397,5 @@ jobs:
         if: runner.os == 'Windows'
         run: wails build -clean -tags ORT
         env:
-          CGO_CFLAGS: "-IC:/msys64/mingw64/include"
+          CGO_CFLAGS: "-O2 -g -DHAVE_USLEEP=1 -IC:/msys64/mingw64/include"
           CGO_LDFLAGS: "-L${{ github.workspace }}/resources/lib/windows -LC:/msys64/mingw64/lib"

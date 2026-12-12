@@ -8,6 +8,9 @@ export VERSION="${2:-dev}"
 
 ./scripts/build/build-frontend.sh
 
+# SQLCipher 默认按整秒做锁忙等待，需开启 usleep，否则并发写报 database is locked。
+export CGO_CFLAGS="${CGO_CFLAGS:--O2 -g} -DHAVE_USLEEP=1"
+
 case "$OS" in
   linux|windows|darwin|darwin-amd64|darwin-arm64)
     # 外层仅做路由；带架构的 darwin-* 由各自分支处理
@@ -39,7 +42,7 @@ case "$OS" in
     ;;
   windows)
     echo "[TASK-027] Building for Windows..."
-    export CGO_CFLAGS="-IC:/msys64/mingw64/include"
+    export CGO_CFLAGS="${CGO_CFLAGS} -IC:/msys64/mingw64/include"
     export CGO_LDFLAGS="-LC:/msys64/mingw64/lib${CGO_LDFLAGS:+ ${CGO_LDFLAGS}}"
     # ortgenai 自带 `-ldl` 与 `#include <dlfcn.h>`（无 build-tag 保护），需要 dlfcn-win32 提供
     # 头文件与 libdl。dlfcn-win32 同时装有共享导入库 (libdl.dll.a) 与静态库 (libdl.a)；

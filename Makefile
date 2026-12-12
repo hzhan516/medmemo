@@ -15,6 +15,10 @@ ifeq ($(UNAME_S),Linux)
 	BUILD_TAGS := webkit2_41,ORT
 endif
 
+# SQLCipher 默认按整秒做锁忙等待，busy_timeout 内只能重试几次，并发写会报 database is locked。
+export CGO_CFLAGS ?= -O2 -g
+override CGO_CFLAGS += -DHAVE_USLEEP=1
+
 # 默认目标
 all: build
 

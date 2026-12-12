@@ -9,6 +9,8 @@ on:
 
 env:
   GOPROXY: https://proxy.golang.org,https://goproxy.cn,direct
+  # SQLCipher 默认按整秒做锁忙等待，需开启 usleep，否则并发写报 database is locked。
+  CGO_CFLAGS: "-O2 -g -DHAVE_USLEEP=1"
 
 permissions:
   contents: write

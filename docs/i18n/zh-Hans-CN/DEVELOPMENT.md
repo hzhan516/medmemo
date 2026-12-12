@@ -243,6 +243,10 @@ defer cancel()
 
 ---
 
+## 必需的 C 编译参数
+
+直接运行 `go build` 或 `go test` 时需设置 `CGO_CFLAGS="-O2 -g -DHAVE_USLEEP=1"`（`make` 与 CI 已设置）。缺少该参数时 SQLCipher 按整秒等待锁，并发写入会报 `database is locked`，`TestSQLCipherConnector_ConcurrentWritersWaitInsteadOfFailing` 会失败。
+
 ## Make 构建目标
 
 | 目标 | 用途 | 常用参数 |

@@ -231,6 +231,10 @@ Graceful shutdown order follows dependency inversion: close frontend bridge firs
 
 ---
 
+## Required C flag
+
+Set `CGO_CFLAGS="-O2 -g -DHAVE_USLEEP=1"` when running `go build` or `go test` directly (`make` and CI already do). Without it SQLCipher waits for a lock in whole seconds, concurrent writes fail with `database is locked`, and `TestSQLCipherConnector_ConcurrentWritersWaitInsteadOfFailing` fails.
+
 ## Build Tags and Commands
 
 | Tag / Command | Purpose |
