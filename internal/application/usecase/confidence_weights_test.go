@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -18,7 +19,7 @@ func TestCalculate_ScoresFourDimensionsWithoutFeedbackHistory(t *testing.T) {
 
 	// (85*0.30 + 推理分*0.25 + 60*0.20 + 50*0.10) / 0.85
 	want := (85*0.30 + result.Breakdown["reasoning"]*0.25 + 60*0.20 + 50*0.10) / 0.85
-	assert.InDelta(t, want, result.OverallScore, 0.01)
+	assert.InDelta(t, want, result.OverallScore, 0.5)
 	assert.NotContains(t, result.Breakdown, "history")
 	assert.Len(t, result.Breakdown, 4)
 }
@@ -31,4 +32,10 @@ func TestCalculate_PerfectInputsStillReachTheTop(t *testing.T) {
 	}
 	result := agg.Calculate([]entity.KnowledgeSource{{Confidence: 1}}, reasoning, 100, 100)
 	assert.InDelta(t, 100, result.OverallScore, 0.01)
+}
+
+func TestConfidenceAggregator_ScoreIsAWholePercentage(t *testing.T) {
+	result := NewConfidenceAggregator().Calculate(nil, entity.ReasoningChain{}, 50, 50)
+
+	assert.Equal(t, math.Trunc(result.OverallScore), result.OverallScore)
 }

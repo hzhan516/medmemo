@@ -27,8 +27,8 @@ func TestConfidenceAggregator_Calculate_FullScore(t *testing.T) {
 	result := agg.Calculate(sources, reasoning, contextScore, uncertainty)
 
 	// source: 95*0.30=28.5, reasoning: 100*0.25=25, context: 90*0.20=18, uncertainty: 90*0.10=9
-	// total = (28.5+25+18+9) / 0.85 = 94.7
-	assert.InDelta(t, 94.7, result.OverallScore, 0.1)
+	// total = (28.5+25+18+9) / 0.85 = 94.7，取整为 95
+	assert.Equal(t, 95.0, result.OverallScore)
 	assert.Equal(t, entity.ConfidenceLevelA, result.Level)
 	assert.Equal(t, "可作为参考", result.Suggestion)
 }

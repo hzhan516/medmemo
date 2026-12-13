@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/hzhan516/medmemo/internal/domain/entity"
@@ -43,7 +44,7 @@ func (ca *ConfidenceAggregator) Calculate(
 
 	weighted := sourceScore*sourceWeight + reasoningScore*reasoningWeight +
 		contextScore*contextWeight + uncertainty*uncertaintyWeight
-	total := clampScore(weighted / totalWeight)
+	total := math.Round(clampScore(weighted / totalWeight)) // 界面按整数百分比展示，等级与展示值一致
 
 	missing := reasoning.MissingInfoList
 	level := entity.ScoreToLevel(total)
