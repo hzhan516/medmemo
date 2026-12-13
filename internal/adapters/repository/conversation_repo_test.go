@@ -29,7 +29,6 @@ func setupTestConnector(t *testing.T) *database.SQLCipherConnector {
 	return conn
 }
 
-
 func TestConversationRepo_SaveAndGet(t *testing.T) {
 	conn := setupTestConnector(t)
 	repo := NewConversationRepoSQLite(conn)
