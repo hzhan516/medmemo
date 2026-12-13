@@ -6,34 +6,7 @@ import { useProviderStore } from '@/stores/providerStore'
 import { useWails } from './useWails'
 import { EventsOn } from '@wails/runtime/runtime'
 import { useFactConfirmation } from './useFactConfirmation'
-import { parseBreakdown, type ConfidenceResult, type ConfidenceLevel, type KnowledgeCitation } from '@/components/confidence/types'
-
-// 合法置信度等级集合，用于数据校验
-const validConfidenceLevels: Set<ConfidenceLevel> = new Set(['A', 'B', 'C', 'D', 'E'])
-
-function normalizeConfidenceLevel(level: unknown): ConfidenceLevel {
-  return level && validConfidenceLevels.has(level as ConfidenceLevel) ? (level as ConfidenceLevel) : 'E'
-}
-
-function parseCitations(raw: unknown): KnowledgeCitation[] | undefined {
-  if (!Array.isArray(raw)) {
-    return undefined
-  }
-  const citations = raw
-    .map((item) => {
-      const record = item as Record<string, unknown>
-      return {
-        id: String(record.id ?? ''),
-        title: String(record.title ?? ''),
-        source: String(record.source ?? ''),
-        url: record.url ? String(record.url) : undefined,
-        snippet: String(record.snippet ?? ''),
-        score: Number(record.score ?? 0),
-      }
-    })
-    .filter((c) => c.id || c.title)
-  return citations.length > 0 ? citations : undefined
-}
+import { parseConfidence } from '@/components/confidence/parseConfidence'
 
 /**
  * 会话管理 Hook，封装消息发送、流式输出与状态更新。
@@ -163,17 +136,8 @@ export function useConversation() {
         )
       }
       // 更新置信度
-      if (payload.confidence) {
-        const raw = payload.confidence
-        const confidence: ConfidenceResult = {
-          overallScore: (raw.overall_score as number) ?? 0,
-          level: normalizeConfidenceLevel(raw.level),
-          breakdown: parseBreakdown(raw.breakdown),
-          explanation: (raw.explanation as string) ?? '',
-          suggestion: (raw.suggestion as string) ?? '',
-          missingInfo: (raw.missing_info as string[]) ?? [],
-          citations: parseCitations(raw.citations),
-        }
+      const confidence = parseConfidence(payload.confidence)
+      if (confidence) {
         setLastMessageConfidenceForConversation(convId, confidence)
       }
       if (payload.truncated) {
@@ -414,20 +378,7 @@ export function useConversation() {
           promptTokens: msg.prompt_tokens,
           completionTokens: msg.completion_tokens,
           totalTokens: msg.total_tokens,
-          confidence: msg.confidence
-            ? (() => {
-                const raw = msg.confidence as Record<string, unknown>
-                return {
-                  overallScore: (raw.overall_score as number) ?? 0,
-                  level: normalizeConfidenceLevel(raw.level),
-                  breakdown: parseBreakdown(raw.breakdown),
-                  explanation: (raw.explanation as string) ?? '',
-                  suggestion: (raw.suggestion as string) ?? '',
-                  missingInfo: (raw.missing_info as string[]) ?? [],
-                  citations: parseCitations(raw.citations),
-                } as ConfidenceResult
-              })()
-            : undefined,
+          confidence: parseConfidence(msg.confidence),
         }))
         setMessages(mappedMessages)
       } catch (e) {

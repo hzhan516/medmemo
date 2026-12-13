@@ -47,16 +47,6 @@ func redactEarlierTurns(messages []models.Message, level models.DesensitizationL
 	return out
 }
 
-func redactAll(texts []string, redact redactFunc) []string {
-	var out []string
-	for _, text := range texts {
-		if safe, ok := redact(text); ok {
-			out = append(out, safe)
-		}
-	}
-	return out
-}
-
 func redactMemories(memories []*entity.HealthMemory, redact redactFunc) []*entity.HealthMemory {
 	var out []*entity.HealthMemory
 	for _, memory := range memories {

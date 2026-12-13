@@ -516,9 +516,9 @@ func TestMemoryRetriever_WeightRecallThroughSemanticSearch(t *testing.T) {
 	require.Len(t, memories, 1)
 	assert.Equal(t, "用户 体重是 110公斤", memories[0].Content)
 
-	messages := injectMemories([]models.Message{
+	messages, _ := injectMemories([]models.Message{
 		{Role: models.RoleUser, Content: "我现在多重"},
-	}, memories)
+	}, memories, nil)
 	require.Len(t, messages, 2)
 	assert.Equal(t, models.RoleSystem, messages[0].Role)
 	assert.Contains(t, messages[0].Content, "用户 体重是 110公斤")

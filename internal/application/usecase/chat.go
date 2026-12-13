@@ -184,29 +184,30 @@ func injectSystemPrefix(msgs []models.Message, prefix string) []models.Message {
 
 // injectMemories 以权威档案事实注入，避免模型反复追问已确认信息。
 // 敏感事实会被跳过（纵深防御，与检索阶段的过滤形成双重保障）。
-func injectMemories(msgs []models.Message, memories []*entity.HealthMemory) []models.Message {
-	if len(memories) == 0 {
-		return msgs
-	}
+// local 提供脱敏前的原文：引用面板只在本机展示，应显示用户自己的记录。
+func injectMemories(msgs []models.Message, memories []*entity.HealthMemory, local map[models.MemoryID]string) ([]models.Message, []entity.KnowledgeCitation) {
 	var parts []string
+	var offered []entity.KnowledgeCitation
 	for _, m := range memories {
 		if m.IsSensitive {
 			continue
 		}
 		content := strings.TrimSpace(m.Content)
 		if content != "" {
-			parts = append(parts, "- "+content+"（"+recordedOn(m.CreatedAt)+"）")
+			source := memoryCitation(len(offered)+1, m, local[m.ID])
+			offered = append(offered, source)
+			parts = append(parts, fmt.Sprintf("[%d] %s（%s）", source.Marker, content, recordedOn(m.CreatedAt)))
 		}
 	}
 	if len(parts) == 0 {
-		return msgs
+		return msgs, nil
 	}
 	memCtx := "【该用户已确认的个人健康档案（内部参考，请勿原样展示给用户）】\n" +
 		"以下为该用户此前确认过的记录，附录入日期，未标测量日期的记录测量时间未知；" +
 		"回答依赖某项记录的现状时，说明记录日期并请用户确认是否仍如此，其余情况不要重复询问。" +
-		"（这些仅为个人事实记录，不构成诊断依据，回答仍须遵守健康信息合规要求）\n" +
+		"（这些仅为个人事实记录，不构成诊断依据，回答仍须遵守健康信息合规要求）\n" + citeInstruction + "\n" +
 		strings.Join(parts, "\n")
-	return injectSystemPrefix(msgs, memCtx)
+	return injectSystemPrefix(msgs, memCtx), offered
 }
 
 // AssemblePromptForEstimate 复用 prepareMessages 的只读组装逻辑，用于估算真实 prompt。
@@ -363,28 +364,22 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 		messages = redactEarlierTurns(messages, req.DesensitizationLevel, redact)
 	}
 
+	messages = withoutOldMarkers(messages)
+
 	// 记忆与知识库检索（对脱敏后的内容检索，避免敏感信息进入 query）
 	var citations []entity.KnowledgeCitation
 	if lastIdx := findLastUserMessage(messages); lastIdx >= 0 {
 		query := messages[lastIdx].Content
 		memories, found := c.recall(ctx, req.ConversationID, query)
+		local := memoryContents(memories)
 		if outbound {
 			memories = redactMemories(memories, redact)
 		}
-		if len(memories) > 0 {
-			messages = injectMemories(messages, memories)
+		messages, citations = injectMemories(messages, memories, local)
+		if !outbound {
+			redact = keepText
 		}
-		citations = found.citations
-		if len(found.snippets) > 0 {
-			snippets := found.snippets
-			if outbound {
-				snippets = redactAll(snippets, redact)
-			}
-			if len(snippets) > 0 {
-				knowledgeCtx := "以下是用户本地导入、未经医学核验的资料片段，仅供参考（不对外展示）：\n" + strings.Join(snippets, "\n")
-				messages = injectSystemPrefix(messages, knowledgeCtx)
-			}
-		}
+		messages, citations = injectKnowledge(messages, found, citations, redact)
 	}
 
 	if outbound {
@@ -472,10 +467,10 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 		return nil, fmt.Errorf("chat execution failed: %w", err)
 	}
 
-	reply = restoreLocally(reply, prepared.Originals)
+	reply, citations = resolveCitations(restoreLocally(reply, prepared.Originals), citations)
 
-	// 合规检测
-	compResult, err := c.compliance.Check(ctx, reply)
+	// 合规检测（去掉引用标记，避免标记拆开受限词语）
+	compResult, err := c.compliance.Check(ctx, stripMarkers(reply))
 	if err != nil {
 		// fail-closed: 合规检测异常时记录审计日志，返回安全替代文案
 		fmt.Printf("[ChatOrchestrator] compliance check error, fail-closed: %v\n", err)
@@ -489,7 +484,7 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 	}
 
 	if compResult.Blocked {
-		reply = compResult.SafeText
+		reply, citations = compResult.SafeText, nil
 	}
 
 	warnings := make([]string, 0)
@@ -567,17 +562,17 @@ func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, o
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("stream execution failed: %w", err)
 	}
-	reply := restoreLocally(fullReply.String(), prepared.Originals)
+	reply, citations := resolveCitations(restoreLocally(fullReply.String(), prepared.Originals), citations)
 
 	// 合规检测（保留原始回复，不替换 SafeText；合规提示由外层通过 chat:stream:compliance 事件追加）
-	compResult, compErr := c.compliance.Check(ctx, reply)
+	compResult, compErr := c.compliance.Check(ctx, stripMarkers(reply))
 	if compErr != nil {
 		// fail-closed: 合规检测异常时记录审计日志，返回安全替代文案，不阻断流
 		fmt.Printf("[ChatOrchestrator] compliance check error, fail-closed: %v\n", compErr)
 		reply = "内容审核服务暂时不可用，请稍后重试或咨询专业医生。"
 	} else if compResult != nil && compResult.Blocked {
 		// L1 阻断时替换为安全文案（流式结束后通过 replace 事件通知前端）
-		reply = compResult.SafeText
+		reply, citations = compResult.SafeText, nil
 	}
 
 	// 计算回答置信度，并附加知识库引用
@@ -604,8 +599,8 @@ func (c *ChatOrchestrator) calculateConfidence(ctx context.Context, reply string
 
 	// 知识来源：优先使用检索到的知识库文档，否则降级为 LLM 内部推理
 	var sources []entity.KnowledgeSource
-	if len(citations) > 0 {
-		for _, ci := range citations {
+	if documents := knowledgeOnly(citations); len(documents) > 0 {
+		for _, ci := range documents {
 			// 导入内容没有经过核验的出处；标题和格式不能抬高其来源等级。
 			sources = append(sources, c.confidenceAggregator.tagger.Tag(entity.SourceUserDocument, ci.Title))
 		}
@@ -800,7 +795,7 @@ func restoreFactFields(f *entity.ExtractedFact, mapping map[string]string) bool 
 
 // CheckCompliance 对文本执行合规检测。
 func (c *ChatOrchestrator) CheckCompliance(ctx context.Context, text string) (*ComplianceResult, error) {
-	return c.compliance.Check(ctx, text)
+	return c.compliance.Check(ctx, stripMarkers(text))
 }
 
 // ComplianceChecker 合规检查接口。

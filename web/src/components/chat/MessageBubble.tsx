@@ -4,6 +4,7 @@ import type { ChatMessage } from '@/stores/chatStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { MarkdownRenderer } from '@/components/markdown/MarkdownRenderer'
 import { ConfidenceBar } from '@/components/confidence/ConfidenceBar'
+import { CitationList } from '@/components/chat/CitationList'
 import { useWails } from '@/hooks/useWails'
 
 interface MessageBubbleProps {
@@ -295,6 +296,8 @@ export function MessageBubble({ message, onRetry, onReportCompliance, onFollowup
                 )}
               </div>
             )}
+
+            {!isStreaming && !error && <CitationList citations={message.confidence?.citations} />}
 
             {/* 置信度条 */}
             {showConfidenceBar && !isStreaming && !error && message.confidence && (

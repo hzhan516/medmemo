@@ -55,6 +55,7 @@ type KnowledgeRepository interface {
 // KnowledgeSearchResult 表示一次知识检索结果。
 type KnowledgeSearchResult struct {
 	ChunkID    string
+	ChunkIndex int
 	DocumentID string
 	Content    string
 	Score      float64

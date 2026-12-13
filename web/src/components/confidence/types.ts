@@ -33,6 +33,9 @@ export interface KnowledgeCitation {
   url?: string
   snippet: string
   score: number
+  marker?: number
+  sourceType?: string
+  chunkIndex?: number
 }
 
 export interface ConfidenceResult {

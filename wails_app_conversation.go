@@ -66,6 +66,7 @@ func (a *WailsApp) GetConversationMessages(convID string) ([]MessageResponse, er
 			// 先反序列化到实体结构（兼容旧数据的大驼峰和新数据的蛇形）
 			var cr entity.ConfidenceResult
 			if err := json.Unmarshal([]byte(m.ConfidenceJSON), &cr); err == nil {
+				a.chatOrchestrator.RestoreCitations(ctx, cr.Citations)
 				mr.Confidence = confidenceResultToMap(&cr)
 				// 防御性修复：若 JSON 解析后 overall_score 为 0 但 ConfidenceScore > 0，用 ConfidenceScore 覆盖
 				if cr.OverallScore == 0 && m.ConfidenceScore > 0 {

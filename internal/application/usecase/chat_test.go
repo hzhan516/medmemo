@@ -723,32 +723,32 @@ func TestInjectMemories_Authoritative(t *testing.T) {
 		{Content: " 用户 对青霉素过敏 "},
 	}
 
-	result := injectMemories(msgs, memories)
+	result, _ := injectMemories(msgs, memories, nil)
 	require.Len(t, result, 2)
 	assert.Equal(t, models.RoleSystem, result[0].Role)
 	assert.Contains(t, result[0].Content, "已确认的个人健康档案")
 	assert.Contains(t, result[0].Content, "测量时间未知")
 	assert.Contains(t, result[0].Content, "其余情况不要重复询问")
 	assert.Contains(t, result[0].Content, "不构成诊断依据")
-	assert.Contains(t, result[0].Content, "- 用户 体重是 110kg（录入日期未知）")
-	assert.Contains(t, result[0].Content, "- 用户 对青霉素过敏")
+	assert.Contains(t, result[0].Content, "[1] 用户 体重是 110kg（录入日期未知）")
+	assert.Contains(t, result[0].Content, "[2] 用户 对青霉素过敏")
 	assert.Equal(t, models.RoleUser, result[1].Role)
 
 	msgs = []models.Message{
 		{Role: models.RoleSystem, Content: "你是健康信息助手"},
 		{Role: models.RoleUser, Content: "hello"},
 	}
-	result = injectMemories(msgs, memories)
+	result, _ = injectMemories(msgs, memories, nil)
 	require.Len(t, result, 2)
 	assert.Equal(t, models.RoleSystem, result[0].Role)
-	assert.Contains(t, result[0].Content, "- 用户 体重是 110kg（录入日期未知）")
+	assert.Contains(t, result[0].Content, "[1] 用户 体重是 110kg（录入日期未知）")
 	assert.Contains(t, result[0].Content, "你是健康信息助手")
 
-	result = injectMemories(msgs, nil)
+	result, _ = injectMemories(msgs, nil, nil)
 	require.Len(t, result, 2)
 	assert.Equal(t, "你是健康信息助手", result[0].Content)
 
-	result = injectMemories(msgs, []*entity.HealthMemory{{Content: "  "}})
+	result, _ = injectMemories(msgs, []*entity.HealthMemory{{Content: "  "}}, nil)
 	require.Len(t, result, 2)
 	assert.Equal(t, "你是健康信息助手", result[0].Content)
 }
@@ -764,14 +764,14 @@ func TestInjectMemories_SensitiveExcluded(t *testing.T) {
 		{Content: "用户 患有 高血压", IsSensitive: true},
 	}
 
-	result := injectMemories(msgs, memories)
+	result, _ := injectMemories(msgs, memories, nil)
 	require.Len(t, result, 2)
 	assert.Equal(t, models.RoleSystem, result[0].Role)
-	assert.Contains(t, result[0].Content, "- 用户 身高是 180cm")
+	assert.Contains(t, result[0].Content, "[1] 用户 身高是 180cm")
 	assert.NotContains(t, result[0].Content, "高血压")
 
 	// 全部为敏感事实时，不注入系统消息
-	result = injectMemories(msgs, []*entity.HealthMemory{{Content: "用户 手机 13800138000", IsSensitive: true}})
+	result, _ = injectMemories(msgs, []*entity.HealthMemory{{Content: "用户 手机 13800138000", IsSensitive: true}}, nil)
 	require.Len(t, result, 1)
 	assert.Equal(t, models.RoleUser, result[0].Role)
 }

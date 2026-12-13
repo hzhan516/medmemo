@@ -206,7 +206,7 @@ func (r *KnowledgeRepoSQLite) SearchKeyword(ctx context.Context, terms []string,
 		return nil, err
 	}
 	// 只为排名靠前的片段读取正文；逐词读取全部命中正文在 1 万篇时需要数秒。
-	rows, err := r.db.QueryContext(ctx, `SELECT c.chunk_id, c.document_id, c.content, ranked.score
+	rows, err := r.db.QueryContext(ctx, `SELECT c.chunk_id, c.document_id, c.chunk_index, c.content, ranked.score
 		FROM (`+ranking+`) AS ranked JOIN knowledge_chunks c ON c.chunk_id = ranked.chunk_id
 		ORDER BY ranked.score DESC, c.chunk_id`, args...)
 	if err != nil {
@@ -215,7 +215,7 @@ func (r *KnowledgeRepoSQLite) SearchKeyword(ctx context.Context, terms []string,
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
 		result := &repository.KnowledgeSearchResult{SourceType: "keyword"}
-		if err := rows.Scan(&result.ChunkID, &result.DocumentID, &result.Content, &result.Score); err != nil {
+		if err := rows.Scan(&result.ChunkID, &result.DocumentID, &result.ChunkIndex, &result.Content, &result.Score); err != nil {
 			return nil, fmt.Errorf("failed to scan keyword match: %w", err)
 		}
 		results = append(results, result)
@@ -328,7 +328,7 @@ func (r *KnowledgeRepoSQLite) searchVectorSQL(ctx context.Context, embedding []f
 	}
 
 	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`
-		SELECT e.chunk_id, c.document_id, c.content, vec_cosine(?, e.embedding) AS score
+		SELECT e.chunk_id, c.document_id, c.chunk_index, c.content, vec_cosine(?, e.embedding) AS score
 		FROM knowledge_embeddings e
 		JOIN knowledge_chunks c ON e.chunk_id = c.chunk_id
 		WHERE e.dimension = ?
@@ -346,7 +346,7 @@ func (r *KnowledgeRepoSQLite) searchVectorSQL(ctx context.Context, embedding []f
 // searchVectorGo 在 sqlite-vec 不可用时用 Go 计算余弦相似度，避免功能完全退化。
 func (r *KnowledgeRepoSQLite) searchVectorGo(ctx context.Context, embedding []float32, limit int) ([]*repository.KnowledgeSearchResult, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT e.chunk_id, c.document_id, c.content, e.embedding
+		SELECT e.chunk_id, c.document_id, c.chunk_index, c.content, e.embedding
 		FROM knowledge_embeddings e
 		JOIN knowledge_chunks c ON e.chunk_id = c.chunk_id
 	`)
@@ -358,8 +358,9 @@ func (r *KnowledgeRepoSQLite) searchVectorGo(ctx context.Context, embedding []fl
 	var results []*repository.KnowledgeSearchResult
 	for rows.Next() {
 		var chunkID, documentID, content string
+		var chunkIndex int
 		var embeddingBytes []byte
-		if err := rows.Scan(&chunkID, &documentID, &content, &embeddingBytes); err != nil {
+		if err := rows.Scan(&chunkID, &documentID, &chunkIndex, &content, &embeddingBytes); err != nil {
 			return nil, fmt.Errorf("failed to scan embedding row: %w", err)
 		}
 		vec, err := vector.DecodeEmbedding(embeddingBytes)
@@ -372,6 +373,7 @@ func (r *KnowledgeRepoSQLite) searchVectorGo(ctx context.Context, embedding []fl
 		}
 		results = append(results, &repository.KnowledgeSearchResult{
 			ChunkID:    chunkID,
+			ChunkIndex: chunkIndex,
 			DocumentID: documentID,
 			Content:    content,
 			Score:      score,
@@ -394,12 +396,14 @@ func (r *KnowledgeRepoSQLite) scanVectorResults(rows *sql.Rows) ([]*repository.K
 	var results []*repository.KnowledgeSearchResult
 	for rows.Next() {
 		var chunkID, documentID, content string
+		var chunkIndex int
 		var score float64
-		if err := rows.Scan(&chunkID, &documentID, &content, &score); err != nil {
+		if err := rows.Scan(&chunkID, &documentID, &chunkIndex, &content, &score); err != nil {
 			return nil, fmt.Errorf("failed to scan vector result: %w", err)
 		}
 		results = append(results, &repository.KnowledgeSearchResult{
 			ChunkID:    chunkID,
+			ChunkIndex: chunkIndex,
 			DocumentID: documentID,
 			Content:    content,
 			Score:      score,
@@ -596,7 +600,7 @@ func (r *KnowledgeRepoSQLite) MatchChunks(ctx context.Context, query entity.Know
 	}
 	args := append(append(rankingArgs, conditionArgs...), limit)
 	// 拼接的只有固定条件片段，检索词全部走参数。先选出前几名再读正文。
-	rows, err := r.db.QueryContext(ctx, `SELECT c.chunk_id, c.document_id, c.content, top.score
+	rows, err := r.db.QueryContext(ctx, `SELECT c.chunk_id, c.document_id, c.chunk_index, c.content, top.score
 		FROM (SELECT k.chunk_id, COALESCE(ranked.score, 0) AS score
 			FROM knowledge_chunks k LEFT JOIN (`+ranking+`) AS ranked ON ranked.chunk_id = k.chunk_id
 			WHERE `+condition+` ORDER BY score DESC, k.chunk_id LIMIT ?) AS top
@@ -608,7 +612,7 @@ func (r *KnowledgeRepoSQLite) MatchChunks(ctx context.Context, query entity.Know
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
 		result := &repository.KnowledgeSearchResult{SourceType: "keyword"}
-		if err := rows.Scan(&result.ChunkID, &result.DocumentID, &result.Content, &result.Score); err != nil {
+		if err := rows.Scan(&result.ChunkID, &result.DocumentID, &result.ChunkIndex, &result.Content, &result.Score); err != nil {
 			return nil, fmt.Errorf("failed to scan match: %w", err)
 		}
 		results = append(results, result)

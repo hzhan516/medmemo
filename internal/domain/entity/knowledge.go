@@ -43,7 +43,18 @@ type KnowledgeCitation struct {
 	URL     string  `json:"url,omitempty"`
 	Snippet string  `json:"snippet"`
 	Score   float64 `json:"score"`
+	// Marker 是回答正文中 [n] 标记的编号。
+	Marker     int    `json:"marker,omitempty"`
+	SourceType string `json:"source_type,omitempty"`
+	ChunkID    string `json:"chunk_id,omitempty"`
+	ChunkIndex int    `json:"chunk_index"`
 }
+
+// 引用的来源类型。
+const (
+	CitationKnowledge = "knowledge"
+	CitationMemory    = "memory"
+)
 
 // KnowledgeImportStatus 表示导入作业状态。
 type KnowledgeImportStatus string

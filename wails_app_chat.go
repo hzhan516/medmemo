@@ -420,7 +420,7 @@ func (a *WailsApp) saveMessages(ctx context.Context, convID string, messages []m
 		if confidence != nil {
 			msg.ConfidenceScore = confidence.OverallScore
 			msg.ConfidenceLevel = string(confidence.Level)
-			if confMap := confidenceResultToMap(confidence); confMap != nil {
+			if confMap := confidenceResultToMap(usecase.WithoutRecordText(confidence)); confMap != nil {
 				if jsonBytes, err := json.Marshal(confMap); err == nil {
 					msg.ConfidenceJSON = string(jsonBytes)
 				}

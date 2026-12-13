@@ -70,8 +70,8 @@ func TestCitationBuilder_Build_BasicMapping(t *testing.T) {
 	assert.Equal(t, "感冒通常由病毒引起。", c.Snippet)
 	assert.InDelta(t, 0.9, c.Score, 0.0001)
 
-	// 摘要文本以 "[引用] 内容" 形式拼接
-	assert.Equal(t, "[中华医学会2023] 感冒通常由病毒引起。", snippets[0])
+	// 编号在注入时添加，这里只给出片段原文。
+	assert.Equal(t, "感冒通常由病毒引起。", snippets[0])
 }
 
 func TestCitationBuilder_Build_DeduplicatesByDocument(t *testing.T) {

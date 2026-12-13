@@ -23,9 +23,10 @@ func TestLocalAnswer_StatesWhenTheFactWasRecorded(t *testing.T) {
 
 func TestInjectMemories_DoesNotPresentOldRecordsAsCurrent(t *testing.T) {
 	recorded := time.Now().AddDate(0, 0, -90)
-	system := injectMemories([]models.Message{{Role: models.RoleUser, Content: "hi"}},
-		[]*entity.HealthMemory{{Content: "用户 体重 60公斤", CreatedAt: recorded}})[0].Content
+	messages, _ := injectMemories([]models.Message{{Role: models.RoleUser, Content: "hi"}},
+		[]*entity.HealthMemory{{Content: "用户 体重 60公斤", CreatedAt: recorded}}, nil)
+	system := messages[0].Content
 
-	assert.Contains(t, system, "- 用户 体重 60公斤（录入日期 "+recorded.Format(time.DateOnly)+"）")
+	assert.Contains(t, system, "[1] 用户 体重 60公斤（录入日期 "+recorded.Format(time.DateOnly)+"）")
 	assert.NotContains(t, system, "当前有效")
 }
