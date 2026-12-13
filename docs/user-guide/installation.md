@@ -268,4 +268,4 @@ When an update is available, a notification appears.
 
 ## Offline manual
 
-Every installer carries this manual, the changelog and the licences in a `manual` folder: `/opt/medmemo/manual` for DEB and RPM, the installation folder on Windows, and `MedMemo.app/Contents/Resources/manual` on macOS.
+Every installer carries this manual, the changelog and the licenses in a `manual` folder: `/opt/medmemo/manual` for DEB and RPM, the installation folder on Windows, and `MedMemo.app/Contents/Resources/manual` on macOS.
