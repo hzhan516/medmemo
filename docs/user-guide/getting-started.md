@@ -230,6 +230,22 @@ MedMemo's AI responses may include special visual indicators:
 
 > 🚨 **If you see an A-level emergency alert**, take it seriously. The alert provides options to call emergency services, find nearby urgent care, or continue chatting.
 
+### Confidence Bar and Follow-Up Suggestions
+
+The confidence display is off by default. Turn it on in **Settings** with the **展示置信度** switch (the interface is in Simplified Chinese). The score describes how well the answer is supported: its sources, its reasoning, how much you told it and whether it states uncertainty. It is **not** the probability that the answer is medically correct.
+
+**The bar** appears under an answer, below its sources. The letter grade and the percentage summarize the score.
+
+![Confidence bar under an answer](images/confidence-bar.png)
+
+**The expanded panel** opens when you select the bar. It shows the four parts of the score, what is missing, and the display mode: 展开 (expanded), 紧凑 (compact) or 隐藏 (hidden).
+
+![Expanded confidence panel](images/confidence-panel.png)
+
+**Follow-up suggestions** appear under lower scores. Selecting one puts a fill-in line into the input box; complete it and send it. Nothing is sent until you do, and you can close the card.
+
+![A follow-up suggestion filled into the input box](images/confidence-followup.png)
+
 ---
 
 ## Markdown Support
