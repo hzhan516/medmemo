@@ -483,7 +483,7 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 		}, nil
 	}
 
-	if compResult.Blocked {
+	if rewritten(compResult) {
 		reply, citations = compResult.SafeText, nil
 	}
 
@@ -570,8 +570,8 @@ func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, o
 		// fail-closed: 合规检测异常时记录审计日志，返回安全替代文案，不阻断流
 		fmt.Printf("[ChatOrchestrator] compliance check error, fail-closed: %v\n", compErr)
 		reply = "内容审核服务暂时不可用，请稍后重试或咨询专业医生。"
-	} else if compResult != nil && compResult.Blocked {
-		// L1 阻断时替换为安全文案（流式结束后通过 replace 事件通知前端）
+	} else if compResult != nil && rewritten(compResult) {
+		// 拦截或行内改写后替换正文（流式结束后通过 replace 事件通知前端）
 		reply, citations = compResult.SafeText, nil
 	}
 
@@ -579,6 +579,11 @@ func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, o
 	confidence := c.calculateConfidence(ctx, reply, messages, citations)
 
 	return usage, confidence, reply, nil
+}
+
+// rewritten 表示规则改过正文：整段拦截，或行内替换了违规用词。
+func rewritten(result *ComplianceResult) bool {
+	return result.Blocked || len(result.ReplacedTerms) > 0
 }
 
 // calculateConfidence 为 AI 回复计算置信度结果。
