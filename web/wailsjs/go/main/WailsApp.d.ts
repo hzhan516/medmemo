@@ -191,3 +191,7 @@ export function GetDeletedMemories():Promise<Array<main.MemoryItem>>;
 export function PurgeMemory(arg1:string):Promise<void>;
 
 export function RestoreMemory(arg1:string):Promise<void>;
+
+export function GetMemoryTrashDays():Promise<number>;
+
+export function SetMemoryTrashDays(arg1:number):Promise<void>;

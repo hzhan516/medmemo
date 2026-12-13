@@ -7,9 +7,6 @@ import (
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 )
 
-// TrashRetention 是删除后仍可恢复的期限。
-const TrashRetention = 30 * 24 * time.Hour
-
 // FactSort 是记忆列表的排序方式。
 type FactSort string
 

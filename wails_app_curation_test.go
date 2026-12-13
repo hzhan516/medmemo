@@ -12,6 +12,7 @@ import (
 	"github.com/hzhan516/medmemo/internal/adapters/repository"
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 	"github.com/hzhan516/medmemo/internal/infrastructure/database"
+	"github.com/hzhan516/medmemo/pkg/models"
 )
 
 type memoryKeyStore map[string][]byte
@@ -133,4 +134,28 @@ func TestDeleteMemory_CanBeUndoneFromTheTrash(t *testing.T) {
 	require.NoError(t, app.DeleteMemory("f1"))
 	require.NoError(t, app.PurgeMemory("f1"))
 	assert.Error(t, app.RestoreMemory("f1"))
+}
+
+func TestMemoryTrashDays_DecideWhenDeletedRecordsAreErased(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app, repo := curationApp(t)
+	app.config = &models.AppConfig{MemoryTrashDays: 30}
+	require.NoError(t, repo.Save(context.Background(), &entity.ExtractedFact{
+		FactID: "f1", Subject: "用户", Predicate: "体重是", Object: "70公斤",
+		Confidence: 0.9, Status: entity.FactStatusApproved, CreatedAt: time.Now(),
+	}))
+	require.NoError(t, repo.Trash(context.Background(), "f1", time.Now().AddDate(0, 0, -10)))
+
+	deleted, err := app.GetDeletedMemories()
+	require.NoError(t, err)
+	assert.Len(t, deleted, 1, "10 days old survives a 30-day window")
+
+	require.NoError(t, app.SetMemoryTrashDays(7))
+	deleted, err = app.GetDeletedMemories()
+	require.NoError(t, err)
+	assert.Empty(t, deleted)
+	assert.Equal(t, 7, app.GetMemoryTrashDays())
+	for _, days := range []int{0, 366} {
+		assert.Error(t, app.SetMemoryTrashDays(days), "%d", days)
+	}
 }

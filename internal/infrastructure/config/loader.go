@@ -4,6 +4,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,6 +57,7 @@ type rawConfig struct {
 	CompressionSettings       models.CompressionSettings `json:"compression_settings" yaml:"compression_settings"`
 	KeywordSearchWeight       *float64                   `json:"keyword_search_weight" yaml:"keyword_search_weight"`
 	VectorSearchWeight        *float64                   `json:"vector_search_weight" yaml:"vector_search_weight"`
+	MemoryTrashDays           *int                       `json:"memory_trash_days" yaml:"memory_trash_days"`
 }
 
 // Load 加载并校验配置，返回领域层 AppConfig。
@@ -87,6 +89,9 @@ func (l *Loader) Load() (*models.AppConfig, error) {
 	cfg := l.toDomain(raw)
 	if cfg.KeywordSearchWeight == 0 && cfg.VectorSearchWeight == 0 {
 		return nil, fmt.Errorf("both knowledge search weights are zero: %w", models.ErrInvalidConfig)
+	}
+	if cfg.MemoryTrashDays == 0 {
+		return nil, fmt.Errorf("memory_trash_days must be at least 1: %w", models.ErrInvalidConfig)
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("config validation failed: %w", err)
@@ -237,6 +242,10 @@ func (l *Loader) toDomain(raw *rawConfig) *models.AppConfig {
 	if raw.VectorSearchWeight != nil {
 		cfg.VectorSearchWeight = *raw.VectorSearchWeight
 	}
+	cfg.MemoryTrashDays = models.DefaultMemoryTrashDays
+	if raw.MemoryTrashDays != nil {
+		cfg.MemoryTrashDays = *raw.MemoryTrashDays
+	}
 	return cfg
 }
 
@@ -281,34 +290,42 @@ func ExpandTilde(path string) string {
 }
 
 // SaveDataRetentionDays 将数据留存期限持久化到配置文件。
-// 优先写入 ~/.medmemo/config.yaml，不丢失文件中已有其他字段。
 func SaveDataRetentionDays(days int) error {
+	return saveSetting("data_retention_days", days)
+}
+
+// SaveMemoryTrashDays 将记忆回收站保留天数持久化到配置文件。
+func SaveMemoryTrashDays(days int) error {
+	return saveSetting("memory_trash_days", days)
+}
+
+// saveSetting 改写 ~/.medmemo/config.yaml 中的一项，保留其他字段。
+func saveSetting(key string, value any) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("failed to get home dir: %w", err)
 	}
 	path := filepath.Join(home, ".medmemo", "config.yaml")
 
-	// 以 map 读取现有配置，避免丢失其他字段
-	var m map[string]interface{}
-	if data, err := os.ReadFile(path); err == nil {
-		_ = yaml.Unmarshal(data, &m)
+	m := map[string]any{}
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("failed to read config: %w", err)
 	}
-	if m == nil {
-		m = make(map[string]interface{})
+	// 无法解析时拒绝改写，避免覆盖用户手工维护的内容。
+	if err := yaml.Unmarshal(data, &m); err != nil {
+		return fmt.Errorf("failed to parse config: %w", err)
 	}
-	m["data_retention_days"] = days
+	m[key] = value
 
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return fmt.Errorf("failed to create config dir: %w", err)
 	}
-
-	data, err := yaml.Marshal(m)
+	out, err := yaml.Marshal(m)
 	if err != nil {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
-	return os.WriteFile(path, data, 0600)
+	return os.WriteFile(path, out, 0600)
 }
 
 // SaveDesensitizationLevel 将脱敏级别持久化到配置文件。

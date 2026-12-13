@@ -9,6 +9,7 @@ import (
 	"github.com/hzhan516/medmemo/internal/application/usecase"
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 	"github.com/hzhan516/medmemo/internal/domain/repository"
+	"github.com/hzhan516/medmemo/internal/infrastructure/config"
 	"github.com/hzhan516/medmemo/pkg/models"
 )
 
@@ -16,6 +17,7 @@ const (
 	memoryPageDefault    = 20
 	memoryPageMax        = 1000
 	sourceLookbackMinute = 60 // 提取紧随回复发生，一小时足够找到触发它的用户原话
+	trashSweepInterval   = time.Hour
 )
 
 // MemoryQuery 是记忆列表的过滤与排序条件；空字段表示不限。
@@ -261,7 +263,7 @@ func (a *WailsApp) GetDeletedMemories() ([]MemoryItem, error) {
 	}
 	defer cancel()
 
-	if err := a.factCurator.PurgeTrashBefore(ctx, time.Now().Add(-repository.TrashRetention)); err != nil {
+	if err := a.factCurator.PurgeTrashBefore(ctx, a.trashCutoff()); err != nil {
 		return nil, fmt.Errorf("failed to expire deleted memories: %w", err)
 	}
 	facts, err := a.factCurator.ListTrash(ctx, memoryPageMax)
@@ -308,12 +310,51 @@ func (a *WailsApp) PurgeMemory(factID string) error {
 	return nil
 }
 
-// expireDeletedMemories 启动时擦除过期项，即使用户从不打开回收站。
+// expireDeletedMemories 启动时及运行中定期擦除过期项，即使用户从不打开回收站。
 func (a *WailsApp) expireDeletedMemories(ctx context.Context) {
 	if a.factCurator == nil {
 		return
 	}
-	if err := a.factCurator.PurgeTrashBefore(ctx, time.Now().Add(-repository.TrashRetention)); err != nil {
-		fmt.Printf("[memory] failed to expire deleted memories: %v\n", err)
+	ticker := time.NewTicker(trashSweepInterval)
+	defer ticker.Stop()
+	for {
+		if err := a.factCurator.PurgeTrashBefore(ctx, a.trashCutoff()); err != nil {
+			fmt.Printf("[memory] failed to expire deleted memories: %v\n", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
+}
+
+func (a *WailsApp) trashCutoff() time.Time {
+	return time.Now().AddDate(0, 0, -a.GetMemoryTrashDays())
+}
+
+// GetMemoryTrashDays 返回已删除记忆的保留天数。
+func (a *WailsApp) GetMemoryTrashDays() int {
+	if days := int(a.trashDays.Load()); days > 0 {
+		return days
+	}
+	if a.config != nil && a.config.MemoryTrashDays > 0 {
+		return a.config.MemoryTrashDays
+	}
+	return models.DefaultMemoryTrashDays
+}
+
+// SetMemoryTrashDays 修改保留天数；超过新期限的记录会在下次清理时永久删除。
+func (a *WailsApp) SetMemoryTrashDays(days int) error {
+	if err := a.requireAuth(); err != nil {
+		return fmt.Errorf("requireAuth failed: %w", err)
+	}
+	if days < 1 || days > models.MaxMemoryTrashDays {
+		return fmt.Errorf("memory trash days must be between 1 and %d", models.MaxMemoryTrashDays)
+	}
+	if err := config.SaveMemoryTrashDays(days); err != nil {
+		return fmt.Errorf("failed to save memory trash days: %w", err)
+	}
+	a.trashDays.Store(int32(days)) // 后台清理协程并发读取
+	return nil
 }

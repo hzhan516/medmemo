@@ -225,6 +225,14 @@ export function useWails() {
     return await WailsApp.GetMemorySources(factID)
   }, [])
 
+  const getMemoryTrashDays = useCallback(async (): Promise<number> => {
+    return await WailsApp.GetMemoryTrashDays()
+  }, [])
+
+  const setMemoryTrashDays = useCallback(async (days: number): Promise<void> => {
+    return await WailsApp.SetMemoryTrashDays(days)
+  }, [])
+
   const getDeletedMemories = useCallback(async (): Promise<main.MemoryItem[]> => {
     return await WailsApp.GetDeletedMemories()
   }, [])
@@ -358,6 +366,8 @@ export function useWails() {
     hardDeleteConversation,
     getMemories,
     queryMemories,
+    getMemoryTrashDays,
+    setMemoryTrashDays,
     getDeletedMemories,
     restoreMemory,
     purgeMemory,

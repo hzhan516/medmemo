@@ -112,7 +112,7 @@ export function MemoryPage() {
   }
 
   const handleDelete = async (factID: string) => {
-    if (!confirm('确定要删除这条记忆吗？30 天内可在回收站恢复。')) return
+    if (!confirm('确定要删除这条记忆吗？AI 将不再读取它，保留期内可在回收站恢复。')) return
     // 乐观移除：立即更新本地状态，避免 UI 看起来没刷新
     setItems(prev => prev.filter(item => item.fact_id !== factID))
     setDetail(prev => prev?.fact_id === factID ? null : prev)

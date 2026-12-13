@@ -7,21 +7,25 @@ interface Props {
   onChanged: () => void
 }
 
-/** 已删除的记忆：30 天内可恢复，也可立即永久删除。 */
+const retentionChoices = [7, 30, 90, 365]
+
+/** 已删除的记忆：保留期内可恢复，也可立即永久删除。 */
 export function MemoryTrash({ onChanged }: Props) {
-  const { getDeletedMemories, restoreMemory, purgeMemory } = useWails()
+  const { getDeletedMemories, restoreMemory, purgeMemory, getMemoryTrashDays, setMemoryTrashDays } = useWails()
   const [items, setItems] = useState<main.MemoryItem[]>([])
   const [error, setError] = useState('')
+  const [days, setDays] = useState(30)
 
   const load = useCallback(async () => {
     try {
+      setDays(await getMemoryTrashDays())
       setItems((await getDeletedMemories()) ?? [])
       setError('')
     } catch (err) {
       console.error('Failed to load deleted memories:', err)
       setError('回收站加载失败')
     }
-  }, [getDeletedMemories])
+  }, [getDeletedMemories, getMemoryTrashDays])
 
   useEffect(() => {
     load()
@@ -38,9 +42,28 @@ export function MemoryTrash({ onChanged }: Props) {
     }
   }
 
+  const changeDays = (next: number) => {
+    if (next < days && !confirm(`超过 ${next} 天的已删除记忆会被永久删除，无法找回。确定缩短吗？`)) return
+    run(() => setMemoryTrashDays(next))
+  }
+
   return (
     <div className="p-4 text-sm">
-      <p className="mb-3 text-xs text-muted-foreground">删除的记忆不会再被 AI 使用，30 天后永久擦除。</p>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <p>删除的记忆不会再被 AI 读取，{days} 天后永久删除。</p>
+        <label className="flex items-center gap-1">
+          保留时间
+          <select
+            className="rounded-md border border-border bg-background px-2 py-1"
+            value={days}
+            onChange={(e) => changeDays(Number(e.target.value))}
+          >
+            {[...new Set([...retentionChoices, days])].sort((a, b) => a - b).map((d) => (
+              <option key={d} value={d}>{d} 天</option>
+            ))}
+          </select>
+        </label>
+      </div>
       {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
       {items.length === 0 && !error && <p className="text-muted-foreground">回收站是空的</p>}
       {items.map((item) => (

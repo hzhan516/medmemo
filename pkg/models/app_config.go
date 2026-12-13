@@ -5,6 +5,12 @@ import "errors"
 // ErrInvalidConfig 表示配置无效的哨兵错误。
 var ErrInvalidConfig = errors.New("invalid configuration")
 
+// 记忆回收站保留天数的默认值与上限；到期后记录永久删除。
+const (
+	DefaultMemoryTrashDays = 30
+	MaxMemoryTrashDays     = 365
+)
+
 // AppConfig 表示应用的核心配置数据对象。
 // 不绑定任何框架特定的配置结构，保持纯数据表达。
 type AppConfig struct {
@@ -23,6 +29,7 @@ type AppConfig struct {
 	CompressionSettings       CompressionSettings  // 会话压缩设置
 	KeywordSearchWeight       float64              // 知识库关键词检索权重，0 表示关闭
 	VectorSearchWeight        float64              // 知识库向量检索权重，0 表示关闭
+	MemoryTrashDays           int                  // 已删除记忆的保留天数
 }
 
 // Validate 校验配置合法性。
@@ -31,6 +38,9 @@ func (c *AppConfig) Validate() error {
 		return ErrInvalidConfig
 	}
 	if c.KeywordSearchWeight < 0 || c.VectorSearchWeight < 0 {
+		return ErrInvalidConfig
+	}
+	if c.MemoryTrashDays < 0 || c.MemoryTrashDays > MaxMemoryTrashDays {
 		return ErrInvalidConfig
 	}
 	return nil

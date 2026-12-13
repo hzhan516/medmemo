@@ -373,3 +373,11 @@ export function PurgeMemory(arg1) {
 export function RestoreMemory(arg1) {
   return window['go']['main']['WailsApp']['RestoreMemory'](arg1);
 }
+
+export function GetMemoryTrashDays() {
+  return window['go']['main']['WailsApp']['GetMemoryTrashDays']();
+}
+
+export function SetMemoryTrashDays(arg1) {
+  return window['go']['main']['WailsApp']['SetMemoryTrashDays'](arg1);
+}

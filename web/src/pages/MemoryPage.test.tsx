@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryPage } from './MemoryPage'
@@ -109,5 +109,26 @@ describe('MemoryPage recycle bin', () => {
 
     expect(restored).toEqual(['f1'])
     expect(await screen.findByText('回收站是空的')).toBeInTheDocument()
+  })
+
+  it('lets the user choose how long deleted records are kept, warning before shortening', async () => {
+    const saved: unknown[] = []
+    const asked: string[] = []
+    vi.spyOn(window, 'confirm').mockImplementation((message) => {
+      asked.push(String(message))
+      return true
+    })
+    setMockHandlers({ SetMemoryTrashDays: async (days: unknown) => { saved.push(days) } })
+    render(<MemoryPage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: '回收站' }))
+    const select = await screen.findByLabelText('保留时间')
+    expect(select).toHaveValue('30')
+    await userEvent.selectOptions(select, '90')
+    await userEvent.selectOptions(select, '7')
+
+    expect(saved).toEqual([90, 7])
+    expect(asked).toEqual([expect.stringContaining('永久删除')])
+    vi.restoreAllMocks()
   })
 })

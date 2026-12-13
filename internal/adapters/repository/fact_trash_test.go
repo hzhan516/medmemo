@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hzhan516/medmemo/internal/domain/entity"
-	domainRepo "github.com/hzhan516/medmemo/internal/domain/repository"
 )
 
 func TestFactTrash_DeletedRecordsAreWithdrawnButRestorable(t *testing.T) {
@@ -38,14 +37,15 @@ func TestFactTrash_DeletedRecordsAreWithdrawnButRestorable(t *testing.T) {
 func TestFactTrash_PurgeErasesExpiredRecordsAndTheirHistory(t *testing.T) {
 	ctx := context.Background()
 	repo := NewFactRepoSQLite(setupTestConnector(t))
+	const retention = 30 * 24 * time.Hour
 	now := time.Now()
-	for id, deletedAt := range map[string]time.Time{"expired": now.Add(-domainRepo.TrashRetention - time.Hour), "recent": now} {
+	for id, deletedAt := range map[string]time.Time{"expired": now.Add(-retention - time.Hour), "recent": now} {
 		require.NoError(t, repo.Save(ctx, curationFact(id, id, 0.9, entity.FactStatusApproved, "", 0)))
 		require.NoError(t, repo.Revise(ctx, curationFact(id, id, 0.9, entity.FactStatusApproved, "", 0)))
 		require.NoError(t, repo.Trash(ctx, id, deletedAt))
 	}
 
-	require.NoError(t, repo.PurgeTrashBefore(ctx, now.Add(-domainRepo.TrashRetention)))
+	require.NoError(t, repo.PurgeTrashBefore(ctx, now.Add(-retention)))
 
 	deleted, err := repo.ListTrash(ctx, 10)
 	require.NoError(t, err)
