@@ -404,6 +404,24 @@ export namespace main {
 	        this.error = source["error"];
 	    }
 	}
+	export class KnowledgeSnapshotDTO {
+	    id: string;
+	    note: string;
+	    documents: number;
+	    created_at: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new KnowledgeSnapshotDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.note = source["note"];
+	        this.documents = source["documents"];
+	        this.created_at = source["created_at"];
+	    }
+	}
 	export class KnowledgeDocumentDTO {
 	    id: string;
 	    title: string;

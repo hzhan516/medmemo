@@ -63,4 +63,28 @@ Deletes an imported knowledge document and its indexed chunks.
 
 ---
 
+### `ExportKnowledge() (string, error)`
+
+Asks where to save, then writes every document, chunk and vector as JSON (`format: "medmemo-knowledge"`, `version: 1`). The file is not encrypted (mode `0600`). Returns the path, or `""` if cancelled.
+
+---
+
+### `CreateKnowledgeSnapshot(note string) (KnowledgeSnapshotDTO, error)` · `ListKnowledgeSnapshots()` · `DeleteKnowledgeSnapshot(id string) error`
+
+A snapshot is the same content as an export, stored inside the encrypted database. It keeps documents deleted later, until the snapshot itself is deleted. `KnowledgeSnapshotDTO`: `id`, `note`, `documents` (count), `created_at` (ms).
+
+---
+
+### `RestoreKnowledgeSnapshot(id string) error`
+
+Replaces the knowledge base in one transaction, after saving the current state as a new snapshot. Refused while an import is pending. Missing vectors are rebuilt afterwards.
+
+---
+
+### `RebuildKnowledgeIndex() (int, error)`
+
+Recomputes keyword terms and, when the embedding model is enabled, vectors; returns the chunk count. Search keeps using the old index until everything is computed, then both are swapped in one transaction. On failure the old index stays.
+
+---
+
 *Last updated: 2026-12-12*

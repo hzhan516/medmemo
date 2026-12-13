@@ -521,6 +521,12 @@ export const MockWailsApp = {
   QueueKnowledgeImports: (paths: string[]) => resolveHandler('QueueKnowledgeImports', async (_p: string[]) => [])(paths),
   ListKnowledgeImports: () => resolveHandler('ListKnowledgeImports', async () => [])(),
   CancelKnowledgeImport: (jobID: string) => resolveHandler('CancelKnowledgeImport', async (_i: string) => undefined)(jobID),
+  CreateKnowledgeSnapshot: (note: string) => resolveHandler('CreateKnowledgeSnapshot', async (_n: string) => undefined)(note),
+  DeleteKnowledgeSnapshot: (id: string) => resolveHandler('DeleteKnowledgeSnapshot', async (_i: string) => undefined)(id),
+  ExportKnowledge: () => resolveHandler('ExportKnowledge', async () => '')(),
+  ListKnowledgeSnapshots: () => resolveHandler('ListKnowledgeSnapshots', async () => [])(),
+  RebuildKnowledgeIndex: () => resolveHandler('RebuildKnowledgeIndex', async () => 0)(),
+  RestoreKnowledgeSnapshot: (id: string) => resolveHandler('RestoreKnowledgeSnapshot', async (_i: string) => undefined)(id),
   ListKnowledgeDocuments: () => resolveHandler('ListKnowledgeDocuments', defaultListKnowledgeDocuments)(),
   DeleteKnowledgeDocument: (id: string) => resolveHandler('DeleteKnowledgeDocument', defaultDeleteKnowledgeDocument)(id),
 }

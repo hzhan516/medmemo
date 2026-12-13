@@ -389,3 +389,27 @@ export function GetModelDownloadSource() {
 export function SetModelDownloadSource(arg1) {
   return window['go']['main']['WailsApp']['SetModelDownloadSource'](arg1);
 }
+
+export function CreateKnowledgeSnapshot(arg1) {
+  return window['go']['main']['WailsApp']['CreateKnowledgeSnapshot'](arg1);
+}
+
+export function DeleteKnowledgeSnapshot(arg1) {
+  return window['go']['main']['WailsApp']['DeleteKnowledgeSnapshot'](arg1);
+}
+
+export function ExportKnowledge() {
+  return window['go']['main']['WailsApp']['ExportKnowledge']();
+}
+
+export function ListKnowledgeSnapshots() {
+  return window['go']['main']['WailsApp']['ListKnowledgeSnapshots']();
+}
+
+export function RebuildKnowledgeIndex() {
+  return window['go']['main']['WailsApp']['RebuildKnowledgeIndex']();
+}
+
+export function RestoreKnowledgeSnapshot(arg1) {
+  return window['go']['main']['WailsApp']['RestoreKnowledgeSnapshot'](arg1);
+}

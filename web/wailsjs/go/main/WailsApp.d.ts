@@ -199,3 +199,15 @@ export function SetOptionalModelEnabled(arg1:string,arg2:boolean):Promise<void>;
 export function GetModelDownloadSource():Promise<string>;
 
 export function SetModelDownloadSource(arg1:string):Promise<void>;
+
+export function CreateKnowledgeSnapshot(arg1:string):Promise<main.KnowledgeSnapshotDTO>;
+
+export function DeleteKnowledgeSnapshot(arg1:string):Promise<void>;
+
+export function ExportKnowledge():Promise<string>;
+
+export function ListKnowledgeSnapshots():Promise<Array<main.KnowledgeSnapshotDTO>>;
+
+export function RebuildKnowledgeIndex():Promise<number>;
+
+export function RestoreKnowledgeSnapshot(arg1:string):Promise<void>;

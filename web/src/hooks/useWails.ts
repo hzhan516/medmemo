@@ -305,6 +305,30 @@ export function useWails() {
     return await WailsApp.SetModelDownloadSource(address)
   }, [])
 
+  const createKnowledgeSnapshot = useCallback(async (note: string): Promise<main.KnowledgeSnapshotDTO> => {
+    return await WailsApp.CreateKnowledgeSnapshot(note)
+  }, [])
+
+  const deleteKnowledgeSnapshot = useCallback(async (id: string): Promise<void> => {
+    return await WailsApp.DeleteKnowledgeSnapshot(id)
+  }, [])
+
+  const exportKnowledge = useCallback(async (): Promise<string> => {
+    return await WailsApp.ExportKnowledge()
+  }, [])
+
+  const listKnowledgeSnapshots = useCallback(async (): Promise<Array<main.KnowledgeSnapshotDTO>> => {
+    return await WailsApp.ListKnowledgeSnapshots()
+  }, [])
+
+  const rebuildKnowledgeIndex = useCallback(async (): Promise<number> => {
+    return await WailsApp.RebuildKnowledgeIndex()
+  }, [])
+
+  const restoreKnowledgeSnapshot = useCallback(async (id: string): Promise<void> => {
+    return await WailsApp.RestoreKnowledgeSnapshot(id)
+  }, [])
+
   const selectKnowledgeFiles = useCallback(async (): Promise<string[]> => {
     return await WailsApp.SelectKnowledgeFiles()
   }, [])
@@ -398,6 +422,12 @@ export function useWails() {
     getModelDownloadSource,
     setModelDownloadSource,
     selectKnowledgeFiles,
+    createKnowledgeSnapshot,
+    deleteKnowledgeSnapshot,
+    exportKnowledge,
+    listKnowledgeSnapshots,
+    rebuildKnowledgeIndex,
+    restoreKnowledgeSnapshot,
     queueKnowledgeImports,
     listKnowledgeImports,
     cancelKnowledgeImport,

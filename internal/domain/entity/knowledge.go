@@ -12,16 +12,16 @@ const (
 
 // KnowledgeDocument 表示导入知识库的一篇文档。
 type KnowledgeDocument struct {
-	DocumentID   string
-	Title        string
-	SourceType   KnowledgeSourceType
-	Citation     string
-	URL          string
-	Language     string
-	Checksum     string
-	MetadataJSON string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	DocumentID   string              `json:"document_id"`
+	Title        string              `json:"title"`
+	SourceType   KnowledgeSourceType `json:"source_type"`
+	Citation     string              `json:"citation"`
+	URL          string              `json:"url"`
+	Language     string              `json:"language"`
+	Checksum     string              `json:"checksum"`
+	MetadataJSON string              `json:"metadata_json"`
+	CreatedAt    time.Time           `json:"created_at"`
+	UpdatedAt    time.Time           `json:"updated_at"`
 }
 
 // KnowledgeChunk 表示文档拆分后的片段。

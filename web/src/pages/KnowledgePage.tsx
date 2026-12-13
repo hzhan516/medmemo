@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { FileText, Trash2, Upload, BookOpen, Loader2 } from 'lucide-react'
 import type { main } from '@wails/go/models'
 import { ImportList } from '@/components/knowledge/ImportList'
+import { KnowledgeMaintenance } from '@/components/knowledge/KnowledgeMaintenance'
 import { useKnowledgeImports } from '@/components/knowledge/useKnowledgeImports'
 
 type KnowledgeDocumentDTO = main.KnowledgeDocumentDTO
@@ -57,6 +58,7 @@ export function KnowledgePage() {
 
       {imports.error && <p className="text-sm text-red-500">{imports.error}</p>}
       <ImportList jobs={imports.jobs} onCancel={imports.cancel} />
+      <KnowledgeMaintenance onChanged={loadDocuments} />
 
       {loading ? (
         <div className="flex items-center justify-center h-40">

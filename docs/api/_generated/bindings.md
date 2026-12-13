@@ -118,6 +118,17 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `QueueKnowledgeImports` | `(paths []string) []ImportKnowledgeResponse` | QueueKnowledgeImports 把文件逐个排队；单个文件失败不影响其余。 |
 | `SelectKnowledgeFiles` | `() ([]string, error)` | SelectKnowledgeFiles 打开系统多选对话框；用户取消时返回空列表。 |
 
+## `wails_app_knowledge_archive.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `CreateKnowledgeSnapshot` | `(note string) (KnowledgeSnapshotDTO, error)` | CreateKnowledgeSnapshot 保存当前知识库为历史版本。 |
+| `DeleteKnowledgeSnapshot` | `(id string) error` | DeleteKnowledgeSnapshot 删除历史版本。 |
+| `ExportKnowledge` | `() (string, error)` | ExportKnowledge 让用户选择位置后导出知识库；取消时返回空路径。 |
+| `ListKnowledgeSnapshots` | `() ([]KnowledgeSnapshotDTO, error)` | ListKnowledgeSnapshots 按时间倒序列出历史版本。 |
+| `RebuildKnowledgeIndex` | `() (int, error)` | RebuildKnowledgeIndex 重建关键词和向量索引，返回处理的片段数。 |
+| `RestoreKnowledgeSnapshot` | `(id string) error` | RestoreKnowledgeSnapshot 用历史版本替换当前知识库。 |
+
 ## `wails_app_lifecycle.go`
 
 | Method | Signature | Description |

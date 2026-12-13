@@ -883,6 +883,7 @@ var ApplicationSet = wire.NewSet(
 	NewKnowledgeTokenizer,
 	NewDefaultKnowledgeChunker,
 	NewKnowledgeImporter,
+	NewKnowledgeMaintenance,
 	NewKnowledgeSearchService,
 	NewKnowledgeReranker,
 	NewCitationBuilder,

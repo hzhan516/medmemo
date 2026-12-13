@@ -63,4 +63,28 @@
 
 ---
 
+### `ExportKnowledge() (string, error)`
+
+选择保存位置后，把全部文档、片段和向量写成 JSON（`format: "medmemo-knowledge"`，`version: 1`）。文件不加密（权限 `0600`）。返回路径；取消时返回 `""`。
+
+---
+
+### `CreateKnowledgeSnapshot(note string) (KnowledgeSnapshotDTO, error)` · `ListKnowledgeSnapshots()` · `DeleteKnowledgeSnapshot(id string) error`
+
+快照与导出内容相同，存放在加密数据库内。之后删除的文档仍保留在快照中，删除快照才会清除。`KnowledgeSnapshotDTO`：`id`、`note`、`documents`（篇数）、`created_at`（毫秒）。
+
+---
+
+### `RestoreKnowledgeSnapshot(id string) error`
+
+先把当前状态存为新快照，再在一个事务中整体替换知识库。有未完成的导入时拒绝。缺失的向量随后补建。
+
+---
+
+### `RebuildKnowledgeIndex() (int, error)`
+
+重新计算关键词词项；向量模型启用时同时重建向量，返回片段数。全部算完之前检索一直使用旧索引，之后在一个事务中同时换入；失败时保留旧索引。
+
+---
+
 *最后更新：2026-12-12*

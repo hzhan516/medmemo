@@ -66,8 +66,9 @@ type WailsApp struct {
 	accuracyService *usecase.AccuracyService
 
 	// v1.1.9: 知识库管理
-	knowledgeRepo     repository.KnowledgeRepository
-	knowledgeImporter *usecase.KnowledgeImporter
+	knowledgeRepo        repository.KnowledgeRepository
+	knowledgeImporter    *usecase.KnowledgeImporter
+	knowledgeMaintenance *usecase.KnowledgeMaintenance
 
 	// 上下文长度解析与用量估算（M01-会话压缩）
 	contextLengthResolver *usecase.ContextLengthResolver
@@ -112,6 +113,7 @@ func NewWailsApp(
 	accuracyService *usecase.AccuracyService,
 	knowledgeRepo repository.KnowledgeRepository,
 	knowledgeImporter *usecase.KnowledgeImporter,
+	knowledgeMaintenance *usecase.KnowledgeMaintenance,
 	contextLengthResolver *usecase.ContextLengthResolver,
 	contextEstimator *usecase.ContextEstimator,
 	compressionService *usecase.CompressionService,
@@ -146,6 +148,7 @@ func NewWailsApp(
 		accuracyService:       accuracyService,
 		knowledgeRepo:         knowledgeRepo,
 		knowledgeImporter:     knowledgeImporter,
+		knowledgeMaintenance:  knowledgeMaintenance,
 		contextLengthResolver: contextLengthResolver,
 		contextEstimator:      contextEstimator,
 		compressionService:    compressionService,

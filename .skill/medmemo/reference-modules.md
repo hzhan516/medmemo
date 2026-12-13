@@ -131,7 +131,7 @@ type CompressionService interface {
 
 **记忆**：`GetMemories`, `GetMemoryByID`, `DeleteMemory`, `SearchMemories`, `GetPendingReviews`, `ApproveFact`, `RejectFact`, `GetMemoryStats`, `GetMemoriesBySession`, `SetMemoryInjectionEnabled`, `SetSessionMemoryInjection`
 
-**知识库**：`SelectKnowledgeFile`, `ImportKnowledgeFile`, `ListKnowledgeDocuments`, `DeleteKnowledgeDocument`, `GetKnowledgeImportJob`
+**知识库**：`SelectKnowledgeFile`, `ImportKnowledgeFile`, `ListKnowledgeDocuments`, `DeleteKnowledgeDocument`, `ExportKnowledge`, `CreateKnowledgeSnapshot`, `ListKnowledgeSnapshots`, `RestoreKnowledgeSnapshot`, `DeleteKnowledgeSnapshot`, `RebuildKnowledgeIndex`, `GetKnowledgeImportJob`
 
 **更新**：`CheckUpdate`, `DownloadUpdate`, `ApplyUpdate`, `GetUpdateSettings`, `SetUpdateSettings`, `SkipUpdateVersion`, `OpenDownloadURL`
 

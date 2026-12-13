@@ -828,6 +828,19 @@ var migrations = []schemaMigration{
 		WHERE status = 'pending';
 		`,
 	},
+	{
+		version: 21,
+		sql: `
+		-- v1.1.10: 知识库历史版本，内容为与导出相同的 JSON，随数据库加密。
+		CREATE TABLE IF NOT EXISTS knowledge_snapshots (
+			snapshot_id TEXT PRIMARY KEY,
+			note TEXT NOT NULL DEFAULT '',
+			documents INTEGER NOT NULL DEFAULT 0,
+			payload BLOB NOT NULL,
+			created_at INTEGER NOT NULL
+		);
+		`,
+	},
 }
 
 // applyMigrationsUpTo 将 schema 迁移应用到指定目标版本（含），供测试构造历史版本 fixture
