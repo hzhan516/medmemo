@@ -79,7 +79,7 @@
       "id": "l1-diag-inline-009",
       "level": "L1",
       "name": "确定性诊断用语-属于",
-      "patterns": ["属于([一-龥]+病?)"],
+      "patterns": ["属于([一-龥]{0,20}?(?:[^看生治防]病|症|炎))"],
       "action": "block",
       "replace_mode": "inline",
       "replacement": "可能属于${1}范畴，需由医生面诊后明确"

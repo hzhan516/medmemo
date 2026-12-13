@@ -629,3 +629,23 @@ func TestInlineReplace_SelfMatchingRuleDoesNotLeakTheTemplate(t *testing.T) {
 	assert.NotContains(t, res.SafeText, "${")
 	assert.Contains(t, res.SafeText, "无法提供医疗诊断")
 }
+
+// “属于”只在指向病名时拦截；“属于正常现象”之类的日常说法不能让整段回答消失。
+func TestShippedRules_BelongsToOnlyBlocksDiseaseNames(t *testing.T) {
+	t.Parallel()
+	ci, err := NewComplianceInterceptor("../../resources/rules/compliance_rules_v1.json")
+	require.NoError(t, err)
+	cases := map[string]bool{
+		"跑完步腿酸属于正常现象。":    false,
+		"这属于常见情况，注意休息即可。": false,
+		"腿酸属于正常现象不用看病。":   false,
+		"你这属于糖尿病。":        true,
+		"这属于焦虑症的表现。":      true,
+		"这种情况属于胃炎。":       true,
+	}
+	for text, blocked := range cases {
+		res, err := ci.EvaluateWithInlineReplace(context.Background(), text)
+		require.NoError(t, err)
+		assert.Equal(t, blocked, res.Blocked, "%s -> %s (%s)", text, res.SafeText, res.MatchedRule)
+	}
+}
