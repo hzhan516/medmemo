@@ -66,7 +66,7 @@ export function KnowledgeMaintenance({ onChanged }: Props) {
 
   return (
     <Card>
-      <CardContent className="p-4 space-y-3 text-sm">
+      <CardContent className="p-4 pt-4 space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" disabled={busy} onClick={exportJSON}>导出 JSON</Button>
           <Button variant="outline" size="sm" disabled={busy} onClick={rebuild}>重建索引</Button>
