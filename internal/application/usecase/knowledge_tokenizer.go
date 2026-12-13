@@ -21,6 +21,12 @@ func NewKnowledgeTokenizer() *KnowledgeTokenizer {
 			"不": true, "人": true, "都": true, "一": true, "一个": true, "上": true, "也": true, "很": true,
 			"到": true, "说": true, "要": true, "去": true, "你": true, "会": true, "着": true, "没有": true,
 			"看": true, "好": true, "自己": true, "这": true,
+			// 疑问词与虚词：在二元、三元切分下会匹配到大量无关资料。
+			"什么": true, "怎么": true, "怎么办": true, "么办": true, "怎么样": true, "如何": true,
+			"应该": true, "可以": true, "需要": true, "注意": true, "能不": true, "不能": true, "能不能": true,
+			"时候": true, "有时": true, "有时候": true, "现在": true, "最近": true, "一下": true, "一点": true, "有点": true,
+			"或者": true, "还是": true, "因为": true, "所以": true, "但是": true, "如果": true,
+			"这个": true, "那个": true, "这样": true, "那样": true, "我们": true, "你们": true, "知道": true,
 		},
 	}
 }
