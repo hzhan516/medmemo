@@ -28,6 +28,35 @@ func (r *KnowledgeRepoSQLite) inTx(ctx context.Context, work func(*sql.Tx) error
 	return nil
 }
 
+// inBulkTx 用于整库写入。默认情况下写入超过页缓存后会提前取得排他锁并持有到提交，
+// 期间检索全部被挡住；禁止落盘后读者只在提交瞬间等待，代价是改动页暂存内存。
+func (r *KnowledgeRepoSQLite) inBulkTx(ctx context.Context, work func(*sql.Tx) error) (err error) {
+	conn, err := r.db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to reserve a connection: %w", err)
+	}
+	defer func() { err = errors.Join(err, conn.Close()) }()
+	if _, err := conn.ExecContext(ctx, "PRAGMA cache_spill = OFF"); err != nil {
+		return fmt.Errorf("failed to keep the bulk write in memory: %w", err)
+	}
+	// 连接归还连接池前恢复默认值。
+	defer func() {
+		_, resetErr := conn.ExecContext(context.WithoutCancel(ctx), "PRAGMA cache_spill = ON")
+		err = errors.Join(err, resetErr)
+	}()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin knowledge transaction: %w", err)
+	}
+	if err := work(tx); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit knowledge transaction: %w", err)
+	}
+	return nil
+}
+
 // ReadArchive 在一个事务内读出全部文档、片段和向量。
 func (r *KnowledgeRepoSQLite) ReadArchive(ctx context.Context) ([]entity.ArchivedDocument, error) {
 	var documents []entity.ArchivedDocument
@@ -100,7 +129,7 @@ func readChunks(ctx context.Context, tx *sql.Tx, documents []entity.ArchivedDocu
 
 // ReplaceArchive 原子地用给定内容替换整个知识库。
 func (r *KnowledgeRepoSQLite) ReplaceArchive(ctx context.Context, documents []entity.ArchivedDocument, index []entity.ChunkIndexEntry) error {
-	return r.inTx(ctx, func(tx *sql.Tx) error {
+	return r.inBulkTx(ctx, func(tx *sql.Tx) error {
 		for _, table := range []string{"knowledge_terms", "knowledge_embeddings", "knowledge_chunks", "knowledge_documents"} {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 				return fmt.Errorf("failed to clear %s: %w", table, err)
@@ -136,49 +165,98 @@ func insertDocument(ctx context.Context, tx *sql.Tx, archived entity.ArchivedDoc
 	return nil
 }
 
-// ReplaceIndex 原子地换入新索引，事务提交前检索仍使用旧索引。
-func (r *KnowledgeRepoSQLite) ReplaceIndex(ctx context.Context, index []entity.ChunkIndexEntry) error {
-	return r.inTx(ctx, func(tx *sql.Tx) error { return writeIndex(ctx, tx, index) })
-}
+const (
+	indexSwapBatch = 200
+	// SQLite 的锁等待是轮询，批次之间不留空隙会让其他写入方一直抢不到。
+	indexSwapPause = 50 * time.Millisecond
+)
 
-func writeIndex(ctx context.Context, tx *sql.Tx, index []entity.ChunkIndexEntry) error {
-	for _, entry := range index {
-		var exists int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM knowledge_chunks WHERE chunk_id = ?`, entry.ChunkID).Scan(&exists); err != nil {
-			return fmt.Errorf("failed to check chunk %s: %w", entry.ChunkID, err)
+// ReplaceIndex 分批换入已经算好的索引。每个片段的词项和向量在同一事务内替换，
+// 检索任何时刻看到的都是完整的旧索引或新索引；分批是为了不长时间占住写锁。
+func (r *KnowledgeRepoSQLite) ReplaceIndex(ctx context.Context, index []entity.ChunkIndexEntry) error {
+	for start := 0; start < len(index); start += indexSwapBatch {
+		batch := index[start:min(start+indexSwapBatch, len(index))]
+		if err := r.inTx(ctx, func(tx *sql.Tx) error { return writeIndex(ctx, tx, batch) }); err != nil {
+			return fmt.Errorf("failed to swap index after %d of %d chunks: %w", start, len(index), err)
 		}
-		if exists == 0 {
-			continue
-		}
-		if err := writeTerms(ctx, tx, entry); err != nil {
-			return err
-		}
-		if entry.Embedding == nil {
-			continue
-		}
-		blob, err := vector.EncodeEmbedding(entry.Embedding.Vector)
-		if err != nil {
-			return fmt.Errorf("failed to encode vector of chunk %s: %w", entry.ChunkID, err)
-		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT OR REPLACE INTO knowledge_embeddings (chunk_id, model_version, dimension, embedding, created_at)
-			VALUES (?, ?, ?, ?, ?)`,
-			entry.ChunkID, entry.Embedding.ModelVersion, len(entry.Embedding.Vector), blob, time.Now().UnixMilli()); err != nil {
-			return fmt.Errorf("failed to write vector of chunk %s: %w", entry.ChunkID, err)
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("index swap interrupted: %w", ctx.Err())
+		case <-time.After(indexSwapPause):
 		}
 	}
 	return nil
 }
 
-func writeTerms(ctx context.Context, tx *sql.Tx, entry entity.ChunkIndexEntry) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM knowledge_terms WHERE chunk_id = ?`, entry.ChunkID); err != nil {
+// indexWriter 复用预编译语句：逐行重新解析会让持锁时间成倍增加。
+type indexWriter struct {
+	exists, clearTerms, addTerm, putVector *sql.Stmt
+}
+
+func newIndexWriter(ctx context.Context, tx *sql.Tx) (*indexWriter, error) {
+	w := &indexWriter{}
+	for target, query := range map[**sql.Stmt]string{
+		&w.exists:     `SELECT COUNT(*) FROM knowledge_chunks WHERE chunk_id = ?`,
+		&w.clearTerms: `DELETE FROM knowledge_terms WHERE chunk_id = ?`,
+		&w.addTerm:    `INSERT INTO knowledge_terms (term, chunk_id, tf, document_id) VALUES (?, ?, ?, ?)`,
+		&w.putVector: `INSERT OR REPLACE INTO knowledge_embeddings (chunk_id, model_version, dimension, embedding, created_at)
+			VALUES (?, ?, ?, ?, ?)`,
+	} {
+		statement, err := tx.PrepareContext(ctx, query) // 事务结束时由驱动关闭
+		if err != nil {
+			return nil, fmt.Errorf("failed to prepare index statement: %w", err)
+		}
+		*target = statement
+	}
+	return w, nil
+}
+
+func writeIndex(ctx context.Context, tx *sql.Tx, index []entity.ChunkIndexEntry) error {
+	w, err := newIndexWriter(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, entry := range index {
+		var exists int
+		if err := w.exists.QueryRowContext(ctx, entry.ChunkID).Scan(&exists); err != nil {
+			return fmt.Errorf("failed to check chunk %s: %w", entry.ChunkID, err)
+		}
+		if exists == 0 {
+			continue
+		}
+		if err := w.terms(ctx, entry); err != nil {
+			return err
+		}
+		if err := w.vector(ctx, entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *indexWriter) terms(ctx context.Context, entry entity.ChunkIndexEntry) error {
+	if _, err := w.clearTerms.ExecContext(ctx, entry.ChunkID); err != nil {
 		return fmt.Errorf("failed to clear terms of chunk %s: %w", entry.ChunkID, err)
 	}
 	for term, frequency := range entry.Terms {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO knowledge_terms (term, chunk_id, tf, document_id) VALUES (?, ?, ?, ?)`,
-			term, entry.ChunkID, frequency, entry.DocumentID); err != nil {
+		if _, err := w.addTerm.ExecContext(ctx, term, entry.ChunkID, frequency, entry.DocumentID); err != nil {
 			return fmt.Errorf("failed to write terms of chunk %s: %w", entry.ChunkID, err)
 		}
+	}
+	return nil
+}
+
+func (w *indexWriter) vector(ctx context.Context, entry entity.ChunkIndexEntry) error {
+	if entry.Embedding == nil {
+		return nil
+	}
+	blob, err := vector.EncodeEmbedding(entry.Embedding.Vector)
+	if err != nil {
+		return fmt.Errorf("failed to encode vector of chunk %s: %w", entry.ChunkID, err)
+	}
+	if _, err := w.putVector.ExecContext(ctx,
+		entry.ChunkID, entry.Embedding.ModelVersion, len(entry.Embedding.Vector), blob, time.Now().UnixMilli()); err != nil {
+		return fmt.Errorf("failed to write vector of chunk %s: %w", entry.ChunkID, err)
 	}
 	return nil
 }

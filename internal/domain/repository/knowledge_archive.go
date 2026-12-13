@@ -12,7 +12,7 @@ type KnowledgeArchiveRepository interface {
 	ReadArchive(ctx context.Context) ([]entity.ArchivedDocument, error)
 	// ReplaceArchive 原子地用给定内容替换整个知识库。
 	ReplaceArchive(ctx context.Context, documents []entity.ArchivedDocument, index []entity.ChunkIndexEntry) error
-	// ReplaceIndex 原子地换入新索引；期间已删除的片段被忽略，新增的片段不受影响。
+	// ReplaceIndex 按片段原子地换入新索引；期间已删除的片段被忽略，新增的片段不受影响。
 	ReplaceIndex(ctx context.Context, index []entity.ChunkIndexEntry) error
 	SaveSnapshot(ctx context.Context, snapshot entity.KnowledgeSnapshot, payload []byte) error
 	ListSnapshots(ctx context.Context) ([]entity.KnowledgeSnapshot, error)

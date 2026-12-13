@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -193,4 +194,57 @@ func TestRebuildKnowledgeIndex_LeavesTheOldIndexWhenVectorsFail(t *testing.T) {
 	assert.Error(t, err)
 	assert.Equal(t, before.Documents, exported(t, app).Documents)
 	assert.Positive(t, matches(t, app, "食盐"))
+}
+
+// A write that outgrows the page cache takes an exclusive lock until commit, so
+// one-chunk fixtures cannot show whether searches are really uninterrupted.
+func TestKnowledgeMaintenance_SearchStaysResponsiveOnALargeBase(t *testing.T) {
+	app, _ := archiveApp(t)
+	repo := app.knowledgeRepo.(*repository.KnowledgeRepoSQLite)
+	tokenizer := usecase.NewKnowledgeTokenizer()
+	now := time.Now()
+	doc := entity.ArchivedDocument{Document: entity.KnowledgeDocument{DocumentID: "big", Title: "big", SourceType: entity.KnowledgeSourceMarkdown, Checksum: "big", CreatedAt: now, UpdatedAt: now}}
+	var index []entity.ChunkIndexEntry
+	for i := range 4000 {
+		var body strings.Builder
+		body.WriteString("食盐 ")
+		for j := range 40 {
+			fmt.Fprintf(&body, "w%dx%d ", i, j)
+		}
+		id := fmt.Sprintf("big-%d", i)
+		doc.Chunks = append(doc.Chunks, entity.ArchivedChunk{ChunkID: id, ChunkIndex: i, Content: body.String(), CreatedAt: now})
+		index = append(index, entity.ChunkIndexEntry{ChunkID: id, DocumentID: "big", Terms: tokenizer.Tokenize(body.String())})
+	}
+	require.NoError(t, repo.ReplaceArchive(context.Background(), []entity.ArchivedDocument{doc}, index))
+	snapshot, err := app.CreateKnowledgeSnapshot("large")
+	require.NoError(t, err)
+
+	for name, operation := range map[string]func() error{
+		"rebuild": func() error { _, err := app.RebuildKnowledgeIndex(); return err },
+		"restore": func() error { return app.RestoreKnowledgeSnapshot(snapshot.ID) },
+	} {
+		var done atomic.Bool
+		var running sync.WaitGroup
+		running.Go(func() {
+			defer done.Store(true)
+			assert.NoError(t, operation(), name)
+		})
+		var slowest, slowestWrite time.Duration
+		for !done.Load() {
+			start := time.Now()
+			_, err := app.ListKnowledgeDocuments()
+			require.NoError(t, err, name)
+			slowest = max(slowest, time.Since(start))
+			// 对话与记忆的保存和整库操作共用一把写锁，超过 busy_timeout 会直接失败。
+			start = time.Now()
+			require.NoError(t, repo.SaveImportJob(context.Background(), &entity.KnowledgeImportJob{
+				JobID: "probe", Status: entity.KnowledgeImportIndexed, CreatedAt: now, UpdatedAt: now,
+			}), "%s blocked writers past the busy timeout", name)
+			slowestWrite = max(slowestWrite, time.Since(start))
+			time.Sleep(5 * time.Millisecond)
+		}
+		running.Wait()
+		assert.Less(t, slowest, 2*time.Second, "%s blocked readers", name)
+		t.Logf("%s: slowest read %s, slowest write %s", name, slowest, slowestWrite)
+	}
 }

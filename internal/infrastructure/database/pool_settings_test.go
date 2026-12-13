@@ -24,7 +24,7 @@ func TestSQLCipherConnector_SettingsApplyToEveryPooledConnection(t *testing.T) {
 		var timeout, foreignKeys int
 		require.NoError(t, c.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&timeout))
 		require.NoError(t, c.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&foreignKeys))
-		assert.Equal(t, 5000, timeout)
+		assert.Equal(t, 30000, timeout)
 		assert.Equal(t, 1, foreignKeys)
 	}
 }

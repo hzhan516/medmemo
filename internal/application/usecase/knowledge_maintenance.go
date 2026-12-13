@@ -1,10 +1,13 @@
 package usecase
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"time"
 
@@ -29,6 +32,29 @@ type KnowledgeMaintenance struct {
 // NewKnowledgeMaintenance 构造函数。
 func NewKnowledgeMaintenance(repo repository.KnowledgeArchiveRepository, tokenizer *KnowledgeTokenizer, embeddingSvc port.EmbeddingService) *KnowledgeMaintenance {
 	return &KnowledgeMaintenance{repo: repo, tokenizer: tokenizer, embeddingSvc: embeddingSvc}
+}
+
+// 快照主要是向量的十进制文本，压缩后明显变小。
+func compress(data []byte) ([]byte, error) {
+	var out bytes.Buffer
+	w := gzip.NewWriter(&out)
+	_, writeErr := w.Write(data)
+	if err := errors.Join(writeErr, w.Close()); err != nil {
+		return nil, fmt.Errorf("gzip: %w", err)
+	}
+	return out.Bytes(), nil
+}
+
+func decompress(payload []byte) ([]byte, error) {
+	r, err := gzip.NewReader(bytes.NewReader(payload))
+	if err != nil {
+		return nil, fmt.Errorf("gzip: %w", err)
+	}
+	data, readErr := io.ReadAll(r)
+	if err := errors.Join(readErr, r.Close()); err != nil {
+		return nil, fmt.Errorf("gzip: %w", err)
+	}
+	return data, nil
 }
 
 // Export 返回包含完整文档和向量的 JSON。
@@ -59,7 +85,11 @@ func (m *KnowledgeMaintenance) CreateSnapshot(ctx context.Context, note string) 
 		return entity.KnowledgeSnapshot{}, err
 	}
 	snapshot := entity.KnowledgeSnapshot{ID: uuid.New().String(), Note: note, Documents: count, CreatedAt: time.Now()}
-	if err := m.repo.SaveSnapshot(ctx, snapshot, data); err != nil {
+	payload, err := compress(data)
+	if err != nil {
+		return entity.KnowledgeSnapshot{}, fmt.Errorf("failed to compress snapshot: %w", err)
+	}
+	if err := m.repo.SaveSnapshot(ctx, snapshot, payload); err != nil {
 		return entity.KnowledgeSnapshot{}, err
 	}
 	return snapshot, nil
@@ -87,9 +117,13 @@ func (m *KnowledgeMaintenance) Restore(ctx context.Context, id string) error {
 	if len(pending) > 0 {
 		return errors.New("an import is still running; wait for it or cancel it first")
 	}
-	data, err := m.repo.LoadSnapshot(ctx, id)
+	payload, err := m.repo.LoadSnapshot(ctx, id)
 	if err != nil {
 		return err
+	}
+	data, err := decompress(payload)
+	if err != nil {
+		return fmt.Errorf("failed to read snapshot: %w", err)
 	}
 	var archive entity.KnowledgeArchive
 	if err := json.Unmarshal(data, &archive); err != nil {

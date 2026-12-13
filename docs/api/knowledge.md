@@ -83,7 +83,7 @@ Replaces the knowledge base in one transaction, after saving the current state a
 
 ### `RebuildKnowledgeIndex() (int, error)`
 
-Recomputes keyword terms and, when the embedding model is enabled, vectors; returns the chunk count. Search keeps using the old index until everything is computed, then both are swapped in one transaction. On failure the old index stays.
+Recomputes keyword terms and, when the embedding model is enabled, vectors; returns the chunk count. Nothing changes until everything is computed and checked; the new index is then swapped in batches, each chunk at once, so search and saving keep working. If computing fails the old index stays.
 
 ---
 

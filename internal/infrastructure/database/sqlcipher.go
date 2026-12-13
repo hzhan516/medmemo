@@ -27,8 +27,9 @@ func init() {
 
 const dbKeyName = "db_key"
 
-// busyTimeoutMS 是锁冲突时的最长等待。
-const busyTimeoutMS = 5000
+// busyTimeoutMS 是锁冲突时的最长等待。知识库整体恢复必须在单个事务内完成，
+// 大库耗时数秒，其他写入方应排队而不是失败。
+const busyTimeoutMS = 30000
 
 // SQLCipherConnector SQLCipher 加密数据库连接管理器。
 // AES-256-GCM page-level 透明加密，密钥通过 secret.Store 管理。
