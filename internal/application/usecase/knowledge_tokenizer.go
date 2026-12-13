@@ -69,6 +69,33 @@ func (t *KnowledgeTokenizer) Tokenize(s string) map[string]int {
 	return freq
 }
 
+// genericQueryWords 在各主题资料中都会出现，不能代表提问的主题。
+var genericQueryWords = map[string]bool{
+	"缓解": true, "办法": true, "情况": true, "问题": true, "难受": true, "舒服": true, "困难": true,
+	"偏高": true, "偏低": true, "平时": true, "日常": true, "怎样": true, "哪些": true,
+	"是不是": true, "有没有": true, "要不要": true,
+}
+
+// QueryTerms 返回用于排序检索的词项：有具体词时忽略泛化词。只用于查询侧，索引保留全部词项。
+func (t *KnowledgeTokenizer) QueryTerms(query string) []string {
+	all := tokenizeToSlice(t, query)
+	// 跨词切出的片段不算具体词，所以先从原文里去掉泛化词再判断。
+	rest := query
+	for word := range genericQueryWords {
+		rest = strings.ReplaceAll(rest, word, " ")
+	}
+	if len(t.Tokenize(rest)) == 0 {
+		return all
+	}
+	specific := make([]string, 0, len(all))
+	for _, term := range all {
+		if !genericQueryWords[term] {
+			specific = append(specific, term)
+		}
+	}
+	return specific
+}
+
 func (t *KnowledgeTokenizer) isStopword(s string) bool {
 	return t.stopwords[s]
 }

@@ -32,3 +32,16 @@ func TestKnowledgeTokenizer_DropsQuestionFillerWords(t *testing.T) {
 	}
 	assert.Contains(t, NewKnowledgeTokenizer().Tokenize("血压需要注意"), "血压")
 }
+
+// “缓解”“偏高”这类词很多主题都有，参与排序会让别的主题排到前面。
+func TestKnowledgeTokenizer_QueryTermsPreferSpecificWords(t *testing.T) {
+	tokenizer := NewKnowledgeTokenizer()
+
+	terms := tokenizer.QueryTerms("便秘有什么缓解办法")
+	assert.Contains(t, terms, "便秘")
+	assert.NotContains(t, terms, "缓解")
+	assert.NotContains(t, terms, "办法")
+
+	assert.Contains(t, tokenizer.QueryTerms("缓解办法"), "缓解", "a query made only of generic words still searches")
+	assert.Contains(t, tokenizer.Tokenize("缓解便秘"), "缓解", "documents keep every term in the index")
+}

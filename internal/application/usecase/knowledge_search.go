@@ -42,7 +42,7 @@ func NewKnowledgeSearchService(repo repository.KnowledgeRepository, tokenizer *K
 // Search 执行混合检索；若向量服务不可用则自动回退到纯关键词检索。
 // 无论召回路径如何，最终候选都会经过 reranker 重排后再返回。
 func (s *KnowledgeSearchService) Search(ctx context.Context, query string, limit int) ([]*repository.KnowledgeSearchResult, error) {
-	terms := tokenizeToSlice(s.tokenizer, query)
+	terms := s.tokenizer.QueryTerms(query)
 	if len(terms) == 0 {
 		return nil, nil
 	}
@@ -113,7 +113,7 @@ func (s *KnowledgeSearchService) merge(keyword, vector []*repository.KnowledgeSe
 
 // SearchKeyword 仅执行关键词检索。
 func (s *KnowledgeSearchService) SearchKeyword(ctx context.Context, query string, limit int) ([]*repository.KnowledgeSearchResult, error) {
-	terms := tokenizeToSlice(s.tokenizer, query)
+	terms := s.tokenizer.QueryTerms(query)
 	if len(terms) == 0 {
 		return nil, nil
 	}
