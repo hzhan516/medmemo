@@ -6,7 +6,7 @@ import { useProviderStore } from '@/stores/providerStore'
 import { useWails } from './useWails'
 import { EventsOn } from '@wails/runtime/runtime'
 import { useFactConfirmation } from './useFactConfirmation'
-import type { ConfidenceResult, ConfidenceLevel, KnowledgeCitation } from '@/components/confidence/types'
+import { parseBreakdown, type ConfidenceResult, type ConfidenceLevel, type KnowledgeCitation } from '@/components/confidence/types'
 
 // 合法置信度等级集合，用于数据校验
 const validConfidenceLevels: Set<ConfidenceLevel> = new Set(['A', 'B', 'C', 'D', 'E'])
@@ -168,13 +168,7 @@ export function useConversation() {
         const confidence: ConfidenceResult = {
           overallScore: (raw.overall_score as number) ?? 0,
           level: normalizeConfidenceLevel(raw.level),
-          breakdown: {
-            knowledge_source: ((raw.breakdown as Record<string, number>)?.knowledge_source) ?? 0,
-            reasoning: ((raw.breakdown as Record<string, number>)?.reasoning) ?? 0,
-            context: ((raw.breakdown as Record<string, number>)?.context) ?? 0,
-            history: ((raw.breakdown as Record<string, number>)?.history) ?? 0,
-            uncertainty: ((raw.breakdown as Record<string, number>)?.uncertainty) ?? 0,
-          },
+          breakdown: parseBreakdown(raw.breakdown),
           explanation: (raw.explanation as string) ?? '',
           suggestion: (raw.suggestion as string) ?? '',
           missingInfo: (raw.missing_info as string[]) ?? [],
@@ -423,31 +417,10 @@ export function useConversation() {
           confidence: msg.confidence
             ? (() => {
                 const raw = msg.confidence as Record<string, unknown>
-                const bd = (raw.breakdown as Record<string, number>) || {}
-                let overallScore = (raw.overall_score as number) ?? 0
-                // 防御性修复：若 overallScore 为 0 但 breakdown 有非零值，使用加权平均值回退
-                if (overallScore === 0) {
-                  const hasNonZeroBreakdown = Object.values(bd).some((v) => (v ?? 0) > 0)
-                  if (hasNonZeroBreakdown) {
-                    overallScore =
-                      (bd.knowledge_source ?? 0) * 0.30 +
-                      (bd.reasoning ?? 0) * 0.25 +
-                      (bd.context ?? 0) * 0.20 +
-                      (bd.history ?? 0) * 0.15 +
-                      (bd.uncertainty ?? 0) * 0.10
-                    console.warn('[DIAG][Confidence] overallScore was 0, recalculated from breakdown:', overallScore, bd)
-                  }
-                }
                 return {
-                  overallScore,
+                  overallScore: (raw.overall_score as number) ?? 0,
                   level: normalizeConfidenceLevel(raw.level),
-                  breakdown: {
-                    knowledge_source: bd.knowledge_source ?? 0,
-                    reasoning: bd.reasoning ?? 0,
-                    context: bd.context ?? 0,
-                    history: bd.history ?? 0,
-                    uncertainty: bd.uncertainty ?? 0,
-                  },
+                  breakdown: parseBreakdown(raw.breakdown),
                   explanation: (raw.explanation as string) ?? '',
                   suggestion: (raw.suggestion as string) ?? '',
                   missingInfo: (raw.missing_info as string[]) ?? [],

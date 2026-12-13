@@ -7,7 +7,17 @@ import (
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 )
 
-// ConfidenceAggregator 置信度聚合计算器，五维度加权输出最终置信度（TASK-064）。
+// 各维度的相对权重。历史准确率（原占 0.15）已移出：现有数据只是用户的“有帮助”反馈，
+// 不能当作医学正确率；有独立核验的数据后再加回。总分按在用权重之和折算。
+const (
+	sourceWeight      = 0.30
+	reasoningWeight   = 0.25
+	contextWeight     = 0.20
+	uncertaintyWeight = 0.10
+	totalWeight       = sourceWeight + reasoningWeight + contextWeight + uncertaintyWeight
+)
+
+// ConfidenceAggregator 置信度聚合计算器，四维度加权输出最终置信度（TASK-064）。
 type ConfidenceAggregator struct {
 	tagger    *KnowledgeSourceTagger
 	evaluator *ReasoningChainEvaluator
@@ -21,35 +31,30 @@ func NewConfidenceAggregator() *ConfidenceAggregator {
 	}
 }
 
-// Calculate 聚合五维度分数，计算最终置信度结果。
-// 权重：知识来源 30% / 推理链 25% / 上下文 20% / 历史 15% / 不确定性 10%
+// Calculate 聚合四维度分数，计算最终置信度结果。
 func (ca *ConfidenceAggregator) Calculate(
 	sources []entity.KnowledgeSource,
 	reasoning entity.ReasoningChain,
 	contextScore float64,
-	historyAccuracy float64,
 	uncertainty float64,
 ) *entity.ConfidenceResult {
-	sourceScore := ca.tagger.CalculateSourceScore(sources) * 100 * 0.30
-	reasoningScore := ca.evaluator.Evaluate(reasoning) * 0.25
-	contextWeighted := contextScore * 0.20
-	historyWeighted := historyAccuracy * 100 * 0.15
-	uncertaintyWeighted := uncertainty * 0.10
+	sourceScore := ca.tagger.CalculateSourceScore(sources) * 100
+	reasoningScore := ca.evaluator.Evaluate(reasoning)
 
-	total := sourceScore + reasoningScore + contextWeighted + historyWeighted + uncertaintyWeighted
-	total = clampScore(total)
+	weighted := sourceScore*sourceWeight + reasoningScore*reasoningWeight +
+		contextScore*contextWeight + uncertainty*uncertaintyWeight
+	total := clampScore(weighted / totalWeight)
 
-	level := entity.ScoreToLevel(total)
 	missing := reasoning.MissingInfoList
+	level := entity.ScoreToLevel(total)
 
 	return &entity.ConfidenceResult{
 		OverallScore: total,
 		Level:        level,
 		Breakdown: map[string]float64{
-			"knowledge_source": ca.tagger.CalculateSourceScore(sources) * 100,
-			"reasoning":        ca.evaluator.Evaluate(reasoning),
+			"knowledge_source": sourceScore,
+			"reasoning":        reasoningScore,
 			"context":          contextScore,
-			"history":          historyAccuracy * 100,
 			"uncertainty":      uncertainty,
 		},
 		Explanation: generateExplanation(total, missing),
@@ -63,13 +68,11 @@ func (ca *ConfidenceAggregator) CalculateEmergency(
 	sources []entity.KnowledgeSource,
 	reasoning entity.ReasoningChain,
 	contextScore float64,
-	historyAccuracy float64,
 	uncertainty float64,
 ) *entity.ConfidenceResult {
 	_ = sources
 	_ = reasoning
 	_ = contextScore
-	_ = historyAccuracy
 	_ = uncertainty
 	return &entity.ConfidenceResult{
 		OverallScore: 100.0,
@@ -78,7 +81,6 @@ func (ca *ConfidenceAggregator) CalculateEmergency(
 			"knowledge_source": 100.0,
 			"reasoning":        100.0,
 			"context":          100.0,
-			"history":          100.0,
 			"uncertainty":      100.0,
 		},
 		Explanation: "该判断基于明确医学指南，属于紧急症状强制提醒，置信度为最高等级。",

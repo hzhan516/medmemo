@@ -9,8 +9,21 @@ export interface ConfidenceBreakdown {
   knowledge_source: number
   reasoning: number
   context: number
-  history: number
+  // 仅旧版记录带有：当时的评分包含用户反馈
+  history?: number
   uncertainty: number
+}
+
+// 只带回实际记录过的维度，缺失的不能补成 0。
+export function parseBreakdown(raw: unknown): ConfidenceBreakdown {
+  const values = (raw ?? {}) as Partial<ConfidenceBreakdown>
+  return {
+    knowledge_source: values.knowledge_source ?? 0,
+    reasoning: values.reasoning ?? 0,
+    context: values.context ?? 0,
+    uncertainty: values.uncertainty ?? 0,
+    ...(values.history === undefined ? {} : { history: values.history }),
+  }
 }
 
 export interface KnowledgeCitation {
@@ -58,6 +71,6 @@ export const dimensionLabels: Record<keyof ConfidenceBreakdown, string> = {
   knowledge_source: '知识来源可靠性',
   reasoning: '推理链完整性',
   context: '上下文完整度',
-  history: '历史准确性',
+  history: '历史反馈（旧版记录）',
   uncertainty: '不确定性表达',
 }

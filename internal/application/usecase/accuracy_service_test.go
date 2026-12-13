@@ -20,11 +20,11 @@ type accuracyFeedback struct {
 	feedback   string
 }
 
-func (m *mockAccuracyRepository) GetAccuracy(_ context.Context, answerType string) (float64, error) {
+func (m *mockAccuracyRepository) GetAccuracy(_ context.Context, answerType string) (float64, int, error) {
 	if v, ok := m.accuracies[answerType]; ok {
-		return v, nil
+		return v, 1, nil
 	}
-	return 0.75, nil
+	return 0, 0, nil
 }
 
 func (m *mockAccuracyRepository) RecordFeedback(_ context.Context, messageID, answerType, feedback string) error {
@@ -38,13 +38,14 @@ func TestAccuracyService_GetAccuracy(t *testing.T) {
 		"health_info": 0.8,
 	}})
 
-	acc, err := svc.GetAccuracy(ctx, "health_info")
+	acc, samples, err := svc.GetAccuracy(ctx, "health_info")
 	require.NoError(t, err)
+	assert.Equal(t, 1, samples)
 	assert.InDelta(t, 0.8, acc, 0.0001)
 
-	acc, err = svc.GetAccuracy(ctx, "unknown_type")
+	_, samples, err = svc.GetAccuracy(ctx, "unknown_type")
 	require.NoError(t, err)
-	assert.InDelta(t, 0.75, acc, 0.0001)
+	assert.Zero(t, samples, "no feedback must not be reported as a default rate")
 }
 
 func TestAccuracyService_RecordFeedback(t *testing.T) {

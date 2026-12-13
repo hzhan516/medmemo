@@ -18,7 +18,7 @@ function safeLevel(level: ConfidenceLevel | undefined | ''): ConfidenceLevel {
  *
  * 展示内容：
  * - 综合评分（大字）
- * - 五维度进度条（各带分数）
+ * - 各维度进度条（各带分数）
  * - 知识来源详情
  * - "为什么不是100%"解释
  * - 缺失信息列表
@@ -49,7 +49,7 @@ export function ConfidencePanel({ result, onSwitchMode, currentMode }: Confidenc
         </div>
       </div>
 
-      {/* 五维度进度条 */}
+      {/* 各维度进度条 */}
       <div className="space-y-3 mb-4">
         {dimensions.map(([key, score]) => (
           <DimensionBar
@@ -60,6 +60,10 @@ export function ConfidencePanel({ result, onSwitchMode, currentMode }: Confidenc
           />
         ))}
       </div>
+
+      {result.breakdown.history === undefined && (
+        <p className="mb-4 text-xs text-gray-500 dark:text-gray-400">历史反馈尚无独立核验，不计入评分。</p>
+      )}
 
       {/* 缺失信息 */}
       {result.missingInfo.length > 0 && (

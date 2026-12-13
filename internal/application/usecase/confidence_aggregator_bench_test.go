@@ -23,7 +23,7 @@ func BenchmarkConfidenceAggregator_Calculate(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = agg.Calculate(sources, reasoning, 80.0, 0.75, 85.0)
+		_ = agg.Calculate(sources, reasoning, 80.0, 85.0)
 	}
 }
 
@@ -43,7 +43,7 @@ func BenchmarkConfidenceAggregator_CalculateParallel(b *testing.B) {
 
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			_ = agg.Calculate(sources, reasoning, 80.0, 0.75, 85.0)
+			_ = agg.Calculate(sources, reasoning, 80.0, 85.0)
 		}
 	})
 }

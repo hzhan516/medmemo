@@ -20,6 +20,7 @@ Release candidates `rc.5` to `rc.13` are included in this entry.
 
 - Memory, keyword and vector retrieval run concurrently.
 - Low confidence scores no longer tell the user to see a doctor.
+- The confidence score no longer includes "history accuracy", which was the share of "helpful" clicks (75% when there were none). The other four parts are rescaled, so scores differ from earlier versions; stored answers keep their old score.
 - Imported documents are treated as unverified user material.
 - Conversation titles are generated locally.
 

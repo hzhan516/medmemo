@@ -29,7 +29,7 @@ func TestConfidenceAggregator_Calculate_ScoreAbove100(t *testing.T) {
 		MissingInfoList:    []string{},
 	}
 
-	result := agg.Calculate(sources, reasoning, 100.0, 1.0, 100.0)
+	result := agg.Calculate(sources, reasoning, 100.0, 100.0)
 
 	// 即使各维度满分，总分也应被截断到 100
 	assert.LessOrEqual(t, result.OverallScore, 100.0)
@@ -73,7 +73,7 @@ func TestConfidenceAggregator_Calculate_AllLLMInternalSources(t *testing.T) {
 		MissingInfoList:    []string{},
 	}
 
-	result := agg.Calculate(sources, reasoning, 80.0, 0.75, 85.0)
+	result := agg.Calculate(sources, reasoning, 80.0, 85.0)
 	// 知识来源分数低，应低于全 medical_guideline 的情况
 	assert.Less(t, result.OverallScore, 90.0)
 	assert.Greater(t, result.OverallScore, 50.0)
@@ -234,12 +234,11 @@ func TestConfidenceResult_BreakdownNormalization(t *testing.T) {
 		MissingInfoList:    []string{},
 	}
 
-	result := agg.Calculate(sources, reasoning, 80.0, 0.75, 85.0)
+	result := agg.Calculate(sources, reasoning, 80.0, 85.0)
 
 	// Breakdown 中各维度值应为原始分数（未加权）
 	assert.InDelta(t, 95.0, result.Breakdown["knowledge_source"], 0.1)
 	assert.InDelta(t, 100.0, result.Breakdown["reasoning"], 0.1)
 	assert.InDelta(t, 80.0, result.Breakdown["context"], 0.1)
-	assert.InDelta(t, 75.0, result.Breakdown["history"], 0.1)
 	assert.InDelta(t, 85.0, result.Breakdown["uncertainty"], 0.1)
 }

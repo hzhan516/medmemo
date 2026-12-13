@@ -77,8 +77,6 @@ func InitializeApp() (*App, func(), error) {
 	confidenceAggregator := usecase.NewConfidenceAggregator()
 	localAnswerConfig := usecase.NewLocalAnswerConfig()
 	localAnswerService := usecase.NewLocalAnswerService(localAnswerConfig)
-	accuracyRepoSQLite := repository.NewAccuracyRepoSQLite(sqlCipherConnector)
-	accuracyService := usecase.NewAccuracyService(accuracyRepoSQLite)
 	knowledgeRepoSQLite := repository.NewKnowledgeRepoSQLite(sqlCipherConnector)
 	knowledgeTokenizer := usecase.NewKnowledgeTokenizer()
 	knowledgeReranker := usecase.NewKnowledgeReranker()
@@ -97,7 +95,6 @@ func InitializeApp() (*App, func(), error) {
 		FactRepo:             factRepoSQLite,
 		IntentResolver:       intentResolver,
 		LocalAnswer:          localAnswerService,
-		AccuracyService:      accuracyService,
 		KnowledgeSearch:      knowledgeSearchService,
 		CitationBuilder:      citationBuilder,
 	}
@@ -118,6 +115,8 @@ func InitializeApp() (*App, func(), error) {
 	auditLogRepoSQLite := repository.NewAuditLogRepoSQLite(sqlCipherConnector)
 	dialogueRepoSQLite := repository.NewDialogueRepoSQLite(sqlCipherConnector)
 	embeddingMigrator := usecase.NewEmbeddingMigrator(factRepoSQLite, embeddingRepoSQLite, embeddingServiceAdapter, migrationState)
+	accuracyRepoSQLite := repository.NewAccuracyRepoSQLite(sqlCipherConnector)
+	accuracyService := usecase.NewAccuracyService(accuracyRepoSQLite)
 	knowledgeChunker := usecase.NewDefaultKnowledgeChunker()
 	knowledgeImporter := usecase.NewKnowledgeImporter(knowledgeRepoSQLite, knowledgeChunker, knowledgeTokenizer, embeddingServiceAdapter)
 	contextLengthResolver := usecase.NewContextLengthResolver(providerRepoSQLite)

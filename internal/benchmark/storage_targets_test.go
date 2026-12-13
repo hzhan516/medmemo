@@ -115,7 +115,7 @@ func TestStorageTargets(t *testing.T) {
 		require.NoError(t, accuracy.RecordFeedback(ctx, fmt.Sprintf("m%d", i), "general", "helpful"))
 	}
 	t.Logf("066.5 accuracy stats query p95: %v (target < 10ms)", p95(t, 1000, func(int) {
-		_, err := accuracy.GetAccuracy(ctx, "general")
+		_, _, err := accuracy.GetAccuracy(ctx, "general")
 		require.NoError(t, err)
 	}))
 

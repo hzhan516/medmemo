@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { EventsOn } from '@wails/runtime/runtime'
+import { parseBreakdown } from '@/components/confidence/types'
 import { logger } from '@/lib/logger'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -217,13 +218,7 @@ function App() {
                 ? {
                     overallScore: (msg.confidence as Record<string, unknown>).overall_score as number,
                     level: (msg.confidence as Record<string, unknown>).level as 'A' | 'B' | 'C' | 'D' | 'E',
-                    breakdown: {
-                      knowledge_source: ((msg.confidence as Record<string, unknown>).breakdown as Record<string, number>)?.knowledge_source ?? 0,
-                      reasoning: ((msg.confidence as Record<string, unknown>).breakdown as Record<string, number>)?.reasoning ?? 0,
-                      context: ((msg.confidence as Record<string, unknown>).breakdown as Record<string, number>)?.context ?? 0,
-                      history: ((msg.confidence as Record<string, unknown>).breakdown as Record<string, number>)?.history ?? 0,
-                      uncertainty: ((msg.confidence as Record<string, unknown>).breakdown as Record<string, number>)?.uncertainty ?? 0,
-                    },
+                    breakdown: parseBreakdown((msg.confidence as Record<string, unknown>).breakdown),
                     explanation: (msg.confidence as Record<string, unknown>).explanation as string,
                     suggestion: (msg.confidence as Record<string, unknown>).suggestion as string,
                     missingInfo: ((msg.confidence as Record<string, unknown>).missing_info as string[]) ?? [],
