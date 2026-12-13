@@ -21,6 +21,15 @@ Interfaces declared by the application layer and implemented by adapters.
 | `UpdateTimestamp` | `UpdateTimestamp(ctx context.Context, id models.ConversationID, updatedAt time.Time) error` | UpdateTimestamp 仅更新会话的 updated_at 时间戳，不覆盖其他字段。 |
 | `UpdateTitle` | `UpdateTitle(ctx context.Context, id models.ConversationID, title string) error` | UpdateTitle 仅更新会话的标题，不覆盖其他字段。 |
 
+## `CrossEncoder`
+
+CrossEncoder 对“问题-文档”对打分；模型为可选下载项，未启用时 RerankerAvailable 为 false。
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `RerankerAvailable` | `RerankerAvailable() bool` | — |
+| `Score` | `Score(ctx context.Context, query string, document string) (float32, error)` | — |
+
 ## `DisclaimerRepository`
 
 DisclaimerRepository 定义免责声明同意记录的持久化接口。
@@ -36,7 +45,7 @@ EmbeddingService 定义文本嵌入生成接口。 实现者基于 ONNX Runtime 
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `Embed` | `Embed(ctx context.Context, texts []string) ([][]float32, error)` | Embed 批量生成文本嵌入，输出已 L2 归一化的 384 维向量。 |
+| `Embed` | `Embed(ctx context.Context, texts []string) ([][]float32, error)` | Embed 批量生成文本嵌入，输出已 L2 归一化的 512 维向量。 |
 | `EmbedSingle` | `EmbedSingle(ctx context.Context, text string) ([]float32, error)` | EmbedSingle 单条文本嵌入生成，是 Embed 的便捷包装。 |
 | `ModelVersion` | `ModelVersion() string` | ModelVersion 返回当前使用的复合版本标识。 |
 | `IsAvailable` | `IsAvailable() bool` | IsAvailable 返回 ONNX 嵌入推理是否可用。 |

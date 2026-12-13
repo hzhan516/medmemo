@@ -134,14 +134,6 @@ export function GetDisclaimerStatus() {
   return window['go']['main']['WailsApp']['GetDisclaimerStatus']();
 }
 
-export function GetEmbeddingModelDirPath() {
-  return window['go']['main']['WailsApp']['GetEmbeddingModelDirPath']();
-}
-
-export function GetEmbeddingStatus() {
-  return window['go']['main']['WailsApp']['GetEmbeddingStatus']();
-}
-
 export function GetMemories(arg1, arg2) {
   return window['go']['main']['WailsApp']['GetMemories'](arg1, arg2);
 }
@@ -172,6 +164,10 @@ export function GetOAuthDeviceFlowStatus(arg1) {
 
 export function GetPendingReviews(arg1, arg2) {
   return window['go']['main']['WailsApp']['GetPendingReviews'](arg1, arg2);
+}
+
+export function GetOptionalModels() {
+  return window['go']['main']['WailsApp']['GetOptionalModels']();
 }
 
 export function GetProviderHealthStatus(arg1) {
@@ -212,10 +208,6 @@ export function ListProviders() {
 
 export function OpenDownloadURL(arg1) {
   return window['go']['main']['WailsApp']['OpenDownloadURL'](arg1);
-}
-
-export function OpenEmbeddingModelDir() {
-  return window['go']['main']['WailsApp']['OpenEmbeddingModelDir']();
 }
 
 export function OpenGitHubIssue(arg1, arg2) {
@@ -384,4 +376,8 @@ export function QueueKnowledgeImports(arg1) {
 
 export function SelectKnowledgeFiles() {
   return window['go']['main']['WailsApp']['SelectKnowledgeFiles']();
+}
+
+export function SetOptionalModelEnabled(arg1, arg2) {
+  return window['go']['main']['WailsApp']['SetOptionalModelEnabled'](arg1, arg2);
 }

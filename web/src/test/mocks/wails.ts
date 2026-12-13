@@ -147,26 +147,6 @@ const defaultEstimateContextUsage = async (_req: Record<string, unknown>): Promi
   return { usedTokens: 0, maxTokens: 1, ratio: 0, approximate: false }
 }
 
-const defaultGetEmbeddingStatus = async (): Promise<Record<string, unknown>> => {
-  return {
-    available: false,
-    model_present: false,
-    engine_available: false,
-    runtime_lib_present: false,
-    runtime_lib_path: '',
-    failure_reason: 'embedding model file is missing',
-    model_path: '',
-    model_name: '',
-    download_url: '',
-  }
-}
-
-const defaultGetEmbeddingModelDirPath = async (): Promise<string> => {
-  return '/tmp/medmemo/models/all-MiniLM-L6-v2'
-}
-
-const defaultOpenEmbeddingModelDir = async (): Promise<void> => {}
-
 const defaultListKnowledgeDocuments = async (): Promise<Array<{ id: string; title: string; source: string; citation: string; url: string; language: string; checksum: string; created_at: string; updated_at: string }>> => {
   return []
 }
@@ -533,9 +513,8 @@ export const MockWailsApp = {
   DisableAutoRefresh: (id: string) => resolveHandler('DisableAutoRefresh', defaultDisableAutoRefresh)(id),
   EnableAutoRefresh: (id: string) => resolveHandler('EnableAutoRefresh', defaultEnableAutoRefresh)(id),
   GetVersionNotes: () => resolveHandler('GetVersionNotes', defaultGetVersionNotes)(),
-  GetEmbeddingStatus: () => resolveHandler('GetEmbeddingStatus', defaultGetEmbeddingStatus)(),
-  GetEmbeddingModelDirPath: () => resolveHandler('GetEmbeddingModelDirPath', defaultGetEmbeddingModelDirPath)(),
-  OpenEmbeddingModelDir: () => resolveHandler('OpenEmbeddingModelDir', defaultOpenEmbeddingModelDir)(),
+  GetOptionalModels: () => resolveHandler('GetOptionalModels', async () => [] as unknown[])(),
+  SetOptionalModelEnabled: (id: string, enabled: boolean) => resolveHandler('SetOptionalModelEnabled', async (_id: string, _enabled: boolean): Promise<void> => {})(id, enabled),
   SelectKnowledgeFiles: () => resolveHandler('SelectKnowledgeFiles', async () => [])(),
   QueueKnowledgeImports: (paths: string[]) => resolveHandler('QueueKnowledgeImports', async (_p: string[]) => [])(paths),
   ListKnowledgeImports: () => resolveHandler('ListKnowledgeImports', async () => [])(),

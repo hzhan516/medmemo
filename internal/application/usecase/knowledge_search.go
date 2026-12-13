@@ -60,6 +60,7 @@ func (s *KnowledgeSearchService) Search(ctx context.Context, query string, limit
 
 	if s.reranker != nil && len(candidates) > 0 {
 		candidates = s.reranker.Rerank(candidates, query)
+		candidates = s.reranker.RerankByModel(ctx, candidates, query)
 	}
 	return candidates, nil
 }

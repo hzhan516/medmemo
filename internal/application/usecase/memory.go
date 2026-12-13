@@ -467,12 +467,9 @@ func (m *MemoryRetriever) recallByVector(ctx context.Context, req *RetrievalRequ
 	}
 
 	var scoredEmbeddings []*entity.ScoredEmbedding
-	if m.migrationState != nil && m.migrationState.IsComplete() {
-		scoredEmbeddings, err = m.embeddingRepo.SearchSimilarFiltered(
-			ctx, queryVector, searchLimit, m.embeddingSvc.ModelVersion())
-	} else {
-		scoredEmbeddings, err = m.embeddingRepo.SearchSimilar(ctx, queryVector, searchLimit)
-	}
+	// 不同模型的向量不可比较，未重建完的旧向量不参与检索
+	scoredEmbeddings, err = m.embeddingRepo.SearchSimilarFiltered(
+		ctx, queryVector, searchLimit, m.embeddingSvc.ModelVersion())
 	if err != nil {
 		return nil, PathStatus{Path: PathVector, Status: "failure", Reason: fmt.Sprintf("vector search failed: %v", err)}
 	}
@@ -852,12 +849,9 @@ func (m *MemoryRetriever) semanticSearch(ctx context.Context, queryVector []floa
 	}
 	var scoredEmbeddings []*entity.ScoredEmbedding
 	var err error
-	if m.migrationState != nil && m.migrationState.IsComplete() {
-		scoredEmbeddings, err = m.embeddingRepo.SearchSimilarFiltered(
-			ctx, queryVector, searchLimit, m.embeddingSvc.ModelVersion())
-	} else {
-		scoredEmbeddings, err = m.embeddingRepo.SearchSimilar(ctx, queryVector, searchLimit)
-	}
+	// 不同模型的向量不可比较，未重建完的旧向量不参与检索
+	scoredEmbeddings, err = m.embeddingRepo.SearchSimilarFiltered(
+		ctx, queryVector, searchLimit, m.embeddingSvc.ModelVersion())
 	if err != nil {
 		return nil, fmt.Errorf("failed to search similar embeddings: %w", err)
 	}

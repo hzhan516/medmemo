@@ -82,6 +82,7 @@ func InitializeApp() (*App, func(), error) {
 		updater.ProviderSet,
 		NewEngineConfig,
 		wire.Bind(new(port.EmbeddingService), new(*ai.EmbeddingServiceAdapter)),
+		wire.Bind(new(port.CrossEncoder), new(*onnx.Engine)),
 		wire.Bind(new(ai.EmbeddingEngine), new(*onnx.Engine)),
 		wire.Bind(new(port.StandardNERDetector), new(*detector.ONNXNERDetector)),
 		wire.Bind(new(port.StrictNERDetector), new(*detector.StrictONNXNERDetector)),

@@ -22,7 +22,7 @@
 | `MEDMEMO_UPDATE_CHANNEL` | 自动更新使用的通道 | 由构建版本推导（异常兜底 `beta`） | `stable` | config |
 | `MEDMEMO_DESENSITIZATION_LEVEL` | 云端请求前的脱敏级别 | `standard` | `off` / `strict` | config |
 | `MEDMEMO_DATA_RETENTION_DAYS` | 会话 / 记忆数据保留天数 | `30` | `90` | config |
-| `MEDMEMO_EMBEDDING_MODEL_DOWNLOAD_URL` | 首次运行时下载嵌入模型的 URL | *(空)* | `https://example.com/model.onnx` | config |
+| `MEDMEMO_MODEL_DOWNLOAD_URL` | 可选模型的下载镜像源（文件经 SHA-256 校验） | `https://huggingface.co` | `https://mirror.example.com` | config |
 
 ## 认证
 

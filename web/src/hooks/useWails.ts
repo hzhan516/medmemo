@@ -289,16 +289,12 @@ export function useWails() {
     return await WailsApp.SetSessionMemoryInjection(sessionID, enabled)
   }, [])
 
-  const getEmbeddingStatus = useCallback(async (): Promise<main.EmbeddingStatusResponse> => {
-    return await WailsApp.GetEmbeddingStatus()
+  const getOptionalModels = useCallback(async (): Promise<main.OptionalModelStatus[]> => {
+    return await WailsApp.GetOptionalModels()
   }, [])
 
-  const getEmbeddingModelDirPath = useCallback(async (): Promise<string> => {
-    return await WailsApp.GetEmbeddingModelDirPath()
-  }, [])
-
-  const openEmbeddingModelDir = useCallback(async (): Promise<void> => {
-    return await WailsApp.OpenEmbeddingModelDir()
+  const setOptionalModelEnabled = useCallback(async (id: string, enabled: boolean): Promise<void> => {
+    return await WailsApp.SetOptionalModelEnabled(id, enabled)
   }, [])
 
   const selectKnowledgeFiles = useCallback(async (): Promise<string[]> => {
@@ -389,9 +385,8 @@ export function useWails() {
     getMemoriesBySession,
     setMemoryInjectionEnabled,
     setSessionMemoryInjection,
-    getEmbeddingStatus,
-    getEmbeddingModelDirPath,
-    openEmbeddingModelDir,
+    getOptionalModels,
+    setOptionalModelEnabled,
     selectKnowledgeFiles,
     queueKnowledgeImports,
     listKnowledgeImports,

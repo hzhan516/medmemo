@@ -72,10 +72,6 @@ export function GetDesensitizationLevel():Promise<string>;
 
 export function GetDisclaimerStatus():Promise<main.DisclaimerStatus>;
 
-export function GetEmbeddingModelDirPath():Promise<string>;
-
-export function GetEmbeddingStatus():Promise<main.EmbeddingStatusResponse>;
-
 export function GetMemories(arg1:number,arg2:number):Promise<Array<main.MemoryItem>>;
 
 export function GetMemoriesBySession(arg1:string):Promise<Array<main.MemoryItem>>;
@@ -111,8 +107,6 @@ export function ListKnowledgeDocuments():Promise<Array<main.KnowledgeDocumentDTO
 export function ListProviders():Promise<Array<models.ProviderConfig>>;
 
 export function OpenDownloadURL(arg1:string):Promise<void>;
-
-export function OpenEmbeddingModelDir():Promise<void>;
 
 export function OpenGitHubIssue(arg1:string,arg2:string):Promise<void>;
 
@@ -197,3 +191,7 @@ export function ListKnowledgeImports():Promise<Array<main.ImportKnowledgeRespons
 export function QueueKnowledgeImports(arg1:Array<string>):Promise<Array<main.ImportKnowledgeResponse>>;
 
 export function SelectKnowledgeFiles():Promise<Array<string>>;
+
+export function GetOptionalModels():Promise<Array<main.OptionalModelStatus>>;
+
+export function SetOptionalModelEnabled(arg1:string,arg2:boolean):Promise<void>;

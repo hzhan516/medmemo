@@ -316,7 +316,8 @@ func (r *KnowledgeRepoSQLite) searchVectorSQL(ctx context.Context, embedding []f
 	}
 
 	limitClause := ""
-	args := []any{queryBlob}
+	// 换模型后旧向量维度不同，参与运算会使整个查询报错
+	args := []any{queryBlob, len(embedding)}
 	if limit > 0 {
 		limitClause = "LIMIT ?"
 		args = append(args, limit)
@@ -326,6 +327,7 @@ func (r *KnowledgeRepoSQLite) searchVectorSQL(ctx context.Context, embedding []f
 		SELECT e.chunk_id, c.document_id, c.content, vec_cosine(?, e.embedding) AS score
 		FROM knowledge_embeddings e
 		JOIN knowledge_chunks c ON e.chunk_id = c.chunk_id
+		WHERE e.dimension = ?
 		ORDER BY score DESC
 		%s
 	`, limitClause), args...)
@@ -536,3 +538,36 @@ func (r *KnowledgeRepoSQLite) scanDocument(scanner interface {
 
 // Compile-time interface check.
 var _ repository.KnowledgeRepository = (*KnowledgeRepoSQLite)(nil)
+
+// ListChunksMissingEmbedding 返回缺少指定模型版本向量的片段。
+func (r *KnowledgeRepoSQLite) ListChunksMissingEmbedding(ctx context.Context, modelVersion string, limit int) (chunks []*entity.KnowledgeChunk, err error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT c.chunk_id, c.document_id, c.chunk_index, c.content
+		FROM knowledge_chunks c
+		LEFT JOIN knowledge_embeddings e ON e.chunk_id = c.chunk_id AND e.model_version = ?
+		WHERE e.chunk_id IS NULL
+		ORDER BY c.document_id, c.chunk_index
+		LIMIT ?
+	`, modelVersion, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query chunks without vectors: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var c entity.KnowledgeChunk
+		if err := rows.Scan(&c.ChunkID, &c.DocumentID, &c.ChunkIndex, &c.Content); err != nil {
+			return nil, fmt.Errorf("failed to scan chunk: %w", err)
+		}
+		chunks = append(chunks, &c)
+	}
+	return chunks, rows.Err()
+}
+
+// MarkVectorsRestored 将“仅关键词可检索”的导入任务改回已索引。
+func (r *KnowledgeRepoSQLite) MarkVectorsRestored(ctx context.Context) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE knowledge_import_jobs SET status = ?, updated_at = ? WHERE status = ?`,
+		string(entity.KnowledgeImportIndexed), time.Now().UnixMilli(), string(entity.KnowledgeImportVectorUnavailable)); err != nil {
+		return fmt.Errorf("failed to restore import status: %w", err)
+	}
+	return nil
+}

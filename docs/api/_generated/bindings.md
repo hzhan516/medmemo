@@ -84,14 +84,6 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `SetMemoryTrashDays` | `(days int) error` | SetMemoryTrashDays 修改保留天数；超过新期限的记录会在下次清理时永久删除。 |
 | `UpdateMemory` | `(factID string, edit MemoryEdit) (MemoryItem, error)` | UpdateMemory 修改记忆内容并保留旧版本。 |
 
-## `wails_app_embedding.go`
-
-| Method | Signature | Description |
-|--------|-----------|-------------|
-| `GetEmbeddingModelDirPath` | `() (string, error)` | GetEmbeddingModelDirPath 返回 Embedding 模型目录的绝对路径。 |
-| `GetEmbeddingStatus` | `() (*EmbeddingStatusResponse, error)` | GetEmbeddingStatus 获取本地 Embedding 模型状态。 |
-| `OpenEmbeddingModelDir` | `() error` | OpenEmbeddingModelDir 打开 Embedding 模型所在目录。 使用平台特定命令打开文件管理器，比 BrowserOpenURL 更可靠。 |
-
 ## `wails_app_extraction.go`
 
 | Method | Signature | Description |
@@ -147,6 +139,13 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `SearchMemories` | `(query string) ([]MemoryItem, error)` | SearchMemories 关键词搜索已审批的记忆。 使用数据库层 LIKE 过滤，避免一次性加载全部 approved 事实到内存。 |
 | `SetMemoryInjectionEnabled` | `(enabled bool) error` | SetMemoryInjectionEnabled 设置记忆注入全局开关。 |
 | `SetSessionMemoryInjection` | `(sessionID string, enabled bool) error` | SetSessionMemoryInjection 设置指定会话的记忆注入开关。 |
+
+## `wails_app_models.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `GetOptionalModels` | `() ([]OptionalModelStatus, error)` | GetOptionalModels 返回语义检索与重排序两个可选模型的状态。 |
+| `SetOptionalModelEnabled` | `(id string, enabled bool) error` | SetOptionalModelEnabled 保存用户选择；启用时在后台下载缺失文件并加载。 |
 
 ## `wails_app_ollama.go`
 

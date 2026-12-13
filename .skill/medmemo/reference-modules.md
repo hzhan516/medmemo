@@ -125,7 +125,7 @@ type CompressionService interface {
 
 **Provider**：`GetModels`, `CreateProvider`, `UpdateProvider`, `DeleteProvider`, `ListProviders`, `CheckProviderHealth`, `GetProviderHealthStatus`
 
-**Embedding**：`GetEmbeddingStatus`, `GetEmbeddingModelDirPath`, `OpenEmbeddingModelDir`
+**Embedding**：`GetOptionalModels`, `SetOptionalModelEnabled`
 
 **Ollama**：`DetectOllama`, `StartOllamaServer`, `PullOllamaModel`, `EnsureOllamaAndSmolLM2`, `CreateOllamaProvider`
 

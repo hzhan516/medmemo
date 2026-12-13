@@ -206,7 +206,7 @@ func (f *ExtractedFact) SetScoredAt() {
 // Layer 3: 语义嵌入 (SemanticEmbedding)
 // =============================================================================
 
-const EmbeddingDimension = 384
+const EmbeddingDimension = 512
 
 // ScoredEmbedding 封装语义嵌入及其相似度分数（由向量搜索返回）。
 type ScoredEmbedding struct {

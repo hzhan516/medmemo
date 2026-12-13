@@ -83,6 +83,8 @@ type WailsApp struct {
 	knowledgeQueue *usecase.KnowledgeImportQueue
 	trashDays      atomic.Int32                 // 运行中修改过的回收站保留天数，0 表示沿用配置
 	purgeBackups   func(cutoff time.Time) error // 按回收站保留期删除数据库副本
+	models         *modelManager
+	migrationRun   sync.Mutex // 启用模型与启动流程可能同时触发向量重建
 }
 
 // NewWailsApp 构造函数，供 Wire 调用。

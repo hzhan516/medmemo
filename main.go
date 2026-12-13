@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -21,6 +22,7 @@ import (
 	"github.com/hzhan516/medmemo/internal/application/usecase"
 	"github.com/hzhan516/medmemo/internal/infrastructure/config"
 	"github.com/hzhan516/medmemo/internal/infrastructure/database"
+	"github.com/hzhan516/medmemo/internal/infrastructure/modelstore"
 	"github.com/hzhan516/medmemo/internal/infrastructure/onnx"
 	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
 	"github.com/hzhan516/medmemo/pkg/models"
@@ -127,55 +129,21 @@ type App struct {
 }
 
 // NewEngineConfig 从 AppConfig 构造 ONNX Engine 配置，供 Wire 注入使用。
-// 在返回前确保 embedding 模型已复制到用户数据目录，保证 onnx.NewEngine 能正确加载。
+// 语义检索与重排模型由用户按需启用，启动后在后台加载。
 func NewEngineConfig(cfg *models.AppConfig) onnx.EngineConfig {
-	userPath := filepath.Join(cfg.DataDir, "models", models.EmbeddingModelName)
-	resourceDir := resourcepath.Dir()
-	prepareEmbeddingModels(userPath, resourceDir)
-
 	return onnx.EngineConfig{
-		ResourceDir:        resourceDir,
-		ModelPath:          resourcepath.Resolve(cfg.ModelDir),
-		EmbeddingModelPath: userPath,
+		ResourceDir: resourcepath.Dir(),
+		ModelPath:   resourcepath.Resolve(cfg.ModelDir),
 	}
 }
 
-// prepareEmbeddingModels 首次启动时将打包的模型文件复制到应用数据目录下的模型子目录。
-// DataDir 解析规则由 config.Loader 决定：MEDMEMO_DATA_DIR 环境变量或配置文件显式值优先；
-// Windows 平台按“旧库存在 → 安装目录可写 → 用户主目录 .medmemo/data”的优先级选择；
-// 其他平台默认回退到 ~/.medmemo/data。若目标目录已有模型，或找不到打包模型，则静默跳过。
-func prepareEmbeddingModels(userDir string, resourceDir string) {
-	if _, err := os.Stat(filepath.Join(userDir, "model.onnx")); err == nil {
-		return
-	}
-
-	bundledDir := findBundledModelDir(resourceDir)
-	if bundledDir == "" {
-		return
-	}
-
-	_ = os.MkdirAll(userDir, 0755)
-	for _, name := range []string{"model.onnx", "tokenizer.json"} {
-		src := filepath.Join(bundledDir, name)
-		dst := filepath.Join(userDir, name)
-		if _, err := os.Stat(src); err != nil {
-			continue
-		}
-		data, err := os.ReadFile(src)
-		if err != nil {
-			continue
-		}
-		_ = os.WriteFile(dst, data, 0600)
-	}
-}
-
-// findBundledModelDir 查找应用包内打包的模型目录。
-func findBundledModelDir(resourceDir string) string {
-	dir := filepath.Join(resourceDir, "models", models.EmbeddingModelName)
-	if _, err := os.Stat(filepath.Join(dir, "model.onnx")); err == nil {
-		return dir
-	}
-	return ""
+// newOptionalModelManager 组装可选模型的下载源与安装目录。
+func newOptionalModelManager(cfg *models.AppConfig, engine *onnx.Engine, onReady func(string)) *modelManager {
+	store := modelstore.Store{BaseDir: filepath.Join(cfg.DataDir, "models"), BaseURL: cmp.Or(cfg.ModelDownloadBaseURL, modelstore.DefaultBaseURL)}
+	return newModelManager(engine, store, map[string]modelstore.Model{
+		modelSemantic: modelstore.Embedding(models.EmbeddingModelName),
+		modelReranker: modelstore.Reranker(),
+	}, onReady)
 }
 
 // NewAppConfig 加载并返回应用配置。
@@ -202,7 +170,7 @@ func NewEmbeddingServiceAdapterWithVersion(engine ai.EmbeddingEngine) *ai.Embedd
 // NewApp 构造函数，供 Wire 调用。
 // 启动时执行数据库迁移，返回 cleanup 回调用于关闭连接池。
 // pipeline 参数当前仅作为 Wire 依赖 consumer，由 TASK-024 端云协同时正式启用。
-func NewApp(wa *WailsApp, sqlite *database.SQLCipherConnector, _ *pipeline.DeidentifyPipeline, healthChecker port.HealthChecker) (*App, func(), error) {
+func NewApp(wa *WailsApp, sqlite *database.SQLCipherConnector, _ *pipeline.DeidentifyPipeline, healthChecker port.HealthChecker, engine *onnx.Engine) (*App, func(), error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := sqlite.Migrate(ctx); err != nil {
@@ -210,6 +178,7 @@ func NewApp(wa *WailsApp, sqlite *database.SQLCipherConnector, _ *pipeline.Deide
 	}
 
 	wa.purgeBackups = sqlite.PurgeBackupsBefore
+	wa.models = newOptionalModelManager(wa.config, engine, wa.onModelReady)
 
 	cleanup := func() {
 		wa.shutdownCallbackServers()

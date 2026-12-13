@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Shield, ShieldCheck, ShieldOff } from 'lucide-react'
+import { OptionalModels } from '@/components/models/OptionalModels'
 
 interface PrivacyStepProps {
   initialLevel: string
@@ -112,6 +113,12 @@ export function PrivacyStep({ initialLevel, initialRetention, onNext, onBack }: 
         <p className="text-xs text-muted-foreground">
           超过期限的历史对话将自动清理。设置为"永久保留"则不会自动删除。
         </p>
+      </div>
+
+      {/* 可选模型：默认关闭，勾选即在后台下载，之后可在设置中更改 */}
+      <div className="space-y-2">
+        <label className="text-sm font-medium text-foreground">本地增强模型（可选）</label>
+        <OptionalModels />
       </div>
 
       {/* 导航按钮 */}

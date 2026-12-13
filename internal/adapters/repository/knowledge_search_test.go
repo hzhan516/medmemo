@@ -22,7 +22,7 @@ type spyReranker struct {
 }
 
 func newSpyReranker() *spyReranker {
-	s := &spyReranker{KnowledgeReranker: usecase.NewKnowledgeReranker()}
+	s := &spyReranker{KnowledgeReranker: usecase.NewKnowledgeReranker(nil)}
 	s.SetBeforeRerankHook(func(results []*repository.KnowledgeSearchResult, query string) {
 		s.mu.Lock()
 		defer s.mu.Unlock()

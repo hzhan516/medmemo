@@ -79,7 +79,7 @@ func InitializeApp() (*App, func(), error) {
 	localAnswerService := usecase.NewLocalAnswerService(localAnswerConfig)
 	knowledgeRepoSQLite := repository.NewKnowledgeRepoSQLite(sqlCipherConnector)
 	knowledgeTokenizer := usecase.NewKnowledgeTokenizer()
-	knowledgeReranker := usecase.NewKnowledgeReranker()
+	knowledgeReranker := usecase.NewKnowledgeReranker(engine)
 	retrievalWeights := NewRetrievalWeights(appConfig)
 	knowledgeSearchService := usecase.NewKnowledgeSearchService(knowledgeRepoSQLite, knowledgeTokenizer, embeddingServiceAdapter, knowledgeReranker, retrievalWeights)
 	citationBuilder := usecase.NewCitationBuilder(knowledgeRepoSQLite)
@@ -124,7 +124,7 @@ func InitializeApp() (*App, func(), error) {
 	contextEstimator := usecase.NewContextEstimator(hfTokenCounter, contextLengthResolver)
 	compressionService := usecase.NewCompressionService(contextEstimator, llmClientFactory, providerRepoSQLite, messageRepoSQLite, deidentifyPipeline)
 	wailsApp := NewWailsApp(chatOrchestrator, memoryRetriever, appConfig, conversationRepoSQLite, messageRepoSQLite, disclaimerRepoSQLite, providerRepoSQLite, healthEngine, titleGenerator, service, keyringStore, tokenRefreshService, oAuthDeviceFlowService, factRepoSQLite, auditLogRepoSQLite, dialogueRepoSQLite, embeddingServiceAdapter, embeddingRepoSQLite, embeddingMigrator, migrationState, accuracyService, knowledgeRepoSQLite, knowledgeImporter, contextLengthResolver, contextEstimator, compressionService, factRepoSQLite, factRepoSQLite)
-	app, cleanup, err := NewApp(wailsApp, sqlCipherConnector, deidentifyPipeline, healthEngine)
+	app, cleanup, err := NewApp(wailsApp, sqlCipherConnector, deidentifyPipeline, healthEngine, engine)
 	if err != nil {
 		return nil, nil, err
 	}

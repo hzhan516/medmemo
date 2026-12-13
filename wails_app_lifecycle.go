@@ -70,7 +70,7 @@ func (a *WailsApp) Startup(ctx context.Context) {
 	go a.warmupONNX()
 
 	// v1.1.4: 历史 embedding 迁移（版本升级后首次启动触发）
-	go a.runEmbeddingMigration()
+	go a.resumeOptionalModels(ctx) // 加载已启用的模型，并续传未下载完的部分
 
 	// 初始化 Device Flow 事件回调
 	if a.deviceFlowSvc != nil {
@@ -179,7 +179,7 @@ func (a *WailsApp) warmupONNX() {
 	time.Sleep(2 * time.Second)
 
 	start := time.Now()
-	if a.embeddingSvc != nil {
+	if a.embeddingSvc != nil && a.embeddingSvc.IsAvailable() {
 		_, err := a.embeddingSvc.EmbedSingle(a.ctx, "warmup")
 		if err != nil {
 			fmt.Printf("[ONNX Warmup] embedding 预热失败: %v\n", err)
@@ -203,6 +203,8 @@ func (a *WailsApp) safeEventsEmit(eventName string, data ...any) {
 // runEmbeddingMigration 在 ONNX warmup 后执行 embedding 版本迁移。
 func (a *WailsApp) runEmbeddingMigration() {
 	a.waitForONNXReady()
+	a.migrationRun.Lock()
+	defer a.migrationRun.Unlock()
 
 	if a.migrator == nil || !a.embeddingSvc.IsAvailable() {
 		if a.migrationState != nil {

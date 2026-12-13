@@ -22,7 +22,9 @@ AppConfig 表示应用的核心配置数据对象。 不绑定任何框架特定
 | `UpdateChannel` | `UpdateChannel` | — | — |
 | `DesensitizationLevel` | `DesensitizationLevel` | — | — |
 | `DataRetentionDays` | `int` | — | — |
-| `EmbeddingModelDownloadURL` | `string` | — | — |
+| `SemanticSearchEnabled` | `bool` | — | — |
+| `RerankEnabled` | `bool` | — | — |
+| `ModelDownloadBaseURL` | `string` | — | — |
 | `CompressionSettings` | `CompressionSettings` | — | — |
 | `KeywordSearchWeight` | `float64` | — | — |
 | `VectorSearchWeight` | `float64` | — | — |

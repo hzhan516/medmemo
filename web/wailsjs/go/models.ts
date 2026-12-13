@@ -72,6 +72,32 @@ export namespace feedback {
 }
 
 export namespace main {
+	export class OptionalModelStatus {
+	    id: string;
+	    enabled: boolean;
+	    installed: boolean;
+	    ready: boolean;
+	    downloading: boolean;
+	    done_bytes: number;
+	    total_bytes: number;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OptionalModelStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.enabled = source["enabled"];
+	        this.installed = source["installed"];
+	        this.ready = source["ready"];
+	        this.downloading = source["downloading"];
+	        this.done_bytes = source["done_bytes"];
+	        this.total_bytes = source["total_bytes"];
+	        this.error = source["error"];
+	    }
+	}
 	
 	export class AuthMethodDetectStatus {
 	    method: string;
@@ -280,34 +306,6 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.version = source["version"];
-	    }
-	}
-	export class EmbeddingStatusResponse {
-	    available: boolean;
-	    model_present: boolean;
-	    engine_available: boolean;
-	    runtime_lib_present: boolean;
-	    runtime_lib_path: string;
-	    failure_reason: string;
-	    model_path: string;
-	    model_name: string;
-	    download_url: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new EmbeddingStatusResponse(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.available = source["available"];
-	        this.model_present = source["model_present"];
-	        this.engine_available = source["engine_available"];
-	        this.runtime_lib_present = source["runtime_lib_present"];
-	        this.runtime_lib_path = source["runtime_lib_path"];
-	        this.failure_reason = source["failure_reason"];
-	        this.model_path = source["model_path"];
-	        this.model_name = source["model_name"];
-	        this.download_url = source["download_url"];
 	    }
 	}
 	export class EmergencyResult {
