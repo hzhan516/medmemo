@@ -5,6 +5,9 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Brain, CheckCircle, XCircle, Clock, Search, Trash2, Eye, ShieldCheck, ShieldX } from 'lucide-react'
 import type { main } from '@wails/go/models'
+import { MemoryEditForm } from '@/components/memory/MemoryEditForm'
+import { MemoryTrail } from '@/components/memory/MemoryTrail'
+import { factTypeLabel, factTypes } from '@/components/memory/factTypes'
 
 type MemoryItem = main.MemoryItem
 type MemoryStats = main.MemoryStats
@@ -20,8 +23,8 @@ const tabs: { key: TabKey; label: string }[] = [
 
 export function MemoryPage() {
   const {
-    getMemories,
-    getPendingReviews,
+    queryMemories,
+    updateMemory,
     getMemoryStats,
     retryFailedExtractions,
     searchMemories,
@@ -36,6 +39,9 @@ export function MemoryPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(false)
   const [detail, setDetail] = useState<MemoryItem | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [factType, setFactType] = useState('')
+  const [sortBy, setSortBy] = useState('')
   const [page, setPage] = useState(0)
   const pageSize = 20
 
@@ -51,27 +57,22 @@ export function MemoryPage() {
   const loadItems = useCallback(async () => {
     setLoading(true)
     try {
-      let data: MemoryItem[]
-      if (searchQuery.trim()) {
-        data = await searchMemories(searchQuery.trim())
-      } else if (activeTab === 'pending') {
-        data = await getPendingReviews(pageSize, page * pageSize)
-      } else if (activeTab === 'all') {
-        // 全部：分别获取已审批、待审核、已拒绝，然后合并
-        const approved = await getMemories(pageSize, page * pageSize)
-        data = approved
-      } else {
-        // approved / rejected：通过搜索全部后过滤
-        const all = await getMemories(1000, 0)
-        data = all.filter((m) => m.status === activeTab)
-      }
+      const data = searchQuery.trim()
+        ? await searchMemories(searchQuery.trim())
+        : await queryMemories({
+            status: activeTab === 'all' ? '' : activeTab,
+            fact_type: factType,
+            sort_by: sortBy,
+            limit: pageSize,
+            offset: page * pageSize,
+          })
       setItems(data)
     } catch (err) {
       console.error('Failed to load memories:', err)
     } finally {
       setLoading(false)
     }
-  }, [activeTab, page, searchQuery, getMemories, getPendingReviews, searchMemories])
+  }, [activeTab, page, searchQuery, factType, sortBy, queryMemories, searchMemories])
 
   useEffect(() => {
     loadStats()
@@ -120,6 +121,16 @@ export function MemoryPage() {
       console.error('Failed to delete:', err)
       // 删除失败时回滚：重新拉取后端权威数据恢复列表
       await Promise.all([loadItems(), loadStats()])
+    }
+  }
+
+  const handleSave = async (factID: string, edit: main.MemoryEdit) => {
+    try {
+      setDetail(await updateMemory(factID, edit))
+      setEditing(false)
+      await loadItems()
+    } catch (err) {
+      console.error('Failed to update memory:', err)
     }
   }
 
@@ -202,6 +213,14 @@ export function MemoryPage() {
             </button>
           ))}
         </div>
+        <select aria-label="类别" className="h-9 rounded-md border border-border bg-background px-2 text-sm" value={factType} onChange={(e) => { setFactType(e.target.value); setPage(0) }}>
+          <option value="">全部类别</option>
+          {factTypes.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+        </select>
+        <select aria-label="排序" className="h-9 rounded-md border border-border bg-background px-2 text-sm" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setPage(0) }}>
+          <option value="">按时间</option>
+          <option value="confidence">按可信度</option>
+        </select>
       </div>
 
       {/* 列表 */}
@@ -239,7 +258,7 @@ export function MemoryPage() {
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setDetail(item)}>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="查看" onClick={() => { setEditing(false); setDetail(item) }}>
                           <Eye size={14} />
                         </Button>
                         {item.status === 'pending' && (
@@ -268,9 +287,14 @@ export function MemoryPage() {
       {/* 详情弹窗 */}
       {detail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setDetail(null)}>
-          <div className="bg-background rounded-lg shadow-lg border border-border w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-background rounded-lg shadow-lg border border-border w-full max-w-md max-h-[85vh] overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-semibold mb-3">记忆详情</h3>
+            {editing ? (
+              <MemoryEditForm item={detail} onSave={(edit) => handleSave(detail.fact_id, edit)} onCancel={() => setEditing(false)} />
+            ) : (
+            <>
             <div className="space-y-2 text-sm">
+              <div className="flex justify-between"><span className="text-muted-foreground">类别</span><span>{factTypeLabel(detail.fact_type)}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">ID</span><span className="font-mono text-xs">{detail.fact_id}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">主语</span><span>{detail.subject}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">谓语</span><span>{detail.predicate}</span></div>
@@ -279,7 +303,9 @@ export function MemoryPage() {
               <div className="flex justify-between"><span className="text-muted-foreground">状态</span><span>{statusBadge(detail.status)}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">创建时间</span><span>{new Date(detail.created_at).toLocaleString('zh-CN')}</span></div>
             </div>
+            <MemoryTrail item={detail} />
             <div className="mt-4 flex justify-end gap-2">
+              <Button size="sm" variant="outline" onClick={() => setEditing(true)}>编辑</Button>
               {detail.status === 'pending' && (
                 <>
                   <Button size="sm" variant="outline" onClick={() => { handleApprove(detail.fact_id); setDetail(null) }}>
@@ -294,6 +320,8 @@ export function MemoryPage() {
                 <Trash2 size={14} className="mr-1" /> 删除
               </Button>
             </div>
+            </>
+            )}
           </div>
         </div>
       )}

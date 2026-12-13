@@ -716,6 +716,44 @@ var migrations = []schemaMigration{
 		BEGIN DELETE FROM extraction_jobs WHERE conversation_id = OLD.id; END;
 		`,
 	},
+	{
+		version: 18,
+		sql: `
+		-- v1.1.10 M05: 事实类别、编辑历史与来源追溯。
+		ALTER TABLE extracted_facts ADD COLUMN fact_type TEXT NOT NULL DEFAULT '';
+		ALTER TABLE extraction_jobs ADD COLUMN source_msg_id TEXT NOT NULL DEFAULT '';
+		CREATE TABLE fact_versions (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			fact_id TEXT NOT NULL,
+			subject TEXT NOT NULL,
+			predicate TEXT NOT NULL,
+			object TEXT NOT NULL,
+			confidence REAL NOT NULL,
+			fact_type TEXT NOT NULL,
+			replaced_at INTEGER NOT NULL
+		);
+		CREATE INDEX idx_fact_versions_fact ON fact_versions(fact_id);
+		-- 审计表的 CHECK 约束不含 UPDATE，SQLite 只能重建表。
+		ALTER TABLE audit_logs RENAME TO audit_logs_v9;
+		CREATE TABLE audit_logs (
+			id TEXT PRIMARY KEY,
+			action TEXT NOT NULL CHECK(action IN ('CREATE','APPROVE','REJECT','DELETE','UPDATE')),
+			target_type TEXT NOT NULL DEFAULT 'fact',
+			target_id TEXT NOT NULL,
+			old_value TEXT,
+			new_value TEXT,
+			actor TEXT NOT NULL DEFAULT 'user',
+			timestamp INTEGER NOT NULL
+		);
+		INSERT INTO audit_logs SELECT * FROM audit_logs_v9;
+		DROP TABLE audit_logs_v9;
+		CREATE INDEX idx_audit_target ON audit_logs(target_type, target_id);
+		CREATE INDEX idx_audit_timestamp ON audit_logs(timestamp);
+		-- 删除事实即永久擦除，旧版本不得残留。
+		CREATE TRIGGER fact_versions_erase AFTER DELETE ON extracted_facts
+		BEGIN DELETE FROM fact_versions WHERE fact_id = OLD.fact_id; END;
+		`,
+	},
 }
 
 // applyMigrationsUpTo 将 schema 迁移应用到指定目标版本（含），供测试构造历史版本 fixture

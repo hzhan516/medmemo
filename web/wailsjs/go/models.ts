@@ -432,6 +432,84 @@ export namespace main {
 	        this.updated_at = source["updated_at"];
 	    }
 	}
+	export class MemoryEdit {
+	    subject: string;
+	    predicate: string;
+	    object: string;
+	    confidence: number;
+	    fact_type: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryEdit(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.subject = source["subject"];
+	        this.predicate = source["predicate"];
+	        this.object = source["object"];
+	        this.confidence = source["confidence"];
+	        this.fact_type = source["fact_type"];
+	    }
+	}
+	export class MemoryQuery {
+	    status: string;
+	    fact_type: string;
+	    sort_by: string;
+	    limit: number;
+	    offset: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryQuery(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = source["status"];
+	        this.fact_type = source["fact_type"];
+	        this.sort_by = source["sort_by"];
+	        this.limit = source["limit"];
+	        this.offset = source["offset"];
+	    }
+	}
+	export class MemorySource {
+	    conversation_id: string;
+	    content: string;
+	    said_at: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemorySource(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.conversation_id = source["conversation_id"];
+	        this.content = source["content"];
+	        this.said_at = source["said_at"];
+	    }
+	}
+	export class MemoryVersion {
+	    subject: string;
+	    predicate: string;
+	    object: string;
+	    confidence: number;
+	    fact_type: string;
+	    replaced_at: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryVersion(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.subject = source["subject"];
+	        this.predicate = source["predicate"];
+	        this.object = source["object"];
+	        this.confidence = source["confidence"];
+	        this.fact_type = source["fact_type"];
+	        this.replaced_at = source["replaced_at"];
+	    }
+	}
 	export class MemoryItem {
 	    fact_id: string;
 	    subject: string;
@@ -441,6 +519,7 @@ export namespace main {
 	    status: string;
 	    is_sensitive: boolean;
 	    created_at: number;
+	    fact_type: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new MemoryItem(source);
@@ -456,6 +535,7 @@ export namespace main {
 	        this.status = source["status"];
 	        this.is_sensitive = source["is_sensitive"];
 	        this.created_at = source["created_at"];
+	        this.fact_type = source["fact_type"];
 	    }
 	}
 	export class MemoryStats {

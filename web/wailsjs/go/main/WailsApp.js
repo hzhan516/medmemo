@@ -345,3 +345,19 @@ export function TestCompressionModel(arg1, arg2) {
 export function UpdateProvider(arg1) {
   return window['go']['main']['WailsApp']['UpdateProvider'](arg1);
 }
+
+export function GetMemoryHistory(arg1) {
+  return window['go']['main']['WailsApp']['GetMemoryHistory'](arg1);
+}
+
+export function GetMemorySources(arg1) {
+  return window['go']['main']['WailsApp']['GetMemorySources'](arg1);
+}
+
+export function QueryMemories(arg1) {
+  return window['go']['main']['WailsApp']['QueryMemories'](arg1);
+}
+
+export function UpdateMemory(arg1, arg2) {
+  return window['go']['main']['WailsApp']['UpdateMemory'](arg1, arg2);
+}

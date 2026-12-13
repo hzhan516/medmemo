@@ -15,10 +15,10 @@ var _ domainRepo.ExtractionJobRepository = (*FactRepoSQLite)(nil)
 // AddExtractionJob 登记任务；相同 job_id 忽略。
 func (r *FactRepoSQLite) AddExtractionJob(ctx context.Context, job entity.ExtractionJob) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO extraction_jobs (job_id, conversation_id, content, provider_id, attempts, dead, last_error, created_at, next_attempt_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO extraction_jobs (job_id, conversation_id, content, provider_id, source_msg_id, attempts, dead, last_error, created_at, next_attempt_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(job_id) DO NOTHING
-	`, job.JobID, job.ConversationID, job.Content, job.ProviderID, job.Attempts, boolToInt(job.Dead), job.LastError,
+	`, job.JobID, job.ConversationID, job.Content, job.ProviderID, job.SourceMsgID, job.Attempts, boolToInt(job.Dead), job.LastError,
 		job.CreatedAt.UnixMilli(), job.NextAttemptAt.UnixMilli())
 	if err != nil {
 		return fmt.Errorf("failed to add extraction job: %w", err)
@@ -29,7 +29,7 @@ func (r *FactRepoSQLite) AddExtractionJob(ctx context.Context, job entity.Extrac
 // DueExtractionJobs 按登记顺序返回到期任务。
 func (r *FactRepoSQLite) DueExtractionJobs(ctx context.Context, now time.Time) ([]entity.ExtractionJob, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT job_id, conversation_id, content, provider_id, attempts, last_error, created_at, next_attempt_at
+		SELECT job_id, conversation_id, content, provider_id, source_msg_id, attempts, last_error, created_at, next_attempt_at
 		FROM extraction_jobs
 		WHERE dead = 0 AND next_attempt_at <= ?
 		ORDER BY created_at, job_id
@@ -46,7 +46,7 @@ func scanExtractionJobs(rows *sql.Rows) ([]entity.ExtractionJob, error) {
 	for rows.Next() {
 		var job entity.ExtractionJob
 		var createdAt, nextAttemptAt int64
-		if err := rows.Scan(&job.JobID, &job.ConversationID, &job.Content, &job.ProviderID,
+		if err := rows.Scan(&job.JobID, &job.ConversationID, &job.Content, &job.ProviderID, &job.SourceMsgID,
 			&job.Attempts, &job.LastError, &createdAt, &nextAttemptAt); err != nil {
 			return nil, fmt.Errorf("failed to scan extraction job: %w", err)
 		}

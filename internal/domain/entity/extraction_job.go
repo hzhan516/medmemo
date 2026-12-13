@@ -8,6 +8,7 @@ type ExtractionJob struct {
 	ConversationID string
 	Content        string // 用户原文，只存本地加密库
 	ProviderID     string
+	SourceMsgID    string // 触发提取的原始对话记录，供追溯来源
 	Attempts       int
 	Dead           bool // 死信：不再自动重试
 	LastError      string

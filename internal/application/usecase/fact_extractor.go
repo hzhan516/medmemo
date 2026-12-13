@@ -141,6 +141,7 @@ func (f *FactExtractor) parseResponse(response string) ([]*entity.ExtractedFact,
 		Predicate  string  `json:"predicate"`
 		Object     string  `json:"object"`
 		Confidence float64 `json:"confidence"`
+		FactType   string  `json:"fact_type"`
 	}
 
 	if err := json.Unmarshal([]byte(response), &rawFacts); err != nil {
@@ -164,7 +165,9 @@ func (f *FactExtractor) parseResponse(response string) ([]*entity.ExtractedFact,
 		if rf.Confidence < 0 || rf.Confidence > 1 {
 			rf.Confidence = 0.5 // 默认置信度
 		}
-		facts = append(facts, entity.NewExtractedFact(subject, predicate, object, rf.Confidence, nil))
+		fact := entity.NewExtractedFact(subject, predicate, object, rf.Confidence, nil)
+		fact.FactType = entity.ParseFactType(rf.FactType)
+		facts = append(facts, fact)
 	}
 
 	return facts, nil
@@ -180,7 +183,7 @@ func factTripleKey(subject, predicate, object string) string {
 
 func buildFactExtractionPrompt(text string) string {
 	return fmt.Sprintf(`从以下用户陈述中提取结构化事实，以 JSON 数组格式返回。
-每个事实包含 subject(主体)、predicate(谓词)、object(客体)、confidence(置信度 0-1)。
+每个事实包含 subject(主体)、predicate(谓词)、object(客体)、confidence(置信度 0-1)、fact_type(类别，只能是 measurement 测量值、condition 疾病、medication 用药、allergy 过敏、symptom 症状、other 其他)。
 如果无法提取事实，返回空数组 []。
 
 用户陈述：
@@ -196,8 +199,8 @@ func buildFactExtractionPrompt(text string) string {
 7. confidence 基于信息明确程度打分。
 
 正例：
-- "我体重110公斤" => [{"subject":"用户","predicate":"体重是","object":"110公斤","confidence":0.95}]
-- "我有偏头痛" => [{"subject":"用户","predicate":"患有","object":"偏头痛","confidence":0.9}]
+- "我体重110公斤" => [{"subject":"用户","predicate":"体重是","object":"110公斤","confidence":0.95,"fact_type":"measurement"}]
+- "我有偏头痛" => [{"subject":"用户","predicate":"患有","object":"偏头痛","confidence":0.9,"fact_type":"condition"}]
 
 反例（必须返回 []）：
 - "我现在体重多少？" => []
@@ -207,7 +210,7 @@ func buildFactExtractionPrompt(text string) string {
 - "用户 体重" => [] （缺少具体值）
 
 输出格式示例：
-[{"subject":"用户","predicate":"患有","object":"偏头痛","confidence":0.9}]`, text)
+[{"subject":"用户","predicate":"患有","object":"偏头痛","confidence":0.9,"fact_type":"condition"}]`, text)
 }
 
 // =============================================================================

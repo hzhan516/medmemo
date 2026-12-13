@@ -13,6 +13,7 @@ const (
 	AuditActionApprove AuditAction = "APPROVE"
 	AuditActionReject  AuditAction = "REJECT"
 	AuditActionDelete  AuditAction = "DELETE"
+	AuditActionUpdate  AuditAction = "UPDATE"
 )
 
 // AuditLogEntry 记录记忆相关操作的审计日志。

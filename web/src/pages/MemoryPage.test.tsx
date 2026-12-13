@@ -12,7 +12,7 @@ describe('MemoryPage failed extractions', () => {
   it('reports messages that could not be extracted and lets the user retry', async () => {
     let failed = 2
     setMockHandlers({
-      GetMemories: async () => [],
+      QueryMemories: async () => [],
       GetMemoryStats: async () => ({ total: 0, approved: 0, rejected: 0, pending: 0, failed }),
       RetryFailedExtractions: async () => {
         failed = 0
@@ -26,9 +26,63 @@ describe('MemoryPage failed extractions', () => {
   })
 
   it('stays quiet when nothing failed', async () => {
-    setMockHandlers({ GetMemories: async () => [] })
+    setMockHandlers({ QueryMemories: async () => [] })
     render(<MemoryPage />)
     await screen.findByText('暂无记忆')
     expect(screen.queryByText(/未能提取记忆/)).not.toBeInTheDocument()
+  })
+})
+
+const record = {
+  fact_id: 'f1', subject: '用户', predicate: '体重是', object: '70公斤', confidence: 0.9,
+  status: 'approved', is_sensitive: false, created_at: 0, fact_type: 'measurement',
+}
+
+describe('MemoryPage curation', () => {
+  beforeEach(() => {
+    resetWailsMock()
+  })
+
+  it('sends the chosen type and sort order to the backend', async () => {
+    const queries: unknown[] = []
+    setMockHandlers({
+      QueryMemories: async (q: unknown) => {
+        queries.push(q)
+        return []
+      },
+    })
+    render(<MemoryPage />)
+
+    await userEvent.selectOptions(await screen.findByLabelText('类别'), 'allergy')
+    await userEvent.selectOptions(screen.getByLabelText('排序'), 'confidence')
+
+    expect(queries.at(-1)).toMatchObject({ fact_type: 'allergy', sort_by: 'confidence', status: '' })
+  })
+
+  it('shows where a record came from and what it used to say, and saves an edit', async () => {
+    const edits: unknown[] = []
+    setMockHandlers({
+      QueryMemories: async () => [record],
+      GetMemorySources: async () => [{ conversation_id: 'c1', content: '我现在70公斤', said_at: 0 }],
+      GetMemoryHistory: async () => [{ ...record, object: '68公斤', replaced_at: 0 }],
+      UpdateMemory: async (_id: unknown, edit: unknown) => {
+        edits.push(edit)
+        return { ...record, object: '72公斤' }
+      },
+    })
+    render(<MemoryPage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: '查看' }))
+    expect(await screen.findByText('我现在70公斤')).toBeInTheDocument()
+    expect(screen.getByText(/用户 体重是 68公斤/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: '编辑' }))
+    const object = screen.getByLabelText('宾语')
+    await userEvent.clear(object)
+    await userEvent.type(object, '72公斤')
+    await userEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    expect(edits).toEqual([expect.objectContaining({ object: '72公斤', confidence: 0.9, fact_type: 'measurement' })])
+    expect(await screen.findByText('72公斤')).toBeInTheDocument()
   })
 })

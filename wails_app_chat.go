@@ -444,6 +444,7 @@ func (a *WailsApp) saveMessages(ctx context.Context, convID string, messages []m
 			}
 			a.submitExtraction(ctx, entity.ExtractionJob{
 				JobID: msgID, ConversationID: convID, Content: userContent, ProviderID: providerID,
+				SourceMsgID: a.sourceMessageID(ctx, convID, userContent),
 			})
 		}
 	}

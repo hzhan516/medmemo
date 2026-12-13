@@ -177,3 +177,11 @@ export function TestAPIKey(arg1:string,arg2:string,arg3:string):Promise<main.Tes
 export function TestCompressionModel(arg1:string,arg2:string):Promise<boolean>;
 
 export function UpdateProvider(arg1:models.ProviderConfig):Promise<void>;
+
+export function GetMemoryHistory(arg1:string):Promise<Array<main.MemoryVersion>>;
+
+export function GetMemorySources(arg1:string):Promise<Array<main.MemorySource>>;
+
+export function QueryMemories(arg1:main.MemoryQuery):Promise<Array<main.MemoryItem>>;
+
+export function UpdateMemory(arg1:string,arg2:main.MemoryEdit):Promise<main.MemoryItem>;

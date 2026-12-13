@@ -43,9 +43,9 @@ func (r *FactRepoSQLite) Save(ctx context.Context, f *entity.ExtractedFact) erro
 	}
 
 	_, err = r.db.ExecContext(ctx, `
-		INSERT INTO extracted_facts (fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, f.FactID, f.Subject, f.Predicate, f.Object, f.Confidence, sourceIDs, f.Status, boolToInt(f.IsSensitive), scoredAt, reviewedAt, f.CreatedAt.UnixMilli(), millisOrNil(f.ObservedAt))
+		INSERT INTO extracted_facts (fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at, fact_type)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, f.FactID, f.Subject, f.Predicate, f.Object, f.Confidence, sourceIDs, f.Status, boolToInt(f.IsSensitive), scoredAt, reviewedAt, f.CreatedAt.UnixMilli(), millisOrNil(f.ObservedAt), f.FactType)
 	if err != nil {
 		if database.IsSQLitePrimaryOrUniqueConstraintOn(err, "extracted_facts.fact_id") {
 			return nil
@@ -75,7 +75,7 @@ func (r *FactRepoSQLite) FindApprovedByPredicates(ctx context.Context, subject s
 	args = append(args, limit)
 
 	query := fmt.Sprintf(`
-		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at
+		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at, fact_type
 		FROM extracted_facts
 		WHERE status = 'approved' AND subject = ? AND predicate IN (%s)
 		ORDER BY created_at DESC
@@ -105,7 +105,7 @@ func (r *FactRepoSQLite) FindLatestApprovedByPredicates(ctx context.Context, sub
 	}
 
 	query := fmt.Sprintf(`
-		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at
+		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at, fact_type
 		FROM extracted_facts
 		WHERE status = 'approved' AND subject = ? AND predicate IN (%s)
 		ORDER BY created_at DESC
@@ -119,7 +119,7 @@ func (r *FactRepoSQLite) FindLatestApprovedByPredicates(ctx context.Context, sub
 // GetByID 按 ID 查询事实。
 func (r *FactRepoSQLite) GetByID(ctx context.Context, factID string) (*entity.ExtractedFact, error) {
 	row := r.db.QueryRowContext(ctx, `
-		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at
+		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at, fact_type
 		FROM extracted_facts WHERE fact_id = ?
 	`, factID)
 
@@ -158,7 +158,7 @@ func (r *FactRepoSQLite) FindByIDs(ctx context.Context, factIDs []string) (map[s
 		}
 
 		query := fmt.Sprintf(`
-			SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at
+			SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at, fact_type
 			FROM extracted_facts
 			WHERE fact_id IN (%s)
 		`, strings.Join(placeholders, ","))
@@ -184,7 +184,7 @@ func (r *FactRepoSQLite) ListByStatus(ctx context.Context, status entity.FactSta
 		limit = 20
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at
+		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at, fact_type
 		FROM extracted_facts
 		WHERE status = ?
 		ORDER BY created_at DESC
@@ -267,7 +267,7 @@ func (r *FactRepoSQLite) ListAllSubjects(ctx context.Context) ([]string, error) 
 // FindBySubject 按 subject 查找已审批事实。
 func (r *FactRepoSQLite) FindBySubject(ctx context.Context, subject string) ([]*entity.ExtractedFact, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at
+		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at, fact_type
 		FROM extracted_facts
 		WHERE status = 'approved' AND subject = ?
 		ORDER BY created_at DESC
@@ -292,7 +292,7 @@ func (r *FactRepoSQLite) SearchApproved(ctx context.Context, query string, limit
 
 	pattern := "%" + query + "%"
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at
+		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at, fact_type
 		FROM extracted_facts
 		WHERE status = 'approved' AND (subject LIKE ? OR predicate LIKE ? OR object LIKE ?)
 		ORDER BY created_at DESC
@@ -334,7 +334,7 @@ func (r *FactRepoSQLite) FindBySession(ctx context.Context, sessionID string) ([
 
 	// 查询所有已审批事实并在应用层过滤
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at
+		SELECT fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at, fact_type
 		FROM extracted_facts
 		WHERE status = 'approved'
 		ORDER BY created_at DESC
@@ -399,7 +399,7 @@ func (r *FactRepoSQLite) ListApprovedFactsNeedingEmbedding(ctx context.Context, 
 
 	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`
 		SELECT f.fact_id, f.subject, f.predicate, f.object, f.confidence,
-		       f.source_msg_ids, f.status, f.is_sensitive, f.scored_at, f.reviewed_at, f.created_at, f.observed_at
+		       f.source_msg_ids, f.status, f.is_sensitive, f.scored_at, f.reviewed_at, f.created_at, f.observed_at, f.fact_type
 		FROM extracted_facts f
 		LEFT JOIN semantic_embeddings e ON f.fact_id = e.fact_id
 		WHERE f.status = 'approved'
@@ -444,7 +444,7 @@ func scanFact(row *sql.Row) (*entity.ExtractedFact, error) {
 	var scoredAt, reviewedAt, observedAt *int64
 	var created int64
 
-	if err := row.Scan(&f.FactID, &f.Subject, &f.Predicate, &f.Object, &f.Confidence, &sourceIDsJSON, &f.Status, &isSensitive, &scoredAt, &reviewedAt, &created, &observedAt); err != nil {
+	if err := row.Scan(&f.FactID, &f.Subject, &f.Predicate, &f.Object, &f.Confidence, &sourceIDsJSON, &f.Status, &isSensitive, &scoredAt, &reviewedAt, &created, &observedAt, &f.FactType); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("fact not found: %w", entity.ErrFactNotFound)
 		}
@@ -477,7 +477,7 @@ func scanFacts(rows *sql.Rows) ([]*entity.ExtractedFact, error) {
 		var scoredAt, reviewedAt, observedAt *int64
 		var created int64
 
-		if err := rows.Scan(&f.FactID, &f.Subject, &f.Predicate, &f.Object, &f.Confidence, &sourceIDsJSON, &f.Status, &isSensitive, &scoredAt, &reviewedAt, &created, &observedAt); err != nil {
+		if err := rows.Scan(&f.FactID, &f.Subject, &f.Predicate, &f.Object, &f.Confidence, &sourceIDsJSON, &f.Status, &isSensitive, &scoredAt, &reviewedAt, &created, &observedAt, &f.FactType); err != nil {
 			return nil, fmt.Errorf("failed to scan fact: %w", err)
 		}
 		if err := json.Unmarshal([]byte(sourceIDsJSON), &f.SourceMsgIDs); err != nil {
@@ -501,6 +501,9 @@ func scanFacts(rows *sql.Rows) ([]*entity.ExtractedFact, error) {
 	}
 	return result, nil
 }
+
+// factColumns 与 scanFacts 的扫描顺序一致。
+const factColumns = "fact_id, subject, predicate, object, confidence, source_msg_ids, status, is_sensitive, scored_at, reviewed_at, created_at, observed_at, fact_type"
 
 // FactRepoSet 供 Wire 使用的 ProviderSet。
 var FactRepoSet = wire.NewSet(

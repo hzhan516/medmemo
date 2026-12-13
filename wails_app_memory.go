@@ -20,6 +20,7 @@ type MemoryItem struct {
 	Object      string  `json:"object"`
 	Confidence  float64 `json:"confidence"`
 	Status      string  `json:"status"`
+	FactType    string  `json:"fact_type"`
 	IsSensitive bool    `json:"is_sensitive"`
 	CreatedAt   int64   `json:"created_at"`
 }
@@ -59,6 +60,7 @@ func factToMemoryItem(f *entity.ExtractedFact) MemoryItem {
 		Object:      object,
 		Confidence:  f.Confidence,
 		Status:      string(f.Status),
+		FactType:    string(f.FactType),
 		IsSensitive: f.IsSensitive,
 		CreatedAt:   f.CreatedAt.UnixMilli(),
 	}

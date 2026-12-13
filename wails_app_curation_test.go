@@ -1,0 +1,102 @@
+package main
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/hzhan516/medmemo/internal/adapters/repository"
+	"github.com/hzhan516/medmemo/internal/domain/entity"
+	"github.com/hzhan516/medmemo/internal/infrastructure/database"
+)
+
+func curationApp(t *testing.T) (*WailsApp, *repository.FactRepoSQLite) {
+	t.Helper()
+	connector, err := database.NewSQLiteConnector(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, connector.Close()) })
+	require.NoError(t, connector.Migrate(context.Background()))
+	repo := repository.NewFactRepoSQLite(connector)
+	app := setupMemoryWailsApp()
+	app.factRepo, app.factCurator = repo, repo
+	app.auditLogRepo = repository.NewAuditLogRepoSQLite(connector)
+	return app, repo
+}
+
+func TestUpdateMemory_KeepsHistoryAndDoesNotStoreTheMask(t *testing.T) {
+	app, repo := curationApp(t)
+	require.NoError(t, repo.Save(context.Background(), &entity.ExtractedFact{
+		FactID: "f1", Subject: "用户", Predicate: "电话是", Object: "13800138000",
+		Confidence: 0.9, Status: entity.FactStatusApproved, IsSensitive: true, CreatedAt: time.Now(),
+	}))
+	shown, err := app.GetMemoryByID("f1")
+	require.NoError(t, err)
+
+	got, err := app.UpdateMemory("f1", MemoryEdit{
+		Subject: shown.Subject, Predicate: shown.Predicate, Object: shown.Object,
+		Confidence: 0.5, FactType: "other",
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "other", got.FactType)
+	entries, err := app.auditLogRepo.ListByTarget(context.Background(), "fact", "f1", 10)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, entity.AuditActionUpdate, entries[0].Action)
+	stored, err := repo.GetByID(context.Background(), "f1")
+	require.NoError(t, err)
+	assert.Equal(t, "13800138000", stored.Object, "an untouched masked value must keep the original")
+	history, err := app.GetMemoryHistory("f1")
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	assert.Equal(t, shown.Object, history[0].Object, "history is masked like the record")
+}
+
+func TestUpdateMemory_RejectsIncompleteOrOutOfRangeInput(t *testing.T) {
+	app, repo := curationApp(t)
+	require.NoError(t, repo.Save(context.Background(), &entity.ExtractedFact{
+		FactID: "f1", Subject: "用户", Predicate: "体重是", Object: "70公斤",
+		Confidence: 0.9, Status: entity.FactStatusApproved, CreatedAt: time.Now(),
+	}))
+	for _, edit := range []MemoryEdit{
+		{Subject: "用户", Predicate: "体重是", Object: " ", Confidence: 0.9},
+		{Subject: "用户", Predicate: "体重是", Object: "71公斤", Confidence: 1.5},
+	} {
+		_, err := app.UpdateMemory("f1", edit)
+		assert.Error(t, err, "%+v", edit)
+	}
+}
+
+func TestQueryMemories_FiltersByTypeAndStatus(t *testing.T) {
+	app, repo := curationApp(t)
+	for id, factType := range map[string]entity.FactType{"a": entity.FactTypeAllergy, "m": entity.FactTypeMedication} {
+		require.NoError(t, repo.Save(context.Background(), &entity.ExtractedFact{
+			FactID: id, Subject: "用户", Predicate: "记录", Object: id, Confidence: 0.9,
+			Status: entity.FactStatusPending, FactType: factType, CreatedAt: time.Now(),
+		}))
+	}
+
+	items, err := app.QueryMemories(MemoryQuery{FactType: "allergy", Status: "pending"})
+
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, "a", items[0].FactID)
+}
+
+func TestSourceMessageID_FindsTheUserTurnThatIsBeingExtracted(t *testing.T) {
+	connector, err := database.NewSQLiteConnector(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, connector.Close()) })
+	require.NoError(t, connector.Migrate(context.Background()))
+	dialogues := repository.NewDialogueRepoSQLite(connector)
+	user := entity.NewRawDialogue("c1", entity.RoleUser, "我体重70公斤", "")
+	require.NoError(t, dialogues.Insert(context.Background(), user))
+	require.NoError(t, dialogues.Insert(context.Background(), entity.NewRawDialogue("c1", entity.RoleAssistant, "我体重70公斤", "")))
+	app := &WailsApp{dialogueRepo: dialogues}
+
+	assert.Equal(t, user.MessageID, app.sourceMessageID(context.Background(), "c1", "我体重70公斤"))
+	assert.Empty(t, app.sourceMessageID(context.Background(), "c1", "别的话"))
+}

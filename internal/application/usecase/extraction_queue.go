@@ -117,6 +117,9 @@ func (q *ExtractionQueue) attempt(ctx context.Context, job entity.ExtractionJob)
 	}
 	for _, f := range facts {
 		f.FactID = extractionFactID(job.JobID, f)
+		if job.SourceMsgID != "" {
+			f.SourceMsgIDs = []string{job.SourceMsgID}
+		}
 		if err := q.save(ctx, f); err != nil {
 			return fmt.Errorf("failed to save extracted fact: %w", err)
 		}

@@ -48,6 +48,7 @@ func InitializeApp() (*App, func(), error) {
 		wire.Bind(new(port.MemoryRepository), new(*repository.MemoryRepoSQLite)),
 		wire.Bind(new(domainRepo.FactRepository), new(*repository.FactRepoSQLite)),
 		wire.Bind(new(domainRepo.ExtractionJobRepository), new(*repository.FactRepoSQLite)),
+		wire.Bind(new(domainRepo.FactCurator), new(*repository.FactRepoSQLite)),
 		wire.Bind(new(domainRepo.EmbeddingRepository), new(*repository.EmbeddingRepoSQLite)),
 		wire.Bind(new(domainRepo.AuditLogRepository), new(*repository.AuditLogRepoSQLite)),
 		wire.Bind(new(domainRepo.AccuracyRepository), new(*repository.AccuracyRepoSQLite)),

@@ -76,6 +76,8 @@ type WailsApp struct {
 	extractionRepo     repository.ExtractionJobRepository
 	extractionQueue    *usecase.ExtractionQueue
 	extractionKick     chan struct{}
+
+	factCurator repository.FactCurator // 记忆编辑、历史与来源
 }
 
 // NewWailsApp 构造函数，供 Wire 调用。
@@ -107,6 +109,7 @@ func NewWailsApp(
 	contextEstimator *usecase.ContextEstimator,
 	compressionService *usecase.CompressionService,
 	extractionRepo repository.ExtractionJobRepository,
+	factCurator repository.FactCurator,
 ) *WailsApp {
 	app := &WailsApp{
 		chatOrchestrator:      chat,
@@ -123,6 +126,7 @@ func NewWailsApp(
 		tokenRefreshSvc:       tokenRefreshSvc,
 		deviceFlowSvc:         deviceFlowSvc,
 		factRepo:              factRepo,
+		factCurator:           factCurator,
 		auditLogRepo:          auditLogRepo,
 		dialogueRepo:          dialogueRepo,
 		embeddingSvc:          embeddingSvc,
