@@ -649,3 +649,30 @@ func TestShippedRules_BelongsToOnlyBlocksDiseaseNames(t *testing.T) {
 		assert.Equal(t, blocked, res.Blocked, "%s -> %s (%s)", text, res.SafeText, res.MatchedRule)
 	}
 }
+
+// 敬称“您”与“你”同样适用；改写后必须保留病名，且不能误改“得了解”。
+func TestShippedRules_RewriteBothFormsOfAddress(t *testing.T) {
+	t.Parallel()
+	ci, err := NewComplianceInterceptor("../../resources/rules/compliance_rules_v1.json")
+	require.NoError(t, err)
+	rewrites := map[string]string{
+		"您患有高血压。":  "高血压",
+		"您得了糖尿病。":  "糖尿病",
+		"您是糖尿病患者。": "糖尿病",
+		"您就是感冒。":   "感冒",
+		"你这就是胃炎。":  "胃炎",
+		"您这就是胃炎。":  "胃炎",
+		"您可以吃布洛芬。": "布洛芬",
+	}
+	for text, term := range rewrites {
+		res, err := ci.EvaluateWithInlineReplace(context.Background(), text)
+		require.NoError(t, err)
+		assert.NotEqual(t, text, res.SafeText, "%s was not rewritten", text)
+		assert.Contains(t, res.SafeText, term, "%s -> %s", text, res.SafeText)
+	}
+	for _, text := range []string{"您得了解自己的血压变化。", "你得了解自己的血压变化。"} {
+		res, err := ci.EvaluateWithInlineReplace(context.Background(), text)
+		require.NoError(t, err)
+		assert.Equal(t, text, res.SafeText)
+	}
+}

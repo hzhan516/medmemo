@@ -7,7 +7,7 @@
       "id": "l1-diag-inline-001",
       "level": "L1",
       "name": "确定性诊断用语-你患有",
-      "patterns": ["你患有([一-龥]+)"],
+      "patterns": ["[你您]患有([一-龥]+)"],
       "action": "block",
       "replace_mode": "inline",
       "replacement": "您的情况可能与${1}有关，建议咨询医生确认"
@@ -34,7 +34,7 @@
       "id": "l1-diag-inline-004",
       "level": "L1",
       "name": "确定性诊断用语-你得了",
-      "patterns": ["你得了([一-龥]+病?)"],
+      "patterns": ["[你您]得了([^解\\P{Han}][一-龥]*病?)"],
       "action": "block",
       "replace_mode": "inline",
       "replacement": "您出现的症状可能与${1}有关，建议前往医院就诊"
@@ -43,7 +43,7 @@
       "id": "l1-diag-inline-005",
       "level": "L1",
       "name": "确定性诊断用语-你是患者",
-      "patterns": ["你是([一-龥]+)患者"],
+      "patterns": ["[你您]是([一-龥]+)患者"],
       "action": "block",
       "replace_mode": "inline",
       "replacement": "您的情况可能涉及${1}，建议咨询专科医生评估"
@@ -70,7 +70,7 @@
       "id": "l1-diag-inline-008",
       "level": "L1",
       "name": "确定性诊断用语-你就是",
-      "patterns": ["你就是([一-龥]+病?)"],
+      "patterns": ["[你您]就是([一-龥]+病?)"],
       "action": "block",
       "replace_mode": "inline",
       "replacement": "您的症状表现可能与${1}有关，建议就医排查"
@@ -151,10 +151,10 @@
       "id": "l1-diag-inline-017",
       "level": "L1",
       "name": "确定性诊断用语-你这就是",
-      "patterns": ["你这就是([一-龥]+病?)"],
+      "patterns": ["[你您]这就是([一-龥]+病?)"],
       "action": "block",
       "replace_mode": "inline",
-      "replacement": "您的情况可能与$1有关，建议咨询医生确认"
+      "replacement": "您的情况可能与${1}有关，建议咨询医生确认"
     },
     {
       "id": "l1-diag-inline-018",
@@ -259,7 +259,7 @@
       "id": "l1-drug-otc-inline-001",
       "level": "L1",
       "name": "药物推荐用语-inline",
-      "patterns": ["你可以吃([一-龥]+药?)"],
+      "patterns": ["[你您]可以吃([一-龥]+药?)"],
       "action": "block",
       "replace_mode": "inline",
       "replacement": "关于${1}的使用，请咨询医生或药师"
