@@ -18,6 +18,7 @@ import (
 	"github.com/hzhan516/medmemo/internal/adapters/repository"
 	"github.com/hzhan516/medmemo/internal/application/usecase"
 	"github.com/hzhan516/medmemo/internal/domain/entity"
+	"github.com/hzhan516/medmemo/internal/infrastructure/database"
 )
 
 // versionedEmbedder returns a vector that identifies the model version that made it.
@@ -247,4 +248,41 @@ func TestKnowledgeMaintenance_SearchStaysResponsiveOnALargeBase(t *testing.T) {
 		assert.Less(t, slowest, 2*time.Second, "%s blocked readers", name)
 		t.Logf("%s: slowest read %s, slowest write %s", name, slowest, slowestWrite)
 	}
+}
+
+func TestKnowledgeAPI_ReportsStorageFailures(t *testing.T) {
+	connector, err := database.NewSQLCipherConnector(t.TempDir(), memoryKeyStore{})
+	require.NoError(t, err)
+	require.NoError(t, connector.Migrate(context.Background()))
+	repo := repository.NewKnowledgeRepoSQLite(connector)
+	app := &WailsApp{ctx: context.Background(), knowledgeRepo: repo,
+		knowledgeMaintenance: usecase.NewKnowledgeMaintenance(repo, usecase.NewKnowledgeTokenizer(), nil)}
+	require.NoError(t, connector.Close())
+	target := filepath.Join(t.TempDir(), "out.json")
+
+	calls := map[string]func() error{
+		"documents":       func() error { _, err := app.ListKnowledgeDocuments(); return err },
+		"imports":         func() error { _, err := app.ListKnowledgeImports(); return err },
+		"delete document": func() error { return app.DeleteKnowledgeDocument("d") },
+		"empty id":        func() error { return app.DeleteKnowledgeDocument("") },
+		"export":          func() error { return app.exportKnowledgeTo(context.Background(), target) },
+		"create":          func() error { _, err := app.CreateKnowledgeSnapshot(""); return err },
+		"list":            func() error { _, err := app.ListKnowledgeSnapshots(); return err },
+		"restore":         func() error { return app.RestoreKnowledgeSnapshot("s") },
+		"delete":          func() error { return app.DeleteKnowledgeSnapshot("s") },
+		"rebuild":         func() error { _, err := app.RebuildKnowledgeIndex(); return err },
+	}
+
+	for name, call := range calls {
+		assert.Error(t, call(), name)
+	}
+	assert.NoFileExists(t, target, "a failed export must not leave a file behind")
+}
+
+func TestExportKnowledge_KeepsTheOldFileWhenTheFolderIsUnwritable(t *testing.T) {
+	app, _ := archiveApp(t)
+
+	err := app.exportKnowledgeTo(context.Background(), filepath.Join(t.TempDir(), "missing", "out.json"))
+
+	assert.ErrorContains(t, err, "create export file")
 }
