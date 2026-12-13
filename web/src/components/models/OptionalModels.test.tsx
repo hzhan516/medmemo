@@ -51,4 +51,28 @@ describe('OptionalModels', () => {
     expect(screen.getByText(/404/)).toBeInTheDocument()
     await waitFor(() => expect(setEnabled).toHaveBeenCalledWith('reranker', true))
   })
+
+  it('可选择镜像站作为下载源', async () => {
+    const setSource = vi.fn(async () => {})
+    setMockHandlers({ GetModelDownloadSource: async () => 'https://huggingface.co', SetModelDownloadSource: setSource })
+    render(<OptionalModels />)
+
+    fireEvent.change(await screen.findByLabelText('下载源'), { target: { value: 'https://hf-mirror.com' } })
+
+    await waitFor(() => expect(setSource).toHaveBeenCalledWith('https://hf-mirror.com'))
+  })
+
+  it('自定义地址在保存后生效，地址无效时给出提示', async () => {
+    const setSource = vi.fn(async () => { throw new Error('download source must be a plain https address') })
+    setMockHandlers({ GetModelDownloadSource: async () => 'https://huggingface.co', SetModelDownloadSource: setSource })
+    render(<OptionalModels />)
+
+    fireEvent.change(await screen.findByLabelText('下载源'), { target: { value: 'custom' } })
+    fireEvent.change(screen.getByLabelText('镜像地址'), { target: { value: 'http://bad' } })
+    expect(setSource).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '保存地址' }))
+
+    await waitFor(() => expect(screen.getByText(/请填写 https 开头的地址/)).toBeInTheDocument())
+    expect(setSource).toHaveBeenCalledWith('http://bad')
+  })
 })

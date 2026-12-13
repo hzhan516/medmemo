@@ -144,7 +144,9 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
+| `GetModelDownloadSource` | `() (string, error)` | GetModelDownloadSource 返回可选模型的下载源地址。 |
 | `GetOptionalModels` | `() ([]OptionalModelStatus, error)` | GetOptionalModels 返回语义检索与重排序两个可选模型的状态。 |
+| `SetModelDownloadSource` | `(address string) error` | SetModelDownloadSource 保存下载源；空值恢复默认源。文件内容由 SHA-256 保证一致。 |
 | `SetOptionalModelEnabled` | `(id string, enabled bool) error` | SetOptionalModelEnabled 保存用户选择；启用时在后台下载缺失文件并加载。 |
 
 ## `wails_app_ollama.go`

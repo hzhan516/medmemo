@@ -513,6 +513,8 @@ export const MockWailsApp = {
   DisableAutoRefresh: (id: string) => resolveHandler('DisableAutoRefresh', defaultDisableAutoRefresh)(id),
   EnableAutoRefresh: (id: string) => resolveHandler('EnableAutoRefresh', defaultEnableAutoRefresh)(id),
   GetVersionNotes: () => resolveHandler('GetVersionNotes', defaultGetVersionNotes)(),
+  GetModelDownloadSource: () => resolveHandler('GetModelDownloadSource', async () => 'https://huggingface.co')(),
+  SetModelDownloadSource: (address: string) => resolveHandler('SetModelDownloadSource', async (_address: string): Promise<void> => {})(address),
   GetOptionalModels: () => resolveHandler('GetOptionalModels', async () => [] as unknown[])(),
   SetOptionalModelEnabled: (id: string, enabled: boolean) => resolveHandler('SetOptionalModelEnabled', async (_id: string, _enabled: boolean): Promise<void> => {})(id, enabled),
   SelectKnowledgeFiles: () => resolveHandler('SelectKnowledgeFiles', async () => [])(),

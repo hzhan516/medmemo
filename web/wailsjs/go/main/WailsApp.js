@@ -381,3 +381,11 @@ export function SelectKnowledgeFiles() {
 export function SetOptionalModelEnabled(arg1, arg2) {
   return window['go']['main']['WailsApp']['SetOptionalModelEnabled'](arg1, arg2);
 }
+
+export function GetModelDownloadSource() {
+  return window['go']['main']['WailsApp']['GetModelDownloadSource']();
+}
+
+export function SetModelDownloadSource(arg1) {
+  return window['go']['main']['WailsApp']['SetModelDownloadSource'](arg1);
+}

@@ -38,8 +38,16 @@ Returns both models with their switch, download progress, and last error.
 
 Saves the choice. Enabling downloads missing files in the background (pinned revision, SHA-256 verified, resumable) and loads the model; enabling `semantic` then vectorises existing memories and knowledge. Disabling stops the download and switches the capability off; downloaded files are kept.
 
-Files come from `https://huggingface.co` unless `model_download_base_url` (or `MEDMEMO_MODEL_DOWNLOAD_URL`) points to a mirror. An interrupted download continues at the next start.
+The source is chosen in settings or with `MEDMEMO_MODEL_DOWNLOAD_URL`. An interrupted download continues at the next start.
 
+
+### `GetModelDownloadSource() (string, error)`
+
+Returns the base URL the optional models are downloaded from.
+
+### `SetModelDownloadSource(address string) error`
+
+Saves a new source (plain `https` address; empty restores `https://huggingface.co`). Running and failed downloads restart from it. The settings page offers the official source, `https://hf-mirror.com` (third party) and a custom address.
 ---
 
 *Last updated: 2026-12-12*

@@ -312,6 +312,11 @@ func SaveRerankEnabled(enabled bool) error {
 	return saveSetting("rerank_enabled", enabled)
 }
 
+// SaveModelDownloadBaseURL 持久化模型下载源。
+func SaveModelDownloadBaseURL(baseURL string) error {
+	return saveSetting("model_download_base_url", baseURL)
+}
+
 // saveSetting 改写 ~/.medmemo/config.yaml 中的一项，保留其他字段。
 func saveSetting(key string, value any) error {
 	home, err := os.UserHomeDir()

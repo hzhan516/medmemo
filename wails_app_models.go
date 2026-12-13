@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"strings"
 	"sync"
 
 	"github.com/hzhan516/medmemo/internal/infrastructure/config"
@@ -82,24 +84,52 @@ func (m *modelManager) setEnabled(ctx context.Context, id string, enabled bool) 
 		return nil
 	}
 	if state.cancel == nil {
-		runCtx, cancel := context.WithCancel(ctx)
-		state.cancel = cancel
-		go m.activate(runCtx, id, spec, state)
+		m.start(ctx, id, spec, state)
 	}
 	return nil
 }
 
-func (m *modelManager) activate(ctx context.Context, id string, spec modelstore.Model, state *modelState) {
+// start 启动后台下载；调用方持有 m.mu。
+func (m *modelManager) start(ctx context.Context, id string, spec modelstore.Model, state *modelState) {
+	runCtx, cancel := context.WithCancel(ctx)
+	state.cancel = cancel
+	go m.activate(runCtx, id, spec, state, m.store)
+}
+
+func (m *modelManager) source() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.store.BaseURL
+}
+
+// setSource 切换下载源，并让进行中或失败的下载改从新源继续。
+func (m *modelManager) setSource(ctx context.Context, baseURL string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.store.BaseURL = baseURL
+	for id, state := range m.states {
+		if !state.enabled || (state.cancel == nil && state.err == "") {
+			continue
+		}
+		if state.cancel != nil {
+			state.cancel()
+		}
+		state.err = ""
+		m.start(ctx, id, m.models[id], state)
+	}
+}
+
+func (m *modelManager) activate(ctx context.Context, id string, spec modelstore.Model, state *modelState, store modelstore.Store) {
 	state.transfer.Lock()
 	defer state.transfer.Unlock()
 
-	err := m.store.Download(ctx, spec, func(done, _ int64) {
+	err := store.Download(ctx, spec, func(done, _ int64) {
 		m.mu.Lock()
 		state.done = done
 		m.mu.Unlock()
 	})
 	if err == nil && ctx.Err() == nil {
-		err = m.load(id, m.store.Dir(spec))
+		err = m.load(id, store.Dir(spec))
 	}
 
 	m.mu.Lock()
@@ -180,6 +210,43 @@ func (a *WailsApp) SetOptionalModelEnabled(id string, enabled bool) error {
 		return fmt.Errorf("failed to save model setting: %w", err)
 	}
 	return nil
+}
+
+// GetModelDownloadSource 返回可选模型的下载源地址。
+func (a *WailsApp) GetModelDownloadSource() (string, error) {
+	if a.models == nil {
+		return "", fmt.Errorf("model manager not initialized")
+	}
+	return a.models.source(), nil
+}
+
+// SetModelDownloadSource 保存下载源；空值恢复默认源。文件内容由 SHA-256 保证一致。
+func (a *WailsApp) SetModelDownloadSource(address string) error {
+	if a.models == nil {
+		return fmt.Errorf("model manager not initialized")
+	}
+	source, err := normalizeModelSource(address)
+	if err != nil {
+		return err
+	}
+	if err := config.SaveModelDownloadBaseURL(source); err != nil {
+		return fmt.Errorf("failed to save download source: %w", err)
+	}
+	a.models.setSource(a.ctx, source)
+	return nil
+}
+
+// normalizeModelSource 只接受不带凭据和参数的 https 地址。
+func normalizeModelSource(address string) (string, error) {
+	address = strings.TrimRight(strings.TrimSpace(address), "/")
+	if address == "" {
+		return modelstore.DefaultBaseURL, nil
+	}
+	parsed, err := url.Parse(address)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", fmt.Errorf("download source must be a plain https address")
+	}
+	return address, nil
 }
 
 // resumeOptionalModels 继续上次未下载完的模型。

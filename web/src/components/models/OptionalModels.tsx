@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useWails } from '@/hooks/useWails'
+import { DownloadSource } from './DownloadSource'
 import type { main } from '@wails/go/models'
 
 const pollIntervalMs = 1000
@@ -90,8 +91,9 @@ export function OptionalModels() {
         </div>
       ))}
       {error && <p className="text-xs text-red-600">{error}</p>}
+      <DownloadSource onChanged={() => void load()} />
       <p className="text-xs text-muted-foreground">
-        启用时从 huggingface.co 下载模型文件并校验，不上传任何数据；中断后会继续下载。模型在本机运行。
+        启用时从所选下载源获取模型文件并校验，不上传任何数据；中断后会继续下载。模型在本机运行。
       </p>
     </div>
   )

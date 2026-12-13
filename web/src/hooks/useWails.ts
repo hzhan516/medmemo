@@ -297,6 +297,14 @@ export function useWails() {
     return await WailsApp.SetOptionalModelEnabled(id, enabled)
   }, [])
 
+  const getModelDownloadSource = useCallback(async (): Promise<string> => {
+    return await WailsApp.GetModelDownloadSource()
+  }, [])
+
+  const setModelDownloadSource = useCallback(async (address: string): Promise<void> => {
+    return await WailsApp.SetModelDownloadSource(address)
+  }, [])
+
   const selectKnowledgeFiles = useCallback(async (): Promise<string[]> => {
     return await WailsApp.SelectKnowledgeFiles()
   }, [])
@@ -387,6 +395,8 @@ export function useWails() {
     setSessionMemoryInjection,
     getOptionalModels,
     setOptionalModelEnabled,
+    getModelDownloadSource,
+    setModelDownloadSource,
     selectKnowledgeFiles,
     queueKnowledgeImports,
     listKnowledgeImports,

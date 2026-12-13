@@ -126,3 +126,34 @@ func TestModelManager_RejectsUnknownModel(t *testing.T) {
 
 	assert.Error(t, manager.setEnabled(context.Background(), "nope", true))
 }
+
+func TestNormalizeModelSource(t *testing.T) {
+	for input, want := range map[string]string{
+		"":                             modelstore.DefaultBaseURL,
+		"https://hf-mirror.com/":       "https://hf-mirror.com",
+		"https://models.example.com/x": "https://models.example.com/x",
+	} {
+		got, err := normalizeModelSource(input)
+		require.NoError(t, err, input)
+		assert.Equal(t, want, got)
+	}
+	for _, bad := range []string{"http://hf-mirror.com", "hf-mirror.com", "file:///etc/passwd", "https://", "https://user:pw@host", "https://host?x=1"} {
+		_, err := normalizeModelSource(bad)
+		assert.Error(t, err, bad)
+	}
+}
+
+func TestModelManager_RetriesAFailedDownloadFromTheNewSource(t *testing.T) {
+	manager, _ := newTestModelManager(t, http.StatusOK, nil)
+	working := manager.source()
+	broken := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(broken.Close)
+	manager.setSource(context.Background(), broken.URL)
+	require.NoError(t, manager.setEnabled(context.Background(), modelSemantic, true))
+	require.Eventually(t, func() bool { return manager.status(modelSemantic).Error != "" }, 5*time.Second, 10*time.Millisecond)
+
+	manager.setSource(context.Background(), working)
+
+	require.Eventually(t, func() bool { return manager.status(modelSemantic).Ready }, 5*time.Second, 10*time.Millisecond)
+	assert.Equal(t, working, manager.source())
+}

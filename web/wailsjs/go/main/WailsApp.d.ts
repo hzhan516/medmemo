@@ -195,3 +195,7 @@ export function SelectKnowledgeFiles():Promise<Array<string>>;
 export function GetOptionalModels():Promise<Array<main.OptionalModelStatus>>;
 
 export function SetOptionalModelEnabled(arg1:string,arg2:boolean):Promise<void>;
+
+export function GetModelDownloadSource():Promise<string>;
+
+export function SetModelDownloadSource(arg1:string):Promise<void>;
