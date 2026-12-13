@@ -6,8 +6,8 @@
 
 | ID | 模型 | 大小 | 许可 | 启用后的作用 |
 |----|------|------|------|--------------|
-| `semantic` | `bge-small-zh-v1.5`（int8） | 25 MB | MIT | 记忆与知识的语义召回 |
-| `reranker` | `mmarco-mMiniLMv2-L12-H384-v1`（int8） | 130 MB | Apache-2.0 | 对知识检索前 10 条重排 |
+| `semantic` | `bge-small-zh-v1.5`（int8） | 23 MB | MIT | 记忆与知识的语义召回 |
+| `reranker` | `mmarco-mMiniLMv2-L12-H384-v1`（int8） | 129 MB | Apache-2.0 | 对知识检索前 10 条重排 |
 
 ---
 

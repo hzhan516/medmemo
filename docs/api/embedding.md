@@ -6,8 +6,8 @@ This document describes the Wails bindings for the two optional local models. Bo
 
 | ID | Model | Size | License | Effect when enabled |
 |----|-------|------|---------|---------------------|
-| `semantic` | `bge-small-zh-v1.5` (int8) | 25 MB | MIT | Semantic recall of memories and knowledge |
-| `reranker` | `mmarco-mMiniLMv2-L12-H384-v1` (int8) | 130 MB | Apache-2.0 | Reorders the top 10 knowledge results |
+| `semantic` | `bge-small-zh-v1.5` (int8) | 23 MB | MIT | Semantic recall of memories and knowledge |
+| `reranker` | `mmarco-mMiniLMv2-L12-H384-v1` (int8) | 129 MB | Apache-2.0 | Reorders the top 10 knowledge results |
 
 ---
 
