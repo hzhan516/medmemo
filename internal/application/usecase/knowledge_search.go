@@ -52,7 +52,10 @@ func (s *KnowledgeSearchService) Search(ctx context.Context, query string, limit
 	var vectorResults []*repository.KnowledgeSearchResult
 	var vectorDone sync.WaitGroup
 	if s.weights.Vector > 0 {
-		vectorDone.Go(func() { vectorResults = s.vectorCandidates(ctx, query, limit) })
+		vectorDone.Go(func() {
+			defer recoverModule("vector search")
+			vectorResults = s.vectorCandidates(ctx, query, limit)
+		})
 	}
 	keywordResults, err := s.keywordCandidates(ctx, terms, limit)
 	vectorDone.Wait()

@@ -106,19 +106,28 @@ func (q *KnowledgeImportQueue) run(ctx context.Context, jobID string) {
 	if job == nil {
 		return
 	}
-	content, err := q.read(job.FilePath)
-	if err == nil {
-		q.mu.Lock()
-		progress := q.onProgress
-		q.mu.Unlock()
-		err = q.importer.Run(runCtx, job, content, progress)
-	} else {
-		err = q.importer.abandon(ctx, job, entity.KnowledgeImportError, "无法读取文件: "+err.Error())
-	}
-	if err != nil && runCtx.Err() == nil {
+	defer q.release(ctx, job)
+	if err := q.execute(ctx, runCtx, job); err != nil && runCtx.Err() == nil {
 		slog.Warn("knowledge import failed", "job", job.JobID, "error", err)
 	}
-	q.release(ctx, job)
+}
+
+// execute 把解析文件时的 panic 记为该任务失败，否则它会在每次启动时重新触发。
+func (q *KnowledgeImportQueue) execute(ctx, runCtx context.Context, job *entity.KnowledgeImportJob) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("module panicked", "module", "knowledge import", "type", fmt.Sprintf("%T", r))
+			err = q.importer.abandon(ctx, job, entity.KnowledgeImportError, "处理文件时发生内部错误")
+		}
+	}()
+	content, err := q.read(job.FilePath)
+	if err != nil {
+		return q.importer.abandon(ctx, job, entity.KnowledgeImportError, "无法读取文件: "+err.Error())
+	}
+	q.mu.Lock()
+	progress := q.onProgress
+	q.mu.Unlock()
+	return q.importer.Run(runCtx, job, content, progress)
 }
 
 // release 释放执行位；用户取消过的任务在此清除。

@@ -282,6 +282,7 @@ func (c *ChatOrchestrator) recall(ctx context.Context, conversationID models.Con
 	var memoryDone sync.WaitGroup
 	if c.memoryRetriever != nil {
 		memoryDone.Go(func() {
+			defer recoverModule("memory recall")
 			found, err := c.memoryRetriever.RetrieveForContext(ctx, query, string(conversationID), 3)
 			if err != nil {
 				fmt.Printf("[recall] memory retrieval failed: %v\n", err)

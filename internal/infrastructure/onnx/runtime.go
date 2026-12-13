@@ -292,7 +292,7 @@ func (e *Engine) initNERPipeline(modelPath string) {
 func (e *Engine) workerLoop(worker *NERWorker) {
 	defer e.wg.Done()
 	for task := range e.taskCh {
-		spans, err := worker.Predict(task.ctx, task.text)
+		spans, err := guardInference(func() ([]EntitySpan, error) { return worker.Predict(task.ctx, task.text) })
 		select {
 		case task.resultCh <- nerResult{spans: spans, err: err}:
 		case <-task.ctx.Done():
@@ -375,7 +375,7 @@ func (e *Engine) Embed(ctx context.Context, texts []string) ([][]float32, error)
 func (e *Engine) embeddingWorkerLoop(worker *EmbeddingWorker) {
 	defer e.embeddingWg.Done()
 	for task := range e.embeddingTaskCh {
-		embeddings, err := worker.Embed(task.ctx, task.texts)
+		embeddings, err := guardInference(func() ([][]float32, error) { return worker.Embed(task.ctx, task.texts) })
 		select {
 		case task.resultCh <- embeddingResult{embeddings: embeddings, err: err}:
 		case <-task.ctx.Done():
@@ -406,3 +406,13 @@ func (e *Engine) Close() error {
 var Set = wire.NewSet(
 	NewEngine,
 )
+
+// guardInference 把推理中的 panic 变成错误返回给调用方，工作协程继续服务。
+func guardInference[T any](infer func() (T, error)) (result T, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("inference panicked (%T)", r)
+		}
+	}()
+	return infer()
+}

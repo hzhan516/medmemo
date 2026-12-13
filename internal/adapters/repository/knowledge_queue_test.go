@@ -155,3 +155,30 @@ func TestKnowledgeImportQueue_UnreadableFileIsReported(t *testing.T) {
 
 	assert.ErrorContains(t, err, "too large")
 }
+
+func TestKnowledgeImportQueue_APanickingFileDoesNotStopTheApp(t *testing.T) {
+	ctx := context.Background()
+	queued := false // the file is also read when it is added
+	queue, repo := newImportQueue(t, func(path string) ([]byte, error) {
+		if queued && strings.HasSuffix(path, "broken.md") {
+			panic("parser broke")
+		}
+		return os.ReadFile(path)
+	})
+	broken := filepath.Join(t.TempDir(), "broken.md")
+	require.NoError(t, os.WriteFile(broken, []byte("# broken\n"), 0o600))
+	first, err := queue.Add(ctx, broken)
+	require.NoError(t, err)
+	second, err := queue.Add(ctx, largeGuide(t, "good.md"))
+	require.NoError(t, err)
+
+	queued = true
+	require.NotPanics(t, func() { queue.RunPending(ctx) })
+
+	failed, err := repo.GetImportJob(ctx, first.JobID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.KnowledgeImportError, failed.Status)
+	ok, err := repo.GetImportJob(ctx, second.JobID)
+	require.NoError(t, err)
+	assert.Equal(t, entity.KnowledgeImportIndexed, ok.Status)
+}

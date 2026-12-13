@@ -52,15 +52,25 @@ func (a *WailsApp) runExtractions(ctx context.Context) {
 	ticker := time.NewTicker(extractionInterval)
 	defer ticker.Stop()
 	for {
-		if err := a.extractionQueue.RunDue(ctx); err != nil {
-			fmt.Printf("[extraction] %v\n", err)
-		}
+		a.extractDue(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-a.extractionKick:
 		case <-ticker.C:
 		}
+	}
+}
+
+// extractDue 执行一轮提取。提取解析的是模型输出，出错只影响本轮，任务留待下次。
+func (a *WailsApp) extractDue(ctx context.Context) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Printf("[panic] extraction: %T\n", r)
+		}
+	}()
+	if err := a.extractionQueue.RunDue(ctx); err != nil {
+		fmt.Printf("[extraction] %v\n", err)
 	}
 }
 

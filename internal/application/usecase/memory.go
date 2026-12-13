@@ -204,6 +204,7 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer recoverModule("intent recall")
 		start := time.Now()
 		candidates, ps := m.recallByIntent(ctx, req)
 		ps.Latency = time.Since(start)
@@ -215,6 +216,7 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer recoverModule("keyword recall")
 		start := time.Now()
 		candidates, ps := m.recallByKeyword(ctx, req)
 		ps.Latency = time.Since(start)
@@ -226,6 +228,7 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer recoverModule("vector recall")
 		start := time.Now()
 		candidates, ps := m.recallByVector(ctx, req)
 		ps.Latency = time.Since(start)
@@ -237,6 +240,7 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer recoverModule("recent recall")
 		start := time.Now()
 		candidates, ps := m.recallRecentSameIntent(ctx, req)
 		ps.Latency = time.Since(start)
@@ -249,6 +253,7 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer recoverModule("session gap recall")
 			start := time.Now()
 			candidates, ps := m.recallBySessionGap(ctx, sessionID)
 			ps.Latency = time.Since(start)

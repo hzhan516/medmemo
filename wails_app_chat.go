@@ -41,7 +41,13 @@ const (
 )
 
 // SendMessage 发送对话消息，编排完整对话流程（非流式）。
-func (a *WailsApp) SendMessage(req SendMessageRequest) (*SendMessageResponse, error) {
+func (a *WailsApp) SendMessage(req SendMessageRequest) (resp *SendMessageResponse, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Printf("[panic] SendMessage: %T\n", r)
+			resp, err = nil, fmt.Errorf("send internal error")
+		}
+	}()
 	ctx, cancel := context.WithTimeout(a.ctx, defaultChatTimeout)
 	defer cancel()
 
@@ -64,14 +70,14 @@ func (a *WailsApp) SendMessage(req SendMessageRequest) (*SendMessageResponse, er
 		return &SendMessageResponse{Warnings: []string{"DEID_CONFIRM_REQUIRED"}}, nil
 	}
 
-	resp, err := a.chatOrchestrator.Execute(ctx, chatReq)
+	answer, err := a.chatOrchestrator.Execute(ctx, chatReq)
 	if err != nil {
 		return nil, fmt.Errorf("failed to send message: %w", err)
 	}
 
 	confJSON := map[string]interface{}{}
-	if resp.ConfidenceResult != nil {
-		confJSON = confidenceResultToMap(resp.ConfidenceResult)
+	if answer.ConfidenceResult != nil {
+		confJSON = confidenceResultToMap(answer.ConfidenceResult)
 	}
 	// 保存用户消息（非流式路径）
 	if len(req.Messages) > 0 {
@@ -81,12 +87,12 @@ func (a *WailsApp) SendMessage(req SendMessageRequest) (*SendMessageResponse, er
 		}
 	}
 	// 保存 AI 回复
-	a.saveMessages(ctx, req.ConversationID, req.Messages, resp.Reply, nil, resp.ConfidenceResult, req.ProviderID, req.AIMessageID)
+	a.saveMessages(ctx, req.ConversationID, req.Messages, answer.Reply, nil, answer.ConfidenceResult, req.ProviderID, req.AIMessageID)
 
 	return &SendMessageResponse{
-		Reply:            resp.Reply,
+		Reply:            answer.Reply,
 		ConfidenceResult: confJSON,
-		Warnings:         resp.Warnings,
+		Warnings:         answer.Warnings,
 	}, nil
 }
 
