@@ -332,3 +332,31 @@ func TestKnowledgeSearchService_Search_ReturnsEachChunkOnce(t *testing.T) {
 		assert.Equal(t, "hybrid", results[0].SourceType, fusion)
 	}
 }
+
+// 药名、检查项目名这类原文匹配，向量模型可能认不出，需要在引用范围内保留一席。
+func TestKnowledgeSearchService_Search_KeepsAnExactKeywordMatch(t *testing.T) {
+	hit := func(id, content string) *repository.KnowledgeSearchResult {
+		return &repository.KnowledgeSearchResult{ChunkID: id, Content: content, Score: 1}
+	}
+	vectorHits := []*repository.KnowledgeSearchResult{hit("v1", "a"), hit("v2", "b"), hit("v3", "c"), hit("v4", "d"), hit("v5", "e")}
+	search := func(t *testing.T, query string, limit int, keyword ...*repository.KnowledgeSearchResult) []string {
+		t.Helper()
+		repo := &searchRepoStub{keywordResults: keyword, vectorResults: vectorHits[:limit]}
+		results, err := newSearchService(repo, &searchEmbeddingStub{available: true, embedSingle: []float32{1}}).
+			Search(context.Background(), query, limit)
+		require.NoError(t, err)
+		ids := []string{}
+		for _, r := range results {
+			ids = append(ids, r.ChunkID)
+		}
+		return ids
+	}
+
+	assert.Equal(t, []string{"v1", "v2", "k", "v3", "v4"},
+		search(t, "阿司匹林能和感冒药一起吃吗", 5, hit("k", "阿司匹林的服用注意事项。")),
+		"third place keeps it among the three citations")
+	assert.Equal(t, []string{"v1", "k"}, search(t, "糖化血红蛋白", 2, hit("k", "糖化血红蛋白反映近期血糖。")))
+	assert.NotContains(t, search(t, "血压要注意什么", 5, hit("k", "血压偏高需要注意饮食。")), "k",
+		"two characters and filler phrases are not an exact match")
+	assert.NotContains(t, search(t, "阿司匹林", 5, hit("k", "无关内容。")), "k")
+}

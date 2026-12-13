@@ -65,6 +65,9 @@ func (s *KnowledgeSearchService) Search(ctx context.Context, query string, limit
 		candidates = s.reranker.Rerank(candidates, query)
 		candidates = s.reranker.RerankByModel(ctx, candidates, query)
 	}
+	if len(vectorResults) > 0 {
+		candidates = s.keepExactMatch(candidates, keywordResults, query, limit)
+	}
 	return candidates, nil
 }
 

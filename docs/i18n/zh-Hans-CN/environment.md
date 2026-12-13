@@ -68,4 +68,4 @@ MedMemo 不会在这些位置之间自动移动、复制或合并数据库。如
 
 ## 知识库检索权重
 
-`~/.medmemo/config.yaml` 支持 `keyword_search_weight` 和 `vector_search_weight`（默认分别为 `1` 和 `2`，语义匹配优先），用于两路结果融合排序；`0` 表示关闭该路。`knowledge_score_fusion` 选择两路结果的融合方式：`rrf`（默认，按名次）、`minmax` 或 `zscore`（分数归一化后加权相加）。权重为负、两项同时为 `0` 或融合方式名称无法识别时启动报错。记忆召回不参与该融合，没有权重项。
+`~/.medmemo/config.yaml` 支持 `keyword_search_weight` 和 `vector_search_weight`（默认分别为 `1` 和 `2`，语义匹配优先），用于两路结果融合排序；`0` 表示关闭该路。`knowledge_score_fusion` 选择两路结果的融合方式：`rrf`（默认，按名次）、`minmax` 或 `zscore`（分数归一化后加权相加）。两路都启用时，如果关键词第一名含有问题中的专名（三个字符及以上），它会保留在前三条内。权重为负、两项同时为 `0` 或融合方式名称无法识别时启动报错。记忆召回不参与该融合，没有权重项。
