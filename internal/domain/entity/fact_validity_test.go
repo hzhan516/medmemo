@@ -54,3 +54,11 @@ func TestConfirmationTTL(t *testing.T) {
 	assert.Equal(t, 24*time.Hour, observedFact("体重是", nil).ConfirmationTTL())
 	assert.Equal(t, 2*time.Hour, observedFact("症状是", nil).ConfirmationTTL())
 }
+
+func TestExtractedFact_ListsSeveralAllergiesAndConditions(t *testing.T) {
+	for _, predicate := range []string{"过敏", "患有", "病史", "手术", "接种", "停用", "曾服用"} {
+		fact := &ExtractedFact{Predicate: predicate}
+		assert.True(t, fact.ListsMultipleValues(), "a second %q record must not replace the first", predicate)
+	}
+	assert.False(t, (&ExtractedFact{Predicate: "出生"}).ListsMultipleValues())
+}

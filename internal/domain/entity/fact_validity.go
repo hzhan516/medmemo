@@ -26,8 +26,9 @@ type validityPolicy struct {
 // 顺序即优先级。未列出的类型只作历史记录展示，不自动当作现值。
 // ponytail: 依赖判断靠关键词；需要识别间接依赖时改由意图模型给出所需数据项。
 var validityPolicies = []validityPolicy{
-	{predicates: []string{"过敏"}, keywords: []string{"过敏"}, maxAge: neverExpires},
-	{predicates: []string{"停用", "曾服用", "患有", "病史", "手术", "接种", "出生"}, maxAge: neverExpires},
+	{predicates: []string{"过敏"}, keywords: []string{"过敏"}, maxAge: neverExpires, multi: true},
+	{predicates: []string{"停用", "曾服用", "患有", "病史", "手术", "接种"}, maxAge: neverExpires, multi: true},
+	{predicates: []string{"出生"}, maxAge: neverExpires},
 	{predicates: []string{"体重"}, keywords: []string{"体重", "多重", "重量", "几斤", "多少斤", "多少公斤", "BMI", "bmi"}, maxAge: 7 * day},
 	{predicates: []string{"身高"}, keywords: []string{"身高", "多高", "BMI", "bmi"}, maxAge: 365 * day},
 	{predicates: []string{"年龄"}, keywords: []string{"年龄", "几岁", "多大"}, maxAge: alwaysReverify},
