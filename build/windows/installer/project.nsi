@@ -59,6 +59,8 @@ Section
     File /r "..\..\..\resources\models\*.*"
     SetOutPath "$INSTDIR\resources\lib\windows"
     File "..\..\..\resources\lib\windows\*.dll"
+    SetOutPath "$INSTDIR\manual"
+    File /r "..\..\manual\*.*"
     SetOutPath $INSTDIR
 
     ; 创建数据目录并记录安装路径，供应用与自动更新器定位
@@ -86,6 +88,7 @@ Section "uninstall"
     Delete "$INSTDIR\${PRODUCT_EXECUTABLE}"
     Delete "$INSTDIR\*.dll"
     RMDir /r "$INSTDIR\resources"
+    RMDir /r "$INSTDIR\manual"
     Delete "$INSTDIR\uninstall.exe"
     RMDir "$INSTDIR\data"
     RMDir "$INSTDIR"

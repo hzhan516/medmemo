@@ -95,6 +95,7 @@ case "$OS" in
       echo "[TASK-027] Error: makensis not found; cannot build the NSIS installer." >&2
       exit 1
     fi
+    ./scripts/build/copy-user-docs.sh build/manual
     wails build -s -clean -ldflags "-s -w -X main.version=${VERSION}" -tags "ORT" -nsis
     ./scripts/build/copy-runtime-resources.sh "build/bin" "windows"
     ;;

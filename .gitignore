@@ -15,6 +15,7 @@
 /build/windows/
 /build/darwin/
 /build/linux/
+/build/manual/
 /build/stage/
 !/build/windows/
 !/build/windows/installer/

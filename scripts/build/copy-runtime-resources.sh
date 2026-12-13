@@ -41,6 +41,8 @@ if [ -d "resources/lib/${PLATFORM}" ]; then
   fi
 fi
 
+"$(dirname "$0")/copy-user-docs.sh" "$TARGET_DIR/manual"
+
 if [ "$PLATFORM" = "darwin" ]; then
   darwin_lib="$RESOURCE_ROOT/lib/darwin/libonnxruntime.dylib"
   if [ ! -f "$darwin_lib" ]; then
