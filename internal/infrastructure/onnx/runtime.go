@@ -46,11 +46,16 @@ func (w *NERWorker) Predict(ctx context.Context, text string) ([]EntitySpan, err
 	var spans []EntitySpan
 	if len(result.Entities) > 0 {
 		for _, e := range result.Entities[0] {
+			// e.Word 由分词拼接，中文会带空格；脱敏还原和原文扫除需要原文切片。
+			start, end := int(e.Start), int(e.End)
+			if start < 0 || start >= end || end > len(text) {
+				return nil, fmt.Errorf("NER entity offsets out of range: [%d,%d) in %d bytes", start, end, len(text))
+			}
 			spans = append(spans, EntitySpan{
-				Text:  e.Word,
+				Text:  text[start:end],
 				Label: normalizeLabel(e.Entity),
-				Start: int(e.Start),
-				End:   int(e.End),
+				Start: start,
+				End:   end,
 				Score: e.Score,
 			})
 		}

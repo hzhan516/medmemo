@@ -29,6 +29,7 @@ func TestBundledNERModel_FindsChineseNamesAndPlaces(t *testing.T) {
 	for _, span := range spans {
 		// 脱敏按字节偏移替换，偏移错位会漏掉原文
 		found[text[span.Start:span.End]] = span.Label
+		assert.Equal(t, text[span.Start:span.End], span.Text)
 	}
 	assert.Equal(t, map[string]string{"王小明": "PER", "北京市": "LOC", "朝阳区": "LOC", "协和医院": "ORG"}, found)
 }
