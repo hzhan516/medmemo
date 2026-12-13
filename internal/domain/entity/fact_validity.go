@@ -58,6 +58,11 @@ func (f *ExtractedFact) policy() validityPolicy {
 	return validityPolicy{maxAge: neverExpires}
 }
 
+// IsAllergy 判断是否为过敏记录；早期记录没有类别，需看谓词。
+func (f *ExtractedFact) IsAllergy() bool {
+	return f.FactType == FactTypeAllergy || containsAny(f.Predicate, []string{"过敏"})
+}
+
 // StaleAt 判断记录在 now 时是否已不能直接当作现值。测量时间未知视为已过期。
 func (f *ExtractedFact) StaleAt(now time.Time) bool {
 	switch maxAge := f.policy().maxAge; maxAge {

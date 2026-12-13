@@ -41,6 +41,13 @@ type MemoryRetriever struct {
 	mu                 sync.RWMutex
 }
 
+const (
+	// 按 bge-small-zh 标定（2026-12 评测）：0.60 会丢掉相似度排第一的正确记忆，0.45 起无关记忆明显增多。
+	minRecallConfidence = 0.5
+	// ponytail: 只扫描最近 1000 条已审批事实；超过后需要按类别查询。
+	maxScannedFacts = 1000
+)
+
 // NewMemoryRetriever 构造函数，供 Wire 注入。
 func NewMemoryRetriever(
 	embeddingSvc port.EmbeddingService,
@@ -61,7 +68,7 @@ func NewMemoryRetriever(
 		migrationState:     migrationState,
 		intentResolver:     intentResolver,
 		expansionSvc:       expansionSvc,
-		minConfidence:      0.6,
+		minConfidence:      minRecallConfidence,
 		tokenBudget:        500,
 		enabled:            true,
 		sessionAccessTimes: make(map[string]time.Time),
@@ -276,6 +283,7 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 
 	// 7. Token 预算截断（使用配置化的 tokenBudget 而非硬编码）
 	diag.SelectedMemories, diag.RejectedCandidates = applyTokenBudgetToCandidates(diag.MergedCandidates, limit, m.tokenBudget)
+	diag.SelectedMemories = m.withAllergies(ctx, diag.SelectedMemories)
 	diag.TotalApprovedFacts = len(diag.MergedCandidates)
 	diag.TotalRejected = len(diag.RejectedCandidates)
 
@@ -302,6 +310,34 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 	diag.TotalRejected = len(diag.RejectedCandidates)
 
 	return diag, memories, nil
+}
+
+// withAllergies 追加全部已审批的过敏记录：漏掉过敏史有安全风险，不能取决于问法是否相似。
+// 不占检索名额和 token 预算。
+func (m *MemoryRetriever) withAllergies(ctx context.Context, selected []RetrievalCandidate) []RetrievalCandidate {
+	facts, err := m.factRepo.ListByStatus(ctx, entity.FactStatusApproved, 0, maxScannedFacts)
+	if err != nil {
+		fmt.Printf("[MemoryRetriever] allergy records unavailable: %v\n", err)
+		return selected
+	}
+	included := make(map[string]bool, len(selected))
+	for _, c := range selected {
+		included[c.FactID] = true
+	}
+	for _, f := range facts {
+		if f.Status != entity.FactStatusApproved || !f.IsAllergy() || included[f.FactID] {
+			continue
+		}
+		selected = append(selected, RetrievalCandidate{
+			FactID:      f.FactID,
+			Content:     fmt.Sprintf("%s %s %s", f.Subject, f.Predicate, f.Object),
+			CreatedAt:   f.CreatedAt,
+			Confidence:  f.Confidence,
+			IsSensitive: f.IsSensitive,
+			Reasons:     []string{"allergy record, always included"},
+		})
+	}
+	return selected
 }
 
 // recallByIntent 意图召回路径：通过 IntentResolver 的 predicates 查询 approved facts。

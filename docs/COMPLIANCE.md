@@ -72,6 +72,9 @@ system context, approved memory facts and knowledge snippets) also goes through 
 placeholders are replaced by an irreversible marker. Injected memory or knowledge that cannot be
 de-identified is dropped; an earlier turn falls back to L1-only masking.
 
+**Allergy records.** While memory is on, every approved allergy record accompanies each chat request,
+whatever the question, because missing one is a safety risk. Sensitive records are still withheld.
+
 **Local display.** Placeholders that the model repeats are turned back into the original text on this
 device, using a mapping that lives in memory for that request only (NER matches included). The restored
 reply is de-identified again before it is ever sent as history, and every outbound message is also
