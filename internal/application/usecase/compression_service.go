@@ -335,9 +335,7 @@ func (s *CompressionService) deidentifyMessages(ctx context.Context, msgs []mode
 			return nil, nil, false
 		}
 		out[i] = models.Message{Role: m.Role, Content: res.SafeText}
-		for k, v := range res.Placeholder {
-			merged[k] = v
-		}
+		collectOriginals(merged, res)
 	}
 	return out, merged, true
 }

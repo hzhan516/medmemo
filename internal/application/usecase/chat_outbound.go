@@ -14,11 +14,12 @@ const redactedMarker = "[已脱敏]"
 type redactFunc func(string) (string, bool)
 
 // redactForCloud 返回可出网的文本；脱敏失败时返回 false，由调用方丢弃或降级。
-func (c *ChatOrchestrator) redactForCloud(ctx context.Context, text string, level models.DesensitizationLevel) (string, bool) {
+func (c *ChatOrchestrator) redactForCloud(ctx context.Context, text string, level models.DesensitizationLevel, originals map[string]string) (string, bool) {
 	result, err := c.deidPipeline.Execute(ctx, text, level)
 	if err != nil {
 		return "", false
 	}
+	collectOriginals(originals, result)
 	safe := result.SafeText
 	for placeholder := range result.Placeholder {
 		safe = strings.ReplaceAll(safe, placeholder, redactedMarker)

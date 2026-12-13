@@ -125,6 +125,8 @@ type PreparedPrompt struct {
 	// DeidDegraded 为严格级脱敏降级后的用户消息（L1-only 或完全遮蔽），
 	// 供确认预览与 ForceSend 发送使用，保证不外泄原文。
 	DeidDegraded []models.Message
+	// Originals 是占位符到原文的映射，只用于在本机还原模型回复。
+	Originals map[string]string
 	// RedactionBlocked 表示标准级脱敏失败，本次不得发往云端。
 	RedactionBlocked bool
 }
@@ -227,6 +229,7 @@ func (c *ChatOrchestrator) deidentifyAllUserMessages(ctx context.Context, msgs [
 	out = make([]models.Message, len(msgs))
 	copy(out, msgs)
 	merged := make(map[string]string)
+	localRestore := make(map[string]string)
 	var entities []models.SensitiveEntity
 	for i := range out {
 		if out[i].Role != models.RoleUser {
@@ -243,6 +246,7 @@ func (c *ChatOrchestrator) deidentifyAllUserMessages(ctx context.Context, msgs [
 		for k, v := range r.Placeholder {
 			merged[k] = v
 		}
+		collectOriginals(localRestore, r)
 		entities = append(entities, r.Entities...)
 	}
 	// 收集降级后的用户消息，供前端确认预览与 ForceSend 使用。
@@ -251,7 +255,7 @@ func (c *ChatOrchestrator) deidentifyAllUserMessages(ctx context.Context, msgs [
 			degraded = append(degraded, m)
 		}
 	}
-	return out, models.DeidentifyResult{Placeholder: merged, Entities: entities}, degraded, failed
+	return out, models.DeidentifyResult{Placeholder: merged, LocalRestore: localRestore, Entities: entities}, degraded, failed
 }
 
 // degradeUserContent 对脱敏失败的严格级内容做兜底降级：优先 L1-only 规则脱敏，
@@ -348,10 +352,14 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 	}
 
 	// 脱敏只覆盖了部分消息；历史轮次和后续注入的上下文在出网前同样必须处理。
+	originals := make(map[string]string)
+	collectOriginals(originals, deidResult)
 	redact := func(string) (string, bool) { return "", false }
 	outbound := !local && c.deidPipeline != nil && req.DesensitizationLevel != models.DesensitizationOff
 	if outbound {
-		redact = func(text string) (string, bool) { return c.redactForCloud(ctx, text, req.DesensitizationLevel) }
+		redact = func(text string) (string, bool) {
+			return c.redactForCloud(ctx, text, req.DesensitizationLevel, originals)
+		}
 		messages = redactEarlierTurns(messages, req.DesensitizationLevel, redact)
 	}
 
@@ -379,7 +387,12 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 		}
 	}
 
+	if outbound {
+		messages = maskKnownOriginals(messages, originals)
+	}
+
 	return PreparedPrompt{
+		Originals:        originals,
 		RedactionBlocked: blocked,
 		Messages:         c.ScrubSkipped(req.ConversationID, messages),
 		Deid:             deidResult,
@@ -445,7 +458,7 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 	if prepared.RedactionBlocked {
 		return nil, ErrRedactionBlocked
 	}
-	messages, deidResult, citations := prepared.Messages, prepared.Deid, prepared.Citations
+	messages, citations := prepared.Messages, prepared.Citations
 
 	// 根据 ProviderID 动态创建 LLMClient
 	llmClient, _, err := c.resolveLLMClient(ctx, req.ProviderID)
@@ -459,15 +472,7 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 		return nil, fmt.Errorf("chat execution failed: %w", err)
 	}
 
-	// 输出还原（仅当存在 P2 占位符时）。
-	// 占位符只在云端脱敏路径产生：本地/回环 provider 与 off 级别均跳过脱敏，deidResult.Placeholder 为空，
-	// 因此"是否存在占位符"已足以判定，无需再次查询 provider 判断本地/云端（消除冗余 Get 与不一致风险）。
-	if len(deidResult.Placeholder) > 0 {
-		reply = desensitizer.Restore(models.DeidentifyResult{
-			SafeText:    reply,
-			Placeholder: deidResult.Placeholder,
-		})
-	}
+	reply = restoreLocally(reply, prepared.Originals)
 
 	// 合规检测
 	compResult, err := c.compliance.Check(ctx, reply)
@@ -540,7 +545,7 @@ func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, o
 	if prepared.RedactionBlocked {
 		return nil, nil, "", ErrRedactionBlocked
 	}
-	messages, deidResult, citations := prepared.Messages, prepared.Deid, prepared.Citations
+	messages, citations := prepared.Messages, prepared.Citations
 
 	// provider 查询使用独立 context，确保不受预处理耗时影响
 	resolveCtx, resolveCancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -550,26 +555,19 @@ func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, o
 		return nil, nil, "", fmt.Errorf("failed to resolve llm client: %w", err)
 	}
 
-	// 逐 chunk 透传，保持打字机流式效果
+	// 逐 chunk 透传，保持打字机流式效果；占位符在本机即时换回原文。
 	var fullReply strings.Builder
+	shown := &placeholderStream{originals: prepared.Originals, emit: onChunk}
 	usage, err := llmClient.StreamChat(ctx, messages, func(chunk string) {
 		fullReply.WriteString(chunk)
-		onChunk(chunk)
+		shown.push(chunk)
 	})
+	// 中断时已生成的部分也要完整交给调用方保存。
+	shown.flush()
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("stream execution failed: %w", err)
 	}
-
-	// 输出还原（仅当存在 P2 占位符时）。
-	// 占位符只在云端脱敏路径产生，本地/回环与 off 级别不会有占位符，
-	// 故无需再次查询 provider 判断本地/云端。
-	reply := fullReply.String()
-	if len(deidResult.Placeholder) > 0 {
-		reply = desensitizer.Restore(models.DeidentifyResult{
-			SafeText:    reply,
-			Placeholder: deidResult.Placeholder,
-		})
-	}
+	reply := restoreLocally(fullReply.String(), prepared.Originals)
 
 	// 合规检测（保留原始回复，不替换 SafeText；合规提示由外层通过 chat:stream:compliance 事件追加）
 	compResult, compErr := c.compliance.Check(ctx, reply)

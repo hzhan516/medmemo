@@ -72,10 +72,15 @@ system context, approved memory facts and knowledge snippets) also goes through 
 placeholders are replaced by an irreversible marker. Injected memory or knowledge that cannot be
 de-identified is dropped; an earlier turn falls back to L1-only masking.
 
+**Local display.** Placeholders that the model repeats are turned back into the original text on this
+device, using a mapping that lives in memory for that request only (NER matches included). The restored
+reply is de-identified again before it is ever sent as history, and every outbound message is also
+swept for the originals already recognised in that request.
+
 **Strict NER 0.5 threshold — rationale and trade-off.** Strict mode prioritizes recall to minimize
 outbound PII: lowering the threshold from 0.75 to 0.5 captures more low-confidence candidate entities.
 The trade-off is reduced precision and possible over-masking. Because L2/strict masking uses
-**P3 (irreversible)** replacement, over-masked spans cannot be restored, and prompt fidelity may be
+**P3 (irreversible)** replacement, the model never sees over-masked spans, and prompt fidelity may be
 slightly reduced. This trade-off is acceptable for strict-mode users, who opt into stronger privacy at
 the cost of some prompt detail.
 
