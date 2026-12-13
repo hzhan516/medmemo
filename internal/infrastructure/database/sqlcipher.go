@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
 	sqlite3 "github.com/mutecomm/go-sqlcipher"
@@ -227,6 +228,32 @@ func removeOtherBackups(dbPath, keep string) error {
 	return nil
 }
 
+// PurgeBackupsBefore 删除早于 cutoff 的数据库副本：副本里仍保留着用户已删除的健康数据。
+// .backup 是明文库加密迁移时留下的原件，同样按期删除。
+func (c *SQLCipherConnector) PurgeBackupsBefore(cutoff time.Time) error {
+	var expired []string
+	for _, pattern := range []string{".v*.bak", ".v*.bak.partial", ".backup"} {
+		matches, err := filepath.Glob(c.path + pattern)
+		if err != nil {
+			return fmt.Errorf("failed to list backups: %w", err)
+		}
+		expired = append(expired, matches...)
+	}
+	for _, path := range expired {
+		info, err := os.Stat(path)
+		if err != nil {
+			return fmt.Errorf("failed to inspect backup: %w", err)
+		}
+		if !info.ModTime().Before(cutoff) {
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			return fmt.Errorf("failed to remove expired backup: %w", err)
+		}
+	}
+	return nil
+}
+
 // getOrCreateKey 从 secret.Store 获取数据库密钥，不存在则生成并存储。
 // 密钥长度非 32 字节视为损坏，直接返回错误。
 func getOrCreateKey(store secret.Store) ([]byte, error) {
@@ -400,6 +427,11 @@ func migrateFromPlaintext(dbPath string, key []byte) error {
 		_ = os.Rename(backupPath, dbPath) // 恢复回退，Rename 失败无额外补救措施（已返回主错误）
 		_ = os.Remove(newPath)            // 清理残留临时文件，Remove 错误不影响主错误返回
 		return fmt.Errorf("failed to replace with encrypted database: %w", err)
+	}
+	now := time.Now()
+	if err := os.Chtimes(backupPath, now, now); err != nil {
+		// 时间戳写入失败只会让原件提前到期，不影响已完成的迁移
+		fmt.Printf("[database] failed to stamp plaintext backup: %v\n", err)
 	}
 
 	return nil

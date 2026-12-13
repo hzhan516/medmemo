@@ -209,6 +209,8 @@ func NewApp(wa *WailsApp, sqlite *database.SQLCipherConnector, _ *pipeline.Deide
 		return nil, nil, fmt.Errorf("database migration failed: %w", err)
 	}
 
+	wa.purgeBackups = sqlite.PurgeBackupsBefore
+
 	cleanup := func() {
 		wa.shutdownCallbackServers()
 		if wa.deviceFlowSvc != nil {

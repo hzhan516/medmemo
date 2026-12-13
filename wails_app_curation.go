@@ -312,19 +312,29 @@ func (a *WailsApp) PurgeMemory(factID string) error {
 
 // expireDeletedMemories 启动时及运行中定期擦除过期项，即使用户从不打开回收站。
 func (a *WailsApp) expireDeletedMemories(ctx context.Context) {
-	if a.factCurator == nil {
-		return
-	}
 	ticker := time.NewTicker(trashSweepInterval)
 	defer ticker.Stop()
 	for {
-		if err := a.factCurator.PurgeTrashBefore(ctx, a.trashCutoff()); err != nil {
-			fmt.Printf("[memory] failed to expire deleted memories: %v\n", err)
-		}
+		a.sweepExpiredData(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		}
+	}
+}
+
+// sweepExpiredData 回收站与数据库副本共用一个保留期，避免副本让已删除内容长期滞留。
+func (a *WailsApp) sweepExpiredData(ctx context.Context) {
+	cutoff := a.trashCutoff()
+	if a.factCurator != nil {
+		if err := a.factCurator.PurgeTrashBefore(ctx, cutoff); err != nil {
+			fmt.Printf("[memory] failed to expire deleted memories: %v\n", err)
+		}
+	}
+	if a.purgeBackups != nil {
+		if err := a.purgeBackups(cutoff); err != nil {
+			fmt.Printf("[database] failed to expire backups: %v\n", err)
 		}
 	}
 }

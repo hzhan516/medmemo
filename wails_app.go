@@ -6,6 +6,7 @@ import (
 	"context"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/hzhan516/medmemo/internal/adapters/auth"
 	"github.com/hzhan516/medmemo/internal/application/port"
@@ -80,7 +81,8 @@ type WailsApp struct {
 
 	factCurator    repository.FactCurator // 记忆编辑、历史与来源
 	knowledgeQueue *usecase.KnowledgeImportQueue
-	trashDays      atomic.Int32 // 运行中修改过的回收站保留天数，0 表示沿用配置
+	trashDays      atomic.Int32                 // 运行中修改过的回收站保留天数，0 表示沿用配置
+	purgeBackups   func(cutoff time.Time) error // 按回收站保留期删除数据库副本
 }
 
 // NewWailsApp 构造函数，供 Wire 调用。
