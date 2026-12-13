@@ -310,3 +310,25 @@ func TestKnowledgeSearchService_Search_DefaultWeightsPreferVectorMatches(t *test
 	}
 	assert.ElementsMatch(t, []string{"v1", "v2", "v3"}, ids)
 }
+
+// 071.5：同一片段被两路召回时只返回一次，并排在只被一路召回的片段之前。
+func TestKnowledgeSearchService_Search_ReturnsEachChunkOnce(t *testing.T) {
+	hit := func(id string, score float64) *repository.KnowledgeSearchResult {
+		return &repository.KnowledgeSearchResult{ChunkID: id, Content: id, Score: score}
+	}
+	for _, fusion := range []ScoreFusion{FusionRRF, FusionMinMax, FusionZScore} {
+		repo := &searchRepoStub{
+			keywordResults: []*repository.KnowledgeSearchResult{hit("both", 9), hit("word", 1)},
+			vectorResults:  []*repository.KnowledgeSearchResult{hit("both", 0.9), hit("meaning", 0.1)},
+		}
+		service := NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), &searchEmbeddingStub{available: true, embedSingle: []float32{1}}, nil,
+			RetrievalWeights{Keyword: 1, Vector: 1, Fusion: fusion})
+
+		results, err := service.Search(context.Background(), "血压", 5)
+
+		require.NoError(t, err, fusion)
+		require.Len(t, results, 3, fusion)
+		assert.Equal(t, "both", results[0].ChunkID, fusion)
+		assert.Equal(t, "hybrid", results[0].SourceType, fusion)
+	}
+}

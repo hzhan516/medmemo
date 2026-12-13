@@ -102,14 +102,8 @@ func (s *KnowledgeSearchService) merge(keyword, vector []*repository.KnowledgeSe
 	if len(keyword) == 0 {
 		return vector
 	}
-	merged := s.fuse([][]*repository.KnowledgeSearchResult{keyword, vector},
+	return s.fuse([][]*repository.KnowledgeSearchResult{keyword, vector},
 		[]float64{s.weights.Keyword, s.weights.Vector}, limit)
-	for _, r := range merged {
-		if r.SourceType != "keyword" && r.SourceType != "vector" {
-			r.SourceType = "hybrid"
-		}
-	}
-	return merged
 }
 
 // SearchKeyword 仅执行关键词检索。

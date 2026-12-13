@@ -29,6 +29,7 @@ func RRFMerge(results [][]*repository.KnowledgeSearchResult, weights []float64, 
 			key := item.ChunkID
 			if existing, ok := scores[key]; ok {
 				existing.Score += weight / (k + float64(rank+1))
+				existing.SourceType = "hybrid"
 			} else {
 				clone := *item
 				clone.Score = weight / (k + float64(rank+1))
