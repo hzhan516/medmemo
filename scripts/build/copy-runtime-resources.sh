@@ -36,7 +36,8 @@ if [ -d "resources/lib/${PLATFORM}" ]; then
       ;;
   esac
   if [ -e "${libs[0]}" ]; then
-    cp "${libs[@]}" "$RESOURCE_ROOT/lib/${PLATFORM}/"
+    # -P keeps the version symlinks from turning into extra copies of the library
+    cp -P "${libs[@]}" "$RESOURCE_ROOT/lib/${PLATFORM}/"
   fi
 fi
 

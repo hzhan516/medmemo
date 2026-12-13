@@ -33,6 +33,7 @@ case "$OS" in
     ./scripts/build/download-tokenizers.sh --platform=linux
     export CGO_LDFLAGS="-L$(pwd)/resources/lib/linux"
     wails build -s -clean -ldflags "-s -w -X main.version=${VERSION}" -tags "webkit2_41,ORT"
+    ./scripts/build/copy-runtime-resources.sh build/stage linux
     echo "[TASK-027] Building AppImage..."
     ./build/package/build-appimage.sh
     echo "[TASK-027] Building DEB/RPM packages..."
