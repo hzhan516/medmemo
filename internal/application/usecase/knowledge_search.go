@@ -16,6 +16,8 @@ const rrfSmoothing = 60
 type RetrievalWeights struct {
 	Keyword float64
 	Vector  float64
+	// Fusion 为空时使用 RRF。
+	Fusion ScoreFusion
 }
 
 // DefaultRetrievalWeights 两路等权。
@@ -99,8 +101,8 @@ func (s *KnowledgeSearchService) merge(keyword, vector []*repository.KnowledgeSe
 	if len(keyword) == 0 {
 		return vector
 	}
-	merged := RRFMerge([][]*repository.KnowledgeSearchResult{keyword, vector},
-		[]float64{s.weights.Keyword, s.weights.Vector}, rrfSmoothing, limit)
+	merged := s.fuse([][]*repository.KnowledgeSearchResult{keyword, vector},
+		[]float64{s.weights.Keyword, s.weights.Vector}, limit)
 	for _, r := range merged {
 		if r.SourceType != "keyword" && r.SourceType != "vector" {
 			r.SourceType = "hybrid"

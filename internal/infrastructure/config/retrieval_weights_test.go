@@ -34,3 +34,16 @@ func TestLoad_RetrievalWeights(t *testing.T) {
 	_, err = loadConfig(t, "keyword_search_weight: 0\nvector_search_weight: 0\n")
 	assert.ErrorIs(t, err, models.ErrInvalidConfig, "disabling both paths is a mistake")
 }
+
+func TestLoad_KnowledgeScoreFusion(t *testing.T) {
+	cfg, err := loadConfig(t, "language: zh-CN\n")
+	require.NoError(t, err)
+	assert.Equal(t, models.ScoreFusionRRF, cfg.KnowledgeScoreFusion)
+
+	cfg, err = loadConfig(t, "knowledge_score_fusion: zscore\n")
+	require.NoError(t, err)
+	assert.Equal(t, models.ScoreFusionZScore, cfg.KnowledgeScoreFusion)
+
+	_, err = loadConfig(t, "knowledge_score_fusion: average\n")
+	assert.ErrorIs(t, err, models.ErrInvalidConfig)
+}

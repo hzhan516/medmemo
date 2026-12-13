@@ -59,6 +59,7 @@ type rawConfig struct {
 	CompressionSettings   models.CompressionSettings `json:"compression_settings" yaml:"compression_settings"`
 	KeywordSearchWeight   *float64                   `json:"keyword_search_weight" yaml:"keyword_search_weight"`
 	VectorSearchWeight    *float64                   `json:"vector_search_weight" yaml:"vector_search_weight"`
+	KnowledgeScoreFusion  *string                    `json:"knowledge_score_fusion" yaml:"knowledge_score_fusion"`
 	MemoryTrashDays       *int                       `json:"memory_trash_days" yaml:"memory_trash_days"`
 }
 
@@ -128,6 +129,7 @@ func (l *Loader) loadDefaults() *rawConfig {
 		DataRetentionDays:    new(defaultDataRetentionDays),
 		KeywordSearchWeight:  new(1.0),
 		VectorSearchWeight:   new(1.0),
+		KnowledgeScoreFusion: new(models.ScoreFusionRRF),
 	}
 }
 
@@ -244,6 +246,9 @@ func (l *Loader) toDomain(raw *rawConfig) *models.AppConfig {
 	}
 	if raw.VectorSearchWeight != nil {
 		cfg.VectorSearchWeight = *raw.VectorSearchWeight
+	}
+	if raw.KnowledgeScoreFusion != nil {
+		cfg.KnowledgeScoreFusion = *raw.KnowledgeScoreFusion
 	}
 	cfg.MemoryTrashDays = models.DefaultMemoryTrashDays
 	if raw.MemoryTrashDays != nil {

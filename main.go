@@ -154,7 +154,11 @@ func NewAppConfig(defaultChannel models.UpdateChannel) (*models.AppConfig, error
 
 // NewRetrievalWeights 从配置读取知识检索权重。
 func NewRetrievalWeights(cfg *models.AppConfig) usecase.RetrievalWeights {
-	return usecase.RetrievalWeights{Keyword: cfg.KeywordSearchWeight, Vector: cfg.VectorSearchWeight}
+	return usecase.RetrievalWeights{
+		Keyword: cfg.KeywordSearchWeight,
+		Vector:  cfg.VectorSearchWeight,
+		Fusion:  usecase.ScoreFusion(cfg.KnowledgeScoreFusion),
+	}
 }
 
 // NewSQLCipherConnectorFromConfig 从 AppConfig 获取数据目录创建数据库连接。

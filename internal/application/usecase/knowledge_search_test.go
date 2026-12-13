@@ -259,3 +259,33 @@ func TestKnowledgeSearchService_SearchVector_EmbedErrorPropagates(t *testing.T) 
 	assert.Nil(t, out)
 	assert.Contains(t, err.Error(), "failed to embed query")
 }
+
+// 070.4：BM25 分数与余弦相似度量纲不同，加权相加前必须归一化。
+func TestKnowledgeSearchService_Search_FusesNormalizedScores(t *testing.T) {
+	// b 在两路都紧随榜首且分数接近榜首；RRF 只看名次，归一化融合看分差。
+	hit := func(id string, score float64) *repository.KnowledgeSearchResult {
+		return &repository.KnowledgeSearchResult{ChunkID: id, Content: id, Score: score}
+	}
+	for name, fusion := range map[string]ScoreFusion{"min-max": FusionMinMax, "z-score": FusionZScore} {
+		repo := &searchRepoStub{
+			keywordResults: []*repository.KnowledgeSearchResult{hit("a", 40), hit("b", 39), hit("c", 1)},
+			vectorResults:  []*repository.KnowledgeSearchResult{hit("c", 0.90), hit("b", 0.89), hit("a", 0.10)},
+		}
+		weights := RetrievalWeights{Keyword: 1, Vector: 1, Fusion: fusion}
+		service := NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), &searchEmbeddingStub{available: true, embedSingle: []float32{1}}, nil, weights)
+
+		results, err := service.Search(context.Background(), "血压", 3)
+
+		require.NoError(t, err, name)
+		require.Len(t, results, 3, name)
+		assert.Equal(t, "b", results[0].ChunkID, name)
+		assert.Equal(t, "hybrid", results[0].SourceType, name)
+	}
+}
+
+func TestNormalizeScores_EqualScoresStayNeutral(t *testing.T) {
+	same := []*repository.KnowledgeSearchResult{{ChunkID: "a", Score: 3}, {ChunkID: "b", Score: 3}}
+
+	assert.Equal(t, []float64{1, 1}, minMaxScores(same))
+	assert.Equal(t, []float64{0, 0}, zScores(same))
+}
