@@ -614,3 +614,18 @@ func TestInlineReplace_CaptureGroup(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "可能为糖尿病，建议咨询医生", res.SafeText)
 }
+
+// 改写后的句子仍命中同一条规则时，不能把替换模板原样展示给用户。
+func TestInlineReplace_SelfMatchingRuleDoesNotLeakTheTemplate(t *testing.T) {
+	t.Parallel()
+	path := mustWriteRules(t, `{"rules":[{"id":"self","level":"L1","name":"self","patterns":["属于([一-龥]+)"],"action":"block","replace_mode":"inline","replacement":"可能属于${1}范畴"}]}`)
+	ci, err := NewComplianceInterceptor(path)
+	require.NoError(t, err)
+
+	res, err := ci.EvaluateWithInlineReplace(context.Background(), "跑步后腿酸属于正常现象。")
+	require.NoError(t, err)
+
+	assert.True(t, res.Blocked, "the rule still applies")
+	assert.NotContains(t, res.SafeText, "${")
+	assert.Contains(t, res.SafeText, "无法提供医疗诊断")
+}
