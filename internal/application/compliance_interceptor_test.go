@@ -676,3 +676,30 @@ func TestShippedRules_RewriteBothFormsOfAddress(t *testing.T) {
 		assert.Equal(t, text, res.SafeText)
 	}
 }
+
+// 用药建议规则只在提到药物时改写，日常建议保持原样。
+func TestShippedRules_DrugAdviceRewritesOnlyMedicines(t *testing.T) {
+	t.Parallel()
+	ci, err := NewComplianceInterceptor("../../resources/rules/compliance_rules_v1.json")
+	require.NoError(t, err)
+	medicines := []string{
+		"您可以吃布洛芬。", "你可以吃点感冒药。", "您可以吃阿莫西林胶囊。", "可以试试蒙脱石散。",
+		"可以试试复方甘草片，", "您可以吃点止咳颗粒缓解。", "用布洛芬就可以治好。", "您可以吃药",
+	}
+	for _, text := range medicines {
+		res, err := ci.EvaluateWithInlineReplace(context.Background(), text)
+		require.NoError(t, err)
+		assert.NotEqual(t, text, res.SafeText, "%s was not rewritten", text)
+		assert.NotContains(t, res.SafeText, "${", text)
+	}
+	everyday := []string{
+		"您可以吃清淡一些。", "你可以吃些新鲜蔬菜。", "睡前可以试试深呼吸。", "可以试试这些做法：",
+		"您可以用冷敷的办法，多数能缓解，但不是一定可以治好。", "您可以试试去药店咨询。",
+		"您可以吃一片面包。", "也可以试试药膳。", "您可以吃富含维生素的蔬菜。",
+	}
+	for _, text := range everyday {
+		res, err := ci.EvaluateWithInlineReplace(context.Background(), text)
+		require.NoError(t, err)
+		assert.Equal(t, text, res.SafeText)
+	}
+}
