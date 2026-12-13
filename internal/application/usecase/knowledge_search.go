@@ -20,9 +20,10 @@ type RetrievalWeights struct {
 	Fusion ScoreFusion
 }
 
-// DefaultRetrievalWeights 两路等权。
+// DefaultRetrievalWeights 向量路优先：两路等权时，关键词的字面弱匹配会挤掉语义相关的结果。
+// 向量模型未启用时只有关键词一路，权重不起作用。
 func DefaultRetrievalWeights() RetrievalWeights {
-	return RetrievalWeights{Keyword: 1, Vector: 1}
+	return RetrievalWeights{Keyword: 1, Vector: 2}
 }
 
 // KnowledgeSearchService 提供知识库检索能力。

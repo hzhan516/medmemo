@@ -68,4 +68,4 @@ MedMemo does not automatically move, copy, or merge databases between these loca
 
 ## Knowledge search weights
 
-`~/.medmemo/config.yaml` accepts `keyword_search_weight` and `vector_search_weight` (default `1`). They weight the two paths when results are merged; `0` turns a path off. `knowledge_score_fusion` picks how the two result lists are merged: `rrf` (default, by rank), `minmax` or `zscore` (normalized scores, weighted sum). Negative weights, `0` for both, or an unknown fusion name stop startup with an error. Memory recall is not part of this merge and has no weight.
+`~/.medmemo/config.yaml` accepts `keyword_search_weight` and `vector_search_weight` (defaults `1` and `2`: semantic matches rank first). They weight the two paths when results are merged; `0` turns a path off. `knowledge_score_fusion` picks how the two result lists are merged: `rrf` (default, by rank), `minmax` or `zscore` (normalized scores, weighted sum). Negative weights, `0` for both, or an unknown fusion name stop startup with an error. Memory recall is not part of this merge and has no weight.

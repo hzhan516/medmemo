@@ -22,7 +22,7 @@ func TestLoad_RetrievalWeights(t *testing.T) {
 	cfg, err := loadConfig(t, "language: zh-CN\n")
 	require.NoError(t, err)
 	assert.Equal(t, 1.0, cfg.KeywordSearchWeight)
-	assert.Equal(t, 1.0, cfg.VectorSearchWeight)
+	assert.Equal(t, 2.0, cfg.VectorSearchWeight)
 
 	cfg, err = loadConfig(t, "keyword_search_weight: 2.5\nvector_search_weight: 0\n")
 	require.NoError(t, err)

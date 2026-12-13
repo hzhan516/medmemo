@@ -289,3 +289,24 @@ func TestNormalizeScores_EqualScoresStayNeutral(t *testing.T) {
 	assert.Equal(t, []float64{1, 1}, minMaxScores(same))
 	assert.Equal(t, []float64{0, 0}, zScores(same))
 }
+
+// 默认权重下，关键词的弱匹配不能把向量召回的结果挤出前列。
+func TestKnowledgeSearchService_Search_DefaultWeightsPreferVectorMatches(t *testing.T) {
+	hits := func(ids ...string) (list []*repository.KnowledgeSearchResult) {
+		for _, id := range ids {
+			list = append(list, &repository.KnowledgeSearchResult{ChunkID: id, Content: id})
+		}
+		return list
+	}
+	repo := &searchRepoStub{keywordResults: hits("k1", "k2", "k3"), vectorResults: hits("v1", "v2", "v3")}
+	service := newSearchService(repo, &searchEmbeddingStub{available: true, embedSingle: []float32{1}})
+
+	results, err := service.Search(context.Background(), "血压", 3)
+
+	require.NoError(t, err)
+	var ids []string
+	for _, r := range results {
+		ids = append(ids, r.ChunkID)
+	}
+	assert.ElementsMatch(t, []string{"v1", "v2", "v3"}, ids)
+}

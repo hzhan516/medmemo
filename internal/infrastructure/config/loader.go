@@ -128,7 +128,7 @@ func (l *Loader) loadDefaults() *rawConfig {
 		DesensitizationLevel: desensitizationLevel,
 		DataRetentionDays:    new(defaultDataRetentionDays),
 		KeywordSearchWeight:  new(1.0),
-		VectorSearchWeight:   new(1.0),
+		VectorSearchWeight:   new(2.0),
 		KnowledgeScoreFusion: new(models.ScoreFusionRRF),
 	}
 }
