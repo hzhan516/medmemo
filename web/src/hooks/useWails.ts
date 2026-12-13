@@ -301,12 +301,20 @@ export function useWails() {
     return await WailsApp.OpenEmbeddingModelDir()
   }, [])
 
-  const selectKnowledgeFile = useCallback(async (): Promise<string> => {
-    return await WailsApp.SelectKnowledgeFile()
+  const selectKnowledgeFiles = useCallback(async (): Promise<string[]> => {
+    return await WailsApp.SelectKnowledgeFiles()
   }, [])
 
-  const importKnowledgeFile = useCallback(async (filePath: string): Promise<ImportKnowledgeResponse> => {
-    return await WailsApp.ImportKnowledgeFile(filePath)
+  const queueKnowledgeImports = useCallback(async (paths: string[]): Promise<ImportKnowledgeResponse[]> => {
+    return await WailsApp.QueueKnowledgeImports(paths)
+  }, [])
+
+  const listKnowledgeImports = useCallback(async (): Promise<ImportKnowledgeResponse[]> => {
+    return await WailsApp.ListKnowledgeImports()
+  }, [])
+
+  const cancelKnowledgeImport = useCallback(async (jobID: string): Promise<void> => {
+    return await WailsApp.CancelKnowledgeImport(jobID)
   }, [])
 
   const listKnowledgeDocuments = useCallback(async (): Promise<KnowledgeDocumentDTO[]> => {
@@ -315,10 +323,6 @@ export function useWails() {
 
   const deleteKnowledgeDocument = useCallback(async (id: string): Promise<void> => {
     return await WailsApp.DeleteKnowledgeDocument(id)
-  }, [])
-
-  const getKnowledgeImportJob = useCallback(async (jobID: string): Promise<ImportKnowledgeResponse> => {
-    return await WailsApp.GetKnowledgeImportJob(jobID)
   }, [])
 
   return {
@@ -388,10 +392,11 @@ export function useWails() {
     getEmbeddingStatus,
     getEmbeddingModelDirPath,
     openEmbeddingModelDir,
-    selectKnowledgeFile,
-    importKnowledgeFile,
+    selectKnowledgeFiles,
+    queueKnowledgeImports,
+    listKnowledgeImports,
+    cancelKnowledgeImport,
     listKnowledgeDocuments,
     deleteKnowledgeDocument,
-    getKnowledgeImportJob,
   }
 }

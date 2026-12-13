@@ -8,22 +8,31 @@ This document describes Wails bindings for local knowledge document import and m
 
 ## Methods
 
-### `SelectKnowledgeFile() (string, error)`
+### `SelectKnowledgeFiles() ([]string, error)`
 
-Opens a native file picker and returns the selected knowledge document path.
+Opens a native multi-file picker. Cancelling returns an empty list.
 
-### `ImportKnowledgeFile(filePath string) (*ImportKnowledgeResponse, error)`
+### `QueueKnowledgeImports(paths []string) []ImportKnowledgeResponse`
 
-Starts importing a knowledge document from a local file path.
+Queues each file (`.md`, `.markdown`, `.jsonl`, at most 100 MB). A file that cannot be queued is reported in its own entry with an empty `job_id`; the others continue. Imports run one at a time and resume after a restart from the last stored batch. A file that changed since it was queued fails.
+
+### `ListKnowledgeImports() ([]ImportKnowledgeResponse, error)`
+
+Returns the 50 most recent import jobs with their progress.
+
+### `CancelKnowledgeImport(jobID string) error`
+
+Cancels a queued or running job and removes what it had indexed.
 
 #### `ImportKnowledgeResponse`
 
 | Field | Type | Description |
 |-------|------|:------------|
 | `job_id` | `string` | Import job ID |
-| `status` | `string` | Job status: `pending`, `running`, `done`, `failed` |
-| `total` | `int` | Total records/chunks to import |
-| `processed` | `int` | Processed count |
+| `file_name` | `string` | Source file name |
+| `status` | `string` | `pending` (queued or running), `indexed`, `indexed_vector_unavailable`, `error`, `cancelled` |
+| `total` | `int` | Chunks to index |
+| `processed` | `int` | Chunks indexed |
 | `error` | `string` | Error message if failed |
 
 ---
@@ -52,10 +61,6 @@ Returns imported knowledge documents.
 
 Deletes an imported knowledge document and its indexed chunks.
 
-### `GetKnowledgeImportJob(jobID string) (*ImportKnowledgeResponse, error)`
-
-Returns the current status of a knowledge import job.
-
 ---
 
-*Last updated: 2026-07-09*
+*Last updated: 2026-12-12*

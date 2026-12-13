@@ -76,8 +76,6 @@ export function GetEmbeddingModelDirPath():Promise<string>;
 
 export function GetEmbeddingStatus():Promise<main.EmbeddingStatusResponse>;
 
-export function GetKnowledgeImportJob(arg1:string):Promise<main.ImportKnowledgeResponse>;
-
 export function GetMemories(arg1:number,arg2:number):Promise<Array<main.MemoryItem>>;
 
 export function GetMemoriesBySession(arg1:string):Promise<Array<main.MemoryItem>>;
@@ -107,8 +105,6 @@ export function GetVersionNotes():Promise<Array<entity.VersionNote>>;
 export function HardDeleteConversation(arg1:string):Promise<void>;
 
 export function HasAPIKey(arg1:string):Promise<boolean>;
-
-export function ImportKnowledgeFile(arg1:string):Promise<main.ImportKnowledgeResponse>;
 
 export function ListKnowledgeDocuments():Promise<Array<main.KnowledgeDocumentDTO>>;
 
@@ -143,8 +139,6 @@ export function RestoreConversation(arg1:string):Promise<void>;
 export function SaveAPIKey(arg1:string,arg2:string):Promise<void>;
 
 export function SearchMemories(arg1:string):Promise<Array<main.MemoryItem>>;
-
-export function SelectKnowledgeFile():Promise<string>;
 
 export function SendMessage(arg1:main.SendMessageRequest):Promise<main.SendMessageResponse>;
 
@@ -195,3 +189,11 @@ export function RestoreMemory(arg1:string):Promise<void>;
 export function GetMemoryTrashDays():Promise<number>;
 
 export function SetMemoryTrashDays(arg1:number):Promise<void>;
+
+export function CancelKnowledgeImport(arg1:string):Promise<void>;
+
+export function ListKnowledgeImports():Promise<Array<main.ImportKnowledgeResponse>>;
+
+export function QueueKnowledgeImports(arg1:Array<string>):Promise<Array<main.ImportKnowledgeResponse>>;
+
+export function SelectKnowledgeFiles():Promise<Array<string>>;

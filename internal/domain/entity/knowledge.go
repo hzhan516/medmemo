@@ -53,11 +53,15 @@ const (
 	KnowledgeImportIndexed           KnowledgeImportStatus = "indexed"
 	KnowledgeImportError             KnowledgeImportStatus = "error"
 	KnowledgeImportVectorUnavailable KnowledgeImportStatus = "indexed_vector_unavailable"
+	KnowledgeImportCancelled         KnowledgeImportStatus = "cancelled"
 )
 
 // KnowledgeImportJob 表示一次知识导入任务。
 type KnowledgeImportJob struct {
 	JobID        string
+	FilePath     string // 续传时重新读取
+	Checksum     string // 续传前确认文件未变
+	DocumentID   string
 	Status       KnowledgeImportStatus
 	Total        int
 	Processed    int

@@ -142,10 +142,6 @@ export function GetEmbeddingStatus() {
   return window['go']['main']['WailsApp']['GetEmbeddingStatus']();
 }
 
-export function GetKnowledgeImportJob(arg1) {
-  return window['go']['main']['WailsApp']['GetKnowledgeImportJob'](arg1);
-}
-
 export function GetMemories(arg1, arg2) {
   return window['go']['main']['WailsApp']['GetMemories'](arg1, arg2);
 }
@@ -204,10 +200,6 @@ export function HardDeleteConversation(arg1) {
 
 export function HasAPIKey(arg1) {
   return window['go']['main']['WailsApp']['HasAPIKey'](arg1);
-}
-
-export function ImportKnowledgeFile(arg1) {
-  return window['go']['main']['WailsApp']['ImportKnowledgeFile'](arg1);
 }
 
 export function ListKnowledgeDocuments() {
@@ -276,10 +268,6 @@ export function SaveAPIKey(arg1, arg2) {
 
 export function SearchMemories(arg1) {
   return window['go']['main']['WailsApp']['SearchMemories'](arg1);
-}
-
-export function SelectKnowledgeFile() {
-  return window['go']['main']['WailsApp']['SelectKnowledgeFile']();
 }
 
 export function SendMessage(arg1) {
@@ -380,4 +368,20 @@ export function GetMemoryTrashDays() {
 
 export function SetMemoryTrashDays(arg1) {
   return window['go']['main']['WailsApp']['SetMemoryTrashDays'](arg1);
+}
+
+export function CancelKnowledgeImport(arg1) {
+  return window['go']['main']['WailsApp']['CancelKnowledgeImport'](arg1);
+}
+
+export function ListKnowledgeImports() {
+  return window['go']['main']['WailsApp']['ListKnowledgeImports']();
+}
+
+export function QueueKnowledgeImports(arg1) {
+  return window['go']['main']['WailsApp']['QueueKnowledgeImports'](arg1);
+}
+
+export function SelectKnowledgeFiles() {
+  return window['go']['main']['WailsApp']['SelectKnowledgeFiles']();
 }

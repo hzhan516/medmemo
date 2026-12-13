@@ -386,6 +386,7 @@ export namespace main {
 	}
 	export class ImportKnowledgeResponse {
 	    job_id: string;
+	    file_name: string;
 	    status: string;
 	    total: number;
 	    processed: number;
@@ -398,6 +399,7 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.job_id = source["job_id"];
+	        this.file_name = source["file_name"];
 	        this.status = source["status"];
 	        this.total = source["total"];
 	        this.processed = source["processed"];

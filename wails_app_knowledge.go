@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"github.com/hzhan516/medmemo/internal/domain/entity"
 )
 
 // KnowledgeDocumentDTO 知识库文档列表项。
@@ -25,57 +28,100 @@ type KnowledgeDocumentDTO struct {
 // ImportKnowledgeResponse 知识导入响应。
 type ImportKnowledgeResponse struct {
 	JobID     string `json:"job_id"`
+	FileName  string `json:"file_name"`
 	Status    string `json:"status"`
 	Total     int    `json:"total"`
 	Processed int    `json:"processed"`
 	Error     string `json:"error,omitempty"`
 }
 
-// SelectKnowledgeFile 打开系统文件选择对话框，返回所选文件路径。
-// 前端不直接操作本地路径，由后端统一处理。
-func (a *WailsApp) SelectKnowledgeFile() (string, error) {
-	selection, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+const (
+	maxKnowledgeFileBytes = 100 << 20
+	recentImportLimit     = 50
+)
+
+// readKnowledgeFile 读取待导入文件，超过上限时拒绝整体载入内存。
+func readKnowledgeFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to inspect file: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxKnowledgeFileBytes {
+		return nil, fmt.Errorf("file must be a regular file no larger than 100 MB")
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read file: %w", err)
+	}
+	return content, nil
+}
+
+func importResponse(job *entity.KnowledgeImportJob) ImportKnowledgeResponse {
+	return ImportKnowledgeResponse{
+		JobID: job.JobID, FileName: filepath.Base(job.FilePath), Status: string(job.Status),
+		Total: job.Total, Processed: job.Processed, Error: job.ErrorMessage,
+	}
+}
+
+// SelectKnowledgeFiles 打开系统多选对话框；用户取消时返回空列表。
+func (a *WailsApp) SelectKnowledgeFiles() ([]string, error) {
+	selection, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
 		Title: "选择知识库文件",
 		Filters: []runtime.FileFilter{
-			{DisplayName: "Markdown", Pattern: "*.md;*.markdown"},
-			{DisplayName: "JSON Lines", Pattern: "*.jsonl"},
-			{DisplayName: "所有文件", Pattern: "*"},
+			{DisplayName: "Markdown / JSON Lines", Pattern: "*.md;*.markdown;*.jsonl"},
 		},
 	})
 	if err != nil {
-		return "", fmt.Errorf("failed to open file dialog: %w", err)
-	}
-	if selection == "" {
-		return "", fmt.Errorf("no file selected")
+		return nil, fmt.Errorf("failed to open file dialog: %w", err)
 	}
 	return selection, nil
 }
 
-// ImportKnowledgeFile 导入指定路径的知识库文件。
-func (a *WailsApp) ImportKnowledgeFile(filePath string) (*ImportKnowledgeResponse, error) {
-	if filePath == "" {
-		return nil, fmt.Errorf("file path is required")
+// QueueKnowledgeImports 把文件逐个排队；单个文件失败不影响其余。
+func (a *WailsApp) QueueKnowledgeImports(paths []string) []ImportKnowledgeResponse {
+	results := make([]ImportKnowledgeResponse, 0, len(paths))
+	for _, path := range paths {
+		ctx, cancel := context.WithTimeout(a.ctx, time.Minute)
+		job, err := a.knowledgeQueue.Add(ctx, path)
+		cancel()
+		if err != nil {
+			results = append(results, ImportKnowledgeResponse{
+				FileName: filepath.Base(path), Status: string(entity.KnowledgeImportError), Error: err.Error(),
+			})
+			continue
+		}
+		result := importResponse(job)
+		result.FileName = filepath.Base(path)
+		results = append(results, result)
 	}
-	content, err := os.ReadFile(filePath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read knowledge file: %w", err)
-	}
+	return results
+}
 
-	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Minute)
+// ListKnowledgeImports 返回最近的导入任务及进度。
+func (a *WailsApp) ListKnowledgeImports() ([]ImportKnowledgeResponse, error) {
+	ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
 	defer cancel()
 
-	job, err := a.knowledgeImporter.ImportFile(ctx, filePath, content, false)
+	jobs, err := a.knowledgeRepo.ListImportJobs(ctx, recentImportLimit)
 	if err != nil {
-		return nil, fmt.Errorf("failed to import knowledge file: %w", err)
+		return nil, fmt.Errorf("failed to list imports: %w", err)
 	}
+	result := make([]ImportKnowledgeResponse, 0, len(jobs))
+	for _, job := range jobs {
+		result = append(result, importResponse(job))
+	}
+	return result, nil
+}
 
-	return &ImportKnowledgeResponse{
-		JobID:     job.JobID,
-		Status:    string(job.Status),
-		Total:     job.Total,
-		Processed: job.Processed,
-		Error:     job.ErrorMessage,
-	}, nil
+// CancelKnowledgeImport 取消导入并删除已写入的部分。
+func (a *WailsApp) CancelKnowledgeImport(jobID string) error {
+	ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
+	defer cancel()
+
+	if err := a.knowledgeQueue.Cancel(ctx, jobID); err != nil {
+		return fmt.Errorf("failed to cancel import: %w", err)
+	}
+	return nil
 }
 
 // ListKnowledgeDocuments 列出所有已导入的知识库文档。
@@ -117,25 +163,4 @@ func (a *WailsApp) DeleteKnowledgeDocument(id string) error {
 		return fmt.Errorf("failed to delete knowledge document: %w", err)
 	}
 	return nil
-}
-
-// GetKnowledgeImportJob 查询导入任务状态。
-func (a *WailsApp) GetKnowledgeImportJob(jobID string) (*ImportKnowledgeResponse, error) {
-	if jobID == "" {
-		return nil, fmt.Errorf("job id is required")
-	}
-	ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
-	defer cancel()
-
-	job, err := a.knowledgeRepo.GetImportJob(ctx, jobID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get import job: %w", err)
-	}
-	return &ImportKnowledgeResponse{
-		JobID:     job.JobID,
-		Status:    string(job.Status),
-		Total:     job.Total,
-		Processed: job.Processed,
-		Error:     job.ErrorMessage,
-	}, nil
 }

@@ -784,6 +784,18 @@ var migrations = []schemaMigration{
 		BEGIN DELETE FROM fact_versions WHERE fact_id = OLD.fact_id; END;
 		`,
 	},
+	{
+		version: 20,
+		sql: `
+		-- v1.1.10 M04: 导入任务可续传，需记录来源文件与目标文档。
+		ALTER TABLE knowledge_import_jobs ADD COLUMN file_path TEXT NOT NULL DEFAULT '';
+		ALTER TABLE knowledge_import_jobs ADD COLUMN checksum TEXT NOT NULL DEFAULT '';
+		ALTER TABLE knowledge_import_jobs ADD COLUMN document_id TEXT NOT NULL DEFAULT '';
+		-- 旧版本遗留的未完成任务没有来源文件，无法续传。
+		UPDATE knowledge_import_jobs SET status = 'error', error_message = '应用升级前中断，请重新导入'
+		WHERE status = 'pending';
+		`,
+	},
 }
 
 // applyMigrationsUpTo 将 schema 迁移应用到指定目标版本（含），供测试构造历史版本 fixture

@@ -8,22 +8,31 @@
 
 ## 方法
 
-### `SelectKnowledgeFile() (string, error)`
+### `SelectKnowledgeFiles() ([]string, error)`
 
-打开原生文件选择器，并返回用户选择的知识文档路径。
+打开原生多选文件对话框。用户取消时返回空列表。
 
-### `ImportKnowledgeFile(filePath string) (*ImportKnowledgeResponse, error)`
+### `QueueKnowledgeImports(paths []string) []ImportKnowledgeResponse`
 
-从本地文件路径开始导入知识文档。
+把每个文件（`.md`、`.markdown`、`.jsonl`，不超过 100 MB）加入队列。无法入队的文件单独返回一条 `job_id` 为空的结果，其余继续。导入逐个执行，应用重启后从最后一批已保存的位置续传。排队后内容发生变化的文件会失败。
+
+### `ListKnowledgeImports() ([]ImportKnowledgeResponse, error)`
+
+返回最近 50 个导入任务及其进度。
+
+### `CancelKnowledgeImport(jobID string) error`
+
+取消排队中或执行中的任务，并删除已写入的索引。
 
 #### `ImportKnowledgeResponse`
 
 | 字段 | 类型 | 说明 |
 |------|------|:----|
 | `job_id` | `string` | 导入任务 ID |
-| `status` | `string` | 任务状态：`pending`、`running`、`done`、`failed` |
-| `total` | `int` | 待导入的记录/分块总数 |
-| `processed` | `int` | 已处理数量 |
+| `file_name` | `string` | 来源文件名 |
+| `status` | `string` | `pending`（排队或执行中）、`indexed`、`indexed_vector_unavailable`、`error`、`cancelled` |
+| `total` | `int` | 待索引分块数 |
+| `processed` | `int` | 已索引分块数 |
 | `error` | `string` | 失败时的错误信息 |
 
 ---
@@ -52,10 +61,6 @@
 
 删除已导入知识文档及其索引分块。
 
-### `GetKnowledgeImportJob(jobID string) (*ImportKnowledgeResponse, error)`
-
-返回知识导入任务的当前状态。
-
 ---
 
-*最后更新：2026-07-14*
+*最后更新：2026-12-12*

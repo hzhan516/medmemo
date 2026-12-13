@@ -19,6 +19,7 @@ Release candidates `rc.5` to `rc.13` are included in this entry.
 ### Changed
 
 - Memory, keyword and vector retrieval run concurrently.
+- Knowledge import accepts several files (100 MB each), shows progress, can be cancelled and resumes after a restart.
 - Low confidence scores no longer urge the user to seek care; they still suggest asking a doctor. Urgency comes only from the emergency check.
 - The memory console filters by category, sorts by confidence, edits records (keeping earlier versions) and shows the message each new record came from. Deleted records stay in a recycle bin (30 days by default, adjustable), can be restored or erased at once, are never read by the AI meanwhile, and are erased when the period ends.
 - The confidence score no longer includes "history accuracy", which was the share of "helpful" clicks (75% when there were none). The other four parts are rescaled, so scores differ from earlier versions; stored answers keep their old score.

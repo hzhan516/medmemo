@@ -40,6 +40,10 @@ type KnowledgeRepository interface {
 	SaveImportJob(ctx context.Context, job *entity.KnowledgeImportJob) error
 	// GetImportJob 按 ID 查询导入任务。
 	GetImportJob(ctx context.Context, id string) (*entity.KnowledgeImportJob, error)
+	// ListImportJobs 按登记时间倒序返回最近的任务。
+	ListImportJobs(ctx context.Context, limit int) ([]*entity.KnowledgeImportJob, error)
+	// ListPendingImportJobs 按登记顺序返回尚未完成的任务。
+	ListPendingImportJobs(ctx context.Context) ([]*entity.KnowledgeImportJob, error)
 }
 
 // KnowledgeSearchResult 表示一次知识检索结果。

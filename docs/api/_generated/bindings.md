@@ -70,6 +70,20 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `SetDataRetentionDays` | `(days int) error` | SetDataRetentionDays 设置数据留存期限并持久化到配置文件。 |
 | `SetDesensitizationLevel` | `(level string) error` | SetDesensitizationLevel 设置脱敏级别并持久化到配置文件。 仅接受标准小写值 standard / strict / off；非法值将返回错误，不会写入配置。 |
 
+## `wails_app_curation.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `GetDeletedMemories` | `() ([]MemoryItem, error)` | GetDeletedMemories 返回仍可恢复的记忆，并顺带擦除过期项。 |
+| `GetMemoryHistory` | `(factID string) ([]MemoryVersion, error)` | GetMemoryHistory 返回记忆的修改记录，敏感记录按同样规则打码。 |
+| `GetMemorySources` | `(factID string) ([]MemorySource, error)` | GetMemorySources 返回产生该记忆的用户原话；敏感记录只给出所在对话。 |
+| `GetMemoryTrashDays` | `() int` | GetMemoryTrashDays 返回已删除记忆的保留天数。 |
+| `PurgeMemory` | `(factID string) error` | PurgeMemory 永久擦除回收站中的记忆。 |
+| `QueryMemories` | `(q MemoryQuery) ([]MemoryItem, error)` | QueryMemories 按状态、类别过滤并排序记忆。 |
+| `RestoreMemory` | `(factID string) error` | RestoreMemory 从回收站恢复记忆。 |
+| `SetMemoryTrashDays` | `(days int) error` | SetMemoryTrashDays 修改保留天数；超过新期限的记录会在下次清理时永久删除。 |
+| `UpdateMemory` | `(factID string, edit MemoryEdit) (MemoryItem, error)` | UpdateMemory 修改记忆内容并保留旧版本。 |
+
 ## `wails_app_embedding.go`
 
 | Method | Signature | Description |
@@ -105,11 +119,12 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
+| `CancelKnowledgeImport` | `(jobID string) error` | CancelKnowledgeImport 取消导入并删除已写入的部分。 |
 | `DeleteKnowledgeDocument` | `(id string) error` | DeleteKnowledgeDocument 删除指定知识库文档及其索引。 |
-| `GetKnowledgeImportJob` | `(jobID string) (*ImportKnowledgeResponse, error)` | GetKnowledgeImportJob 查询导入任务状态。 |
-| `ImportKnowledgeFile` | `(filePath string) (*ImportKnowledgeResponse, error)` | ImportKnowledgeFile 导入指定路径的知识库文件。 |
 | `ListKnowledgeDocuments` | `() ([]KnowledgeDocumentDTO, error)` | ListKnowledgeDocuments 列出所有已导入的知识库文档。 |
-| `SelectKnowledgeFile` | `() (string, error)` | SelectKnowledgeFile 打开系统文件选择对话框，返回所选文件路径。 前端不直接操作本地路径，由后端统一处理。 |
+| `ListKnowledgeImports` | `() ([]ImportKnowledgeResponse, error)` | ListKnowledgeImports 返回最近的导入任务及进度。 |
+| `QueueKnowledgeImports` | `(paths []string) []ImportKnowledgeResponse` | QueueKnowledgeImports 把文件逐个排队；单个文件失败不影响其余。 |
+| `SelectKnowledgeFiles` | `() ([]string, error)` | SelectKnowledgeFiles 打开系统多选对话框；用户取消时返回空列表。 |
 
 ## `wails_app_lifecycle.go`
 
@@ -122,7 +137,7 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | Method | Signature | Description |
 |--------|-----------|-------------|
 | `ApproveFact` | `(factID string) error` | ApproveFact 审核通过指定事实。 |
-| `DeleteMemory` | `(factID string) error` | DeleteMemory 删除指定记忆（级联删除关联嵌入）。 |
+| `DeleteMemory` | `(factID string) error` | DeleteMemory 把记忆移入回收站；它立即退出所有读取与召回路径。 |
 | `GetMemories` | `(limit int, offset int) ([]MemoryItem, error)` | GetMemories 按创建时间倒序分页获取记忆，包含已审批、待审核与已拒绝。 |
 | `GetMemoriesBySession` | `(sessionID string) ([]MemoryItem, error)` | GetMemoriesBySession 按会话 ID 获取关联的已审批记忆。 |
 | `GetMemoryByID` | `(factID string) (MemoryItem, error)` | GetMemoryByID 按 ID 获取单条记忆详情。 |

@@ -442,13 +442,14 @@ func (r *KnowledgeRepoSQLite) SaveTerms(ctx context.Context, chunkID, documentID
 	return nil
 }
 
-// SaveImportJob 保存导入任务。
+// SaveImportJob 保存导入任务及其进度。
 func (r *KnowledgeRepoSQLite) SaveImportJob(ctx context.Context, job *entity.KnowledgeImportJob) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT OR REPLACE INTO knowledge_import_jobs
-		(job_id, status, total, processed, error_message, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-	`, job.JobID, string(job.Status), job.Total, job.Processed, job.ErrorMessage, job.CreatedAt.UnixMilli(), job.UpdatedAt.UnixMilli())
+		(`+importJobColumns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, job.JobID, string(job.Status), job.Total, job.Processed, job.ErrorMessage,
+		job.CreatedAt.UnixMilli(), job.UpdatedAt.UnixMilli(), job.FilePath, job.Checksum, job.DocumentID)
 	if err != nil {
 		return fmt.Errorf("failed to save knowledge import job: %w", err)
 	}
@@ -457,19 +458,60 @@ func (r *KnowledgeRepoSQLite) SaveImportJob(ctx context.Context, job *entity.Kno
 
 // GetImportJob 按 ID 查询导入任务。
 func (r *KnowledgeRepoSQLite) GetImportJob(ctx context.Context, id string) (*entity.KnowledgeImportJob, error) {
-	row := r.db.QueryRowContext(ctx, `
-		SELECT job_id, status, total, processed, error_message, created_at, updated_at
-		FROM knowledge_import_jobs
-		WHERE job_id = ?
-	`, id)
+	row := r.db.QueryRowContext(ctx, `SELECT `+importJobColumns+` FROM knowledge_import_jobs WHERE job_id = ?`, id)
+	job, err := scanImportJob(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("knowledge import job %s not found: %w", id, entity.ErrNotFound)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get knowledge import job: %w", err)
+	}
+	return job, nil
+}
+
+// ListImportJobs 返回最近的导入任务。
+func (r *KnowledgeRepoSQLite) ListImportJobs(ctx context.Context, limit int) ([]*entity.KnowledgeImportJob, error) {
+	return r.queryImportJobs(ctx,
+		`SELECT `+importJobColumns+` FROM knowledge_import_jobs ORDER BY created_at DESC, job_id LIMIT ?`, limit)
+}
+
+// ListPendingImportJobs 返回待处理任务，含上次运行中断的任务。
+func (r *KnowledgeRepoSQLite) ListPendingImportJobs(ctx context.Context) ([]*entity.KnowledgeImportJob, error) {
+	return r.queryImportJobs(ctx,
+		`SELECT `+importJobColumns+` FROM knowledge_import_jobs WHERE status = ? ORDER BY created_at, job_id`,
+		string(entity.KnowledgeImportPending))
+}
+
+const importJobColumns = `job_id, status, total, processed, error_message, created_at, updated_at, file_path, checksum, document_id`
+
+func (r *KnowledgeRepoSQLite) queryImportJobs(ctx context.Context, query string, args ...any) ([]*entity.KnowledgeImportJob, error) {
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list knowledge import jobs: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var jobs []*entity.KnowledgeImportJob
+	for rows.Next() {
+		job, err := scanImportJob(rows)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan knowledge import job: %w", err)
+		}
+		jobs = append(jobs, job)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read knowledge import jobs: %w", err)
+	}
+	return jobs, nil
+}
+
+func scanImportJob(row interface{ Scan(dest ...any) error }) (*entity.KnowledgeImportJob, error) {
 	var job entity.KnowledgeImportJob
 	var status string
 	var createdAt, updatedAt int64
-	if err := row.Scan(&job.JobID, &status, &job.Total, &job.Processed, &job.ErrorMessage, &createdAt, &updatedAt); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("knowledge import job %s not found: %w", id, entity.ErrNotFound)
-		}
-		return nil, fmt.Errorf("failed to get knowledge import job: %w", err)
+	if err := row.Scan(&job.JobID, &status, &job.Total, &job.Processed, &job.ErrorMessage,
+		&createdAt, &updatedAt, &job.FilePath, &job.Checksum, &job.DocumentID); err != nil {
+		return nil, err
 	}
 	job.Status = entity.KnowledgeImportStatus(status)
 	job.CreatedAt = time.UnixMilli(createdAt)

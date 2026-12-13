@@ -4,17 +4,16 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { FileText, Trash2, Upload, BookOpen, Loader2 } from 'lucide-react'
 import type { main } from '@wails/go/models'
+import { ImportList } from '@/components/knowledge/ImportList'
+import { useKnowledgeImports } from '@/components/knowledge/useKnowledgeImports'
 
 type KnowledgeDocumentDTO = main.KnowledgeDocumentDTO
-type ImportKnowledgeResponse = main.ImportKnowledgeResponse
 
 export function KnowledgePage() {
-  const { selectKnowledgeFile, importKnowledgeFile, listKnowledgeDocuments, deleteKnowledgeDocument, getKnowledgeImportJob } = useWails()
+  const { listKnowledgeDocuments, deleteKnowledgeDocument } = useWails()
 
   const [documents, setDocuments] = useState<KnowledgeDocumentDTO[]>([])
   const [loading, setLoading] = useState(false)
-  const [importing, setImporting] = useState(false)
-  const [job, setJob] = useState<ImportKnowledgeResponse | null>(null)
 
   const loadDocuments = useCallback(async () => {
     setLoading(true)
@@ -32,38 +31,7 @@ export function KnowledgePage() {
     loadDocuments()
   }, [loadDocuments])
 
-  const handleImport = useCallback(async () => {
-    try {
-      const filePath = await selectKnowledgeFile()
-      setImporting(true)
-      const result = await importKnowledgeFile(filePath)
-      setJob(result)
-      // 轮询任务状态直到完成或失败
-      const poll = setInterval(async () => {
-        try {
-          const updated = await getKnowledgeImportJob(result.job_id)
-          setJob(updated)
-          if (updated.status !== 'pending') {
-            clearInterval(poll)
-            setImporting(false)
-            loadDocuments()
-          }
-        } catch (e) {
-          clearInterval(poll)
-          setImporting(false)
-          console.error('Failed to poll import job:', e)
-        }
-      }, 1000)
-      // 60 秒超时兜底
-      setTimeout(() => {
-        clearInterval(poll)
-        setImporting(false)
-      }, 60000)
-    } catch (err) {
-      console.error('Failed to import knowledge file:', err)
-      setImporting(false)
-    }
-  }, [selectKnowledgeFile, importKnowledgeFile, getKnowledgeImportJob, loadDocuments])
+  const imports = useKnowledgeImports(loadDocuments)
 
   const handleDelete = useCallback(async (id: string) => {
     try {
@@ -81,23 +49,14 @@ export function KnowledgePage() {
           <BookOpen size={22} />
           知识库管理
         </h1>
-        <Button onClick={handleImport} disabled={importing}>
-          {importing ? <Loader2 size={16} className="animate-spin mr-2" /> : <Upload size={16} className="mr-2" />}
+        <Button onClick={imports.importFiles}>
+          {imports.active ? <Loader2 size={16} className="animate-spin mr-2" /> : <Upload size={16} className="mr-2" />}
           导入文件
         </Button>
       </div>
 
-      {job && (
-        <Card>
-          <CardContent className="p-4 text-sm">
-            <div className="font-medium">导入任务</div>
-            <div className="text-gray-600 dark:text-gray-400">
-              状态: {job.status} · 进度: {job.processed}/{job.total}
-              {job.error && <span className="text-red-500 ml-2">错误: {job.error}</span>}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {imports.error && <p className="text-sm text-red-500">{imports.error}</p>}
+      <ImportList jobs={imports.jobs} onCancel={imports.cancel} />
 
       {loading ? (
         <div className="flex items-center justify-center h-40">

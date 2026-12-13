@@ -78,8 +78,9 @@ type WailsApp struct {
 	extractionQueue    *usecase.ExtractionQueue
 	extractionKick     chan struct{}
 
-	factCurator repository.FactCurator // 记忆编辑、历史与来源
-	trashDays   atomic.Int32           // 运行中修改过的回收站保留天数，0 表示沿用配置
+	factCurator    repository.FactCurator // 记忆编辑、历史与来源
+	knowledgeQueue *usecase.KnowledgeImportQueue
+	trashDays      atomic.Int32 // 运行中修改过的回收站保留天数，0 表示沿用配置
 }
 
 // NewWailsApp 构造函数，供 Wire 调用。
@@ -148,6 +149,9 @@ func NewWailsApp(
 		extractionKick:        make(chan struct{}, 1),
 	}
 	app.extractionQueue = app.newExtractionQueue(extractionRepo)
+	if knowledgeImporter != nil {
+		app.knowledgeQueue = usecase.NewKnowledgeImportQueue(knowledgeImporter, readKnowledgeFile)
+	}
 	return app
 }
 

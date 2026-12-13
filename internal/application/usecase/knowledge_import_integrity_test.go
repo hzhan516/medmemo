@@ -77,6 +77,14 @@ func (r *memoryKnowledgeRepo) FindDocumentByChecksum(_ context.Context, sum stri
 	return nil, nil
 }
 
+func (r *memoryKnowledgeRepo) FindDocument(_ context.Context, id string) (*entity.KnowledgeDocument, error) {
+	return r.docs[id], nil
+}
+
+func (r *memoryKnowledgeRepo) ListPendingImportJobs(context.Context) ([]*entity.KnowledgeImportJob, error) {
+	return nil, nil
+}
+
 func (r *memoryKnowledgeRepo) SaveDocument(_ context.Context, d *entity.KnowledgeDocument) error {
 	r.docs[d.DocumentID] = d
 	return nil

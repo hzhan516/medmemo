@@ -24,6 +24,9 @@ AppConfig 表示应用的核心配置数据对象。 不绑定任何框架特定
 | `DataRetentionDays` | `int` | — | — |
 | `EmbeddingModelDownloadURL` | `string` | — | — |
 | `CompressionSettings` | `CompressionSettings` | — | — |
+| `KeywordSearchWeight` | `float64` | — | — |
+| `VectorSearchWeight` | `float64` | — | — |
+| `MemoryTrashDays` | `int` | — | — |
 
 ## `AppVersion`
 

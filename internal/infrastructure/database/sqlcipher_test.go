@@ -262,7 +262,7 @@ func TestSQLCipherConnector_MigrateSchema(t *testing.T) {
 	var version int
 	err = conn.DB().QueryRowContext(ctx, "PRAGMA user_version").Scan(&version)
 	require.NoError(t, err)
-	assert.Equal(t, 19, version)
+	assert.Equal(t, 20, version)
 
 	// 验证 providers.models 列已由 v15 迁移创建
 	var modelsColCount int
