@@ -61,6 +61,7 @@ type rawConfig struct {
 	VectorSearchWeight    *float64                   `json:"vector_search_weight" yaml:"vector_search_weight"`
 	KnowledgeScoreFusion  *string                    `json:"knowledge_score_fusion" yaml:"knowledge_score_fusion"`
 	MemoryTrashDays       *int                       `json:"memory_trash_days" yaml:"memory_trash_days"`
+	MemoryRecallLimit     *int                       `json:"memory_recall_limit" yaml:"memory_recall_limit"`
 }
 
 // Load 加载并校验配置，返回领域层 AppConfig。
@@ -92,6 +93,9 @@ func (l *Loader) Load() (*models.AppConfig, error) {
 	cfg := l.toDomain(raw)
 	if cfg.KeywordSearchWeight == 0 && cfg.VectorSearchWeight == 0 {
 		return nil, fmt.Errorf("both knowledge search weights are zero: %w", models.ErrInvalidConfig)
+	}
+	if cfg.MemoryRecallLimit == 0 {
+		return nil, fmt.Errorf("memory_recall_limit must be at least 1: %w", models.ErrInvalidConfig)
 	}
 	if cfg.MemoryTrashDays == 0 {
 		return nil, fmt.Errorf("memory_trash_days must be at least 1: %w", models.ErrInvalidConfig)
@@ -250,6 +254,10 @@ func (l *Loader) toDomain(raw *rawConfig) *models.AppConfig {
 	if raw.KnowledgeScoreFusion != nil {
 		cfg.KnowledgeScoreFusion = *raw.KnowledgeScoreFusion
 	}
+	cfg.MemoryRecallLimit = models.DefaultMemoryRecallLimit
+	if raw.MemoryRecallLimit != nil {
+		cfg.MemoryRecallLimit = *raw.MemoryRecallLimit
+	}
 	cfg.MemoryTrashDays = models.DefaultMemoryTrashDays
 	if raw.MemoryTrashDays != nil {
 		cfg.MemoryTrashDays = *raw.MemoryTrashDays
@@ -305,6 +313,11 @@ func SaveDataRetentionDays(days int) error {
 // SaveMemoryTrashDays 将记忆回收站保留天数持久化到配置文件。
 func SaveMemoryTrashDays(days int) error {
 	return saveSetting("memory_trash_days", days)
+}
+
+// SaveMemoryRecallLimit 将每次带入的记忆条数持久化到配置文件。
+func SaveMemoryRecallLimit(limit int) error {
+	return saveSetting("memory_recall_limit", limit)
 }
 
 // SaveSemanticSearchEnabled 持久化语义检索模型开关。

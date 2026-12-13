@@ -9,6 +9,7 @@ import (
 
 	"github.com/hzhan516/medmemo/internal/application/usecase"
 	"github.com/hzhan516/medmemo/internal/domain/entity"
+	"github.com/hzhan516/medmemo/internal/infrastructure/config"
 	"github.com/hzhan516/medmemo/pkg/models"
 )
 
@@ -376,6 +377,35 @@ func (a *WailsApp) SetMemoryInjectionEnabled(enabled bool) error {
 		return fmt.Errorf("memory retriever not initialized")
 	}
 	a.memoryRetriever.SetEnabled(enabled)
+	return nil
+}
+
+// GetMemoryRecallLimit 返回每次对话带入的记忆条数。
+func (a *WailsApp) GetMemoryRecallLimit() int {
+	if a.config != nil && a.config.MemoryRecallLimit > 0 {
+		return a.config.MemoryRecallLimit
+	}
+	return models.DefaultMemoryRecallLimit
+}
+
+// SetMemoryRecallLimit 修改每次带入的记忆条数。
+func (a *WailsApp) SetMemoryRecallLimit(limit int) error {
+	if err := a.requireAuth(); err != nil {
+		return fmt.Errorf("requireAuth failed: %w", err)
+	}
+	if limit < 1 || limit > models.MaxMemoryRecallLimit {
+		return fmt.Errorf("memory recall limit must be between 1 and %d", models.MaxMemoryRecallLimit)
+	}
+	if err := config.SaveMemoryRecallLimit(limit); err != nil {
+		return fmt.Errorf("failed to save memory recall limit: %w", err)
+	}
+	if a.config == nil {
+		a.config = &models.AppConfig{}
+	}
+	a.config.MemoryRecallLimit = limit
+	if a.memoryRetriever != nil {
+		a.memoryRetriever.SetRecallLimit(limit)
+	}
 	return nil
 }
 

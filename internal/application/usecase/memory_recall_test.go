@@ -62,3 +62,23 @@ func TestMemoryRetriever_RecallsAtTheCalibratedSimilarity(t *testing.T) {
 
 	assert.Equal(t, []string{"用户 患有 偏头痛"}, got, "0.95*0.536 passes the floor, 0.95*0.52 does not")
 }
+
+func TestMemoryRetriever_RecallLimitIsConfigurable(t *testing.T) {
+	repo := &mockFactRepository{facts: map[string]*entity.ExtractedFact{}}
+	similar := []*entity.ScoredEmbedding{}
+	for _, id := range []string{"a", "b", "c", "d"} {
+		repo.facts[id] = approvedFact(id, "喜欢", id, 0)
+		similar = append(similar, &entity.ScoredEmbedding{SemanticEmbedding: &entity.SemanticEmbedding{FactID: id}, Similarity: 0.9})
+	}
+	retriever := NewMemoryRetriever(&stubEmbeddingService{}, &stubEmbeddingRepository{results: similar},
+		repo, nil, NewDecayScorer(), nil, nil, nil)
+	count := func() int {
+		memories, err := retriever.RetrieveForContext(context.Background(), "zzz", "", 0)
+		require.NoError(t, err)
+		return len(memories)
+	}
+
+	assert.Equal(t, 3, count(), "three by default")
+	retriever.SetRecallLimit(1)
+	assert.Equal(t, 1, count())
+}

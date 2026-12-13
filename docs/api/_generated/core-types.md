@@ -30,6 +30,7 @@ Shared data structures used by Wails bindings and internal interfaces.
 | `VectorSearchWeight` | `float64` | — | — |
 | `KnowledgeScoreFusion` | `string` | — | — |
 | `MemoryTrashDays` | `int` | — | — |
+| `MemoryRecallLimit` | `int` | — | — |
 
 ## `AppVersion`
 

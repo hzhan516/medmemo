@@ -417,3 +417,11 @@ export function RestoreKnowledgeSnapshot(arg1) {
 export function SearchKnowledge(arg1) {
   return window['go']['main']['WailsApp']['SearchKnowledge'](arg1);
 }
+
+export function GetMemoryRecallLimit() {
+  return window['go']['main']['WailsApp']['GetMemoryRecallLimit']();
+}
+
+export function SetMemoryRecallLimit(arg1) {
+  return window['go']['main']['WailsApp']['SetMemoryRecallLimit'](arg1);
+}

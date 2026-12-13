@@ -14,6 +14,12 @@ const (
 	MaxMemoryTrashDays     = 365
 )
 
+// 每次对话带入的记忆条数。上限 3 来自注入预算要求；过敏记录另外附带，不计入。
+const (
+	DefaultMemoryRecallLimit = 3
+	MaxMemoryRecallLimit     = 3
+)
+
 // AppConfig 表示应用的核心配置数据对象。
 // 知识库两路检索结果的融合方式。
 const (
@@ -43,6 +49,7 @@ type AppConfig struct {
 	VectorSearchWeight    float64              // 知识库向量检索权重，0 表示关闭
 	KnowledgeScoreFusion  string               // 两路结果融合方式，见 ScoreFusion* 常量；空值等同 rrf
 	MemoryTrashDays       int                  // 已删除记忆的保留天数
+	MemoryRecallLimit     int                  // 每次对话带入的记忆条数，0 表示使用默认值
 }
 
 // Validate 校验配置合法性。
@@ -56,6 +63,9 @@ func (c *AppConfig) Validate() error {
 		return fmt.Errorf("unknown knowledge_score_fusion %q: %w", c.KnowledgeScoreFusion, ErrInvalidConfig)
 	}
 	if c.KeywordSearchWeight < 0 || c.VectorSearchWeight < 0 {
+		return ErrInvalidConfig
+	}
+	if c.MemoryRecallLimit < 0 || c.MemoryRecallLimit > MaxMemoryRecallLimit {
 		return ErrInvalidConfig
 	}
 	if c.MemoryTrashDays < 0 || c.MemoryTrashDays > MaxMemoryTrashDays {
