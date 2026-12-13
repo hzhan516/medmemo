@@ -129,6 +129,12 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `RebuildKnowledgeIndex` | `() (int, error)` | RebuildKnowledgeIndex 重建关键词和向量索引，返回处理的片段数。 |
 | `RestoreKnowledgeSnapshot` | `(id string) error` | RestoreKnowledgeSnapshot 用历史版本替换当前知识库。 |
 
+## `wails_app_knowledge_search.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `SearchKnowledge` | `(expression string) ([]KnowledgeHitDTO, error)` | SearchKnowledge 按布尔/短语检索式查找知识库片段。 |
+
 ## `wails_app_lifecycle.go`
 
 | Method | Signature | Description |

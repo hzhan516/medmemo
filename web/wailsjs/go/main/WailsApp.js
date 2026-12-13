@@ -413,3 +413,7 @@ export function RebuildKnowledgeIndex() {
 export function RestoreKnowledgeSnapshot(arg1) {
   return window['go']['main']['WailsApp']['RestoreKnowledgeSnapshot'](arg1);
 }
+
+export function SearchKnowledge(arg1) {
+  return window['go']['main']['WailsApp']['SearchKnowledge'](arg1);
+}

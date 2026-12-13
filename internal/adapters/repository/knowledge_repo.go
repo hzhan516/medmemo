@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/hzhan516/medmemo/internal/domain/entity"
@@ -570,4 +571,41 @@ func (r *KnowledgeRepoSQLite) MarkVectorsRestored(ctx context.Context) error {
 		return fmt.Errorf("failed to restore import status: %w", err)
 	}
 	return nil
+}
+
+// MatchChunks 返回满足布尔条件的片段。按正文子串匹配，短语和单个汉字都能命中。
+// ponytail: 全表扫描；片段到十万级时改用 FTS5 预筛。
+func (r *KnowledgeRepoSQLite) MatchChunks(ctx context.Context, query entity.KnowledgeQuery) (results []*repository.KnowledgeSearchResult, err error) {
+	var alternatives []string
+	var args []any
+	for _, clause := range query {
+		var conditions []string
+		for _, term := range clause.Must {
+			conditions = append(conditions, "instr(lower(content), ?) > 0")
+			args = append(args, term)
+		}
+		for _, term := range clause.MustNot {
+			conditions = append(conditions, "instr(lower(content), ?) = 0")
+			args = append(args, term)
+		}
+		alternatives = append(alternatives, "("+strings.Join(conditions, " AND ")+")")
+	}
+	if len(alternatives) == 0 {
+		return nil, nil
+	}
+	// 拼接的只有固定条件片段，检索词全部走参数。
+	rows, err := r.db.QueryContext(ctx, `SELECT chunk_id, document_id, content FROM knowledge_chunks WHERE `+
+		strings.Join(alternatives, " OR ")+` ORDER BY document_id, chunk_index`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to match chunks: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		result := &repository.KnowledgeSearchResult{SourceType: "keyword"}
+		if err := rows.Scan(&result.ChunkID, &result.DocumentID, &result.Content); err != nil {
+			return nil, fmt.Errorf("failed to scan match: %w", err)
+		}
+		results = append(results, result)
+	}
+	return results, rows.Err()
 }

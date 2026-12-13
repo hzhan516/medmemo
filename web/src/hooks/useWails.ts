@@ -329,6 +329,10 @@ export function useWails() {
     return await WailsApp.RestoreKnowledgeSnapshot(id)
   }, [])
 
+  const searchKnowledge = useCallback(async (query: string): Promise<main.KnowledgeHitDTO[]> => {
+    return await WailsApp.SearchKnowledge(query)
+  }, [])
+
   const selectKnowledgeFiles = useCallback(async (): Promise<string[]> => {
     return await WailsApp.SelectKnowledgeFiles()
   }, [])
@@ -422,6 +426,7 @@ export function useWails() {
     getModelDownloadSource,
     setModelDownloadSource,
     selectKnowledgeFiles,
+    searchKnowledge,
     createKnowledgeSnapshot,
     deleteKnowledgeSnapshot,
     exportKnowledge,

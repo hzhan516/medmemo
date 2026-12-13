@@ -211,3 +211,5 @@ export function ListKnowledgeSnapshots():Promise<Array<main.KnowledgeSnapshotDTO
 export function RebuildKnowledgeIndex():Promise<number>;
 
 export function RestoreKnowledgeSnapshot(arg1:string):Promise<void>;
+
+export function SearchKnowledge(arg1:string):Promise<Array<main.KnowledgeHitDTO>>;

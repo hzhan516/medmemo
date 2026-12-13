@@ -87,4 +87,10 @@ Recomputes keyword terms and, when the embedding model is enabled, vectors; retu
 
 ---
 
-*Last updated: 2026-12-12*
+### `SearchKnowledge(expression string) ([]KnowledgeHitDTO, error)`
+
+Boolean and phrase search over chunk text, at most 20 hits ranked by BM25. `AND`, `OR`, `NOT` must be upper case; adjacent words mean `AND`; `"a phrase"` matches literally. Precedence is `NOT` > `AND` > `OR` (no parentheses), and every `OR` alternative needs a term without `NOT`. Matching ignores letter case. A malformed expression returns an error containing `invalid search expression`. Chat recall is not affected by this syntax. `KnowledgeHitDTO`: `document_id`, `chunk_id`, `title`, `snippet`.
+
+---
+
+*Last updated: 2026-12-13*

@@ -87,4 +87,10 @@
 
 ---
 
-*最后更新：2026-12-12*
+### `SearchKnowledge(expression string) ([]KnowledgeHitDTO, error)`
+
+对片段正文做布尔与短语检索，按 BM25 排序，最多返回 20 条。`AND`、`OR`、`NOT` 须大写；相邻的词视为 `AND`；`"短语"` 按原文匹配。优先级 `NOT` > `AND` > `OR`（不支持括号），每个 `OR` 分支都要有一个不带 `NOT` 的词。匹配不区分大小写。写法错误时返回包含 `invalid search expression` 的错误。聊天中的召回不受此语法影响。`KnowledgeHitDTO`：`document_id`、`chunk_id`、`title`、`snippet`。
+
+---
+
+*最后更新：2026-12-13*
