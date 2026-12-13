@@ -156,7 +156,7 @@ func (a *WailsApp) GetMemoryByID(factID string) (MemoryItem, error) {
 	return factToMemoryItem(f), nil
 }
 
-// DeleteMemory 删除指定记忆（级联删除关联嵌入）。
+// DeleteMemory 把记忆移入回收站；它立即退出所有读取与召回路径。
 func (a *WailsApp) DeleteMemory(factID string) error {
 	if err := a.requireAuth(); err != nil {
 		return fmt.Errorf("requireAuth failed: %w", err)
@@ -168,7 +168,7 @@ func (a *WailsApp) DeleteMemory(factID string) error {
 		return fmt.Errorf("fact repository not initialized")
 	}
 
-	if err := a.factRepo.Delete(ctx, factID); err != nil {
+	if err := a.discardFact(ctx, factID); err != nil {
 		return fmt.Errorf("failed to delete memory: %w", err)
 	}
 

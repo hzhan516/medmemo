@@ -6,19 +6,21 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Brain, CheckCircle, XCircle, Clock, Search, Trash2, Eye, ShieldCheck, ShieldX } from 'lucide-react'
 import type { main } from '@wails/go/models'
 import { MemoryEditForm } from '@/components/memory/MemoryEditForm'
+import { MemoryTrash } from '@/components/memory/MemoryTrash'
 import { MemoryTrail } from '@/components/memory/MemoryTrail'
 import { factTypeLabel, factTypes } from '@/components/memory/factTypes'
 
 type MemoryItem = main.MemoryItem
 type MemoryStats = main.MemoryStats
 
-type TabKey = 'all' | 'pending' | 'approved' | 'rejected'
+type TabKey = 'all' | 'pending' | 'approved' | 'rejected' | 'trash'
 
 const tabs: { key: TabKey; label: string }[] = [
   { key: 'all', label: '全部' },
   { key: 'pending', label: '待审核' },
   { key: 'approved', label: '已审批' },
   { key: 'rejected', label: '已拒绝' },
+  { key: 'trash', label: '回收站' },
 ]
 
 export function MemoryPage() {
@@ -60,7 +62,7 @@ export function MemoryPage() {
       const data = searchQuery.trim()
         ? await searchMemories(searchQuery.trim())
         : await queryMemories({
-            status: activeTab === 'all' ? '' : activeTab,
+            status: activeTab === 'all' || activeTab === 'trash' ? '' : activeTab,
             fact_type: factType,
             sort_by: sortBy,
             limit: pageSize,
@@ -110,7 +112,7 @@ export function MemoryPage() {
   }
 
   const handleDelete = async (factID: string) => {
-    if (!confirm('确定要删除这条记忆吗？此操作不可恢复。')) return
+    if (!confirm('确定要删除这条记忆吗？30 天内可在回收站恢复。')) return
     // 乐观移除：立即更新本地状态，避免 UI 看起来没刷新
     setItems(prev => prev.filter(item => item.fact_id !== factID))
     setDetail(prev => prev?.fact_id === factID ? null : prev)
@@ -226,7 +228,9 @@ export function MemoryPage() {
       {/* 列表 */}
       <Card className="flex-1 flex flex-col min-h-0">
         <CardContent className="p-0 flex-1 overflow-auto">
-          {loading && items.length === 0 ? (
+          {activeTab === 'trash' ? (
+            <MemoryTrash onChanged={loadStats} />
+          ) : loading && items.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground text-sm">加载中…</div>
           ) : items.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground text-sm">暂无记忆</div>

@@ -478,6 +478,9 @@ export const MockWailsApp = {
     resolveHandler('GetMemoryHistory', async (_i: string) => [])(factID),
   GetMemorySources: (factID: string) =>
     resolveHandler('GetMemorySources', async (_i: string) => [])(factID),
+  GetDeletedMemories: () => resolveHandler('GetDeletedMemories', async () => [])(),
+  RestoreMemory: (factID: string) => resolveHandler('RestoreMemory', async (_i: string) => undefined)(factID),
+  PurgeMemory: (factID: string) => resolveHandler('PurgeMemory', async (_i: string) => undefined)(factID),
   GetMemories: (limit: number, offset: number) =>
     resolveHandler('GetMemories', async (_l: number, _o: number) => [])(limit, offset),
   GetPendingReviews: (limit: number, offset: number) =>

@@ -86,3 +86,28 @@ describe('MemoryPage curation', () => {
     expect(await screen.findByText('72公斤')).toBeInTheDocument()
   })
 })
+
+describe('MemoryPage recycle bin', () => {
+  beforeEach(() => {
+    resetWailsMock()
+  })
+
+  it('lists deleted records and lets the user bring one back', async () => {
+    let deleted = [record]
+    const restored: unknown[] = []
+    setMockHandlers({
+      GetDeletedMemories: async () => deleted,
+      RestoreMemory: async (id: unknown) => {
+        restored.push(id)
+        deleted = []
+      },
+    })
+    render(<MemoryPage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: '回收站' }))
+    await userEvent.click(await screen.findByRole('button', { name: '恢复' }))
+
+    expect(restored).toEqual(['f1'])
+    expect(await screen.findByText('回收站是空的')).toBeInTheDocument()
+  })
+})

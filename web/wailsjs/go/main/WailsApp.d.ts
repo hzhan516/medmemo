@@ -185,3 +185,9 @@ export function GetMemorySources(arg1:string):Promise<Array<main.MemorySource>>;
 export function QueryMemories(arg1:main.MemoryQuery):Promise<Array<main.MemoryItem>>;
 
 export function UpdateMemory(arg1:string,arg2:main.MemoryEdit):Promise<main.MemoryItem>;
+
+export function GetDeletedMemories():Promise<Array<main.MemoryItem>>;
+
+export function PurgeMemory(arg1:string):Promise<void>;
+
+export function RestoreMemory(arg1:string):Promise<void>;

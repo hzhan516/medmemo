@@ -244,3 +244,76 @@ func (a *WailsApp) sourceMessageID(ctx context.Context, convID, content string) 
 	}
 	return ""
 }
+
+// discardFact 优先走回收站；没有回收站能力时退回直接删除。
+func (a *WailsApp) discardFact(ctx context.Context, factID string) error {
+	if a.factCurator == nil {
+		return a.factRepo.Delete(ctx, factID)
+	}
+	return a.factCurator.Trash(ctx, factID, time.Now())
+}
+
+// GetDeletedMemories 返回仍可恢复的记忆，并顺带擦除过期项。
+func (a *WailsApp) GetDeletedMemories() ([]MemoryItem, error) {
+	ctx, cancel, err := a.curationContext()
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+
+	if err := a.factCurator.PurgeTrashBefore(ctx, time.Now().Add(-repository.TrashRetention)); err != nil {
+		return nil, fmt.Errorf("failed to expire deleted memories: %w", err)
+	}
+	facts, err := a.factCurator.ListTrash(ctx, memoryPageMax)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list deleted memories: %w", err)
+	}
+	items := make([]MemoryItem, 0, len(facts))
+	for _, f := range facts {
+		items = append(items, factToMemoryItem(f))
+	}
+	return items, nil
+}
+
+// RestoreMemory 从回收站恢复记忆。
+func (a *WailsApp) RestoreMemory(factID string) error {
+	ctx, cancel, err := a.curationContext()
+	if err != nil {
+		return err
+	}
+	defer cancel()
+
+	if err := a.factCurator.Restore(ctx, factID); err != nil {
+		return fmt.Errorf("failed to restore memory: %w", err)
+	}
+	fact, err := a.factRepo.GetByID(ctx, factID)
+	if err != nil {
+		return fmt.Errorf("failed to read restored memory: %w", err)
+	}
+	a.reindexRevised(ctx, fact)
+	return nil
+}
+
+// PurgeMemory 永久擦除回收站中的记忆。
+func (a *WailsApp) PurgeMemory(factID string) error {
+	ctx, cancel, err := a.curationContext()
+	if err != nil {
+		return err
+	}
+	defer cancel()
+
+	if err := a.factCurator.PurgeTrash(ctx, factID); err != nil {
+		return fmt.Errorf("failed to erase memory: %w", err)
+	}
+	return nil
+}
+
+// expireDeletedMemories 启动时擦除过期项，即使用户从不打开回收站。
+func (a *WailsApp) expireDeletedMemories(ctx context.Context) {
+	if a.factCurator == nil {
+		return
+	}
+	if err := a.factCurator.PurgeTrashBefore(ctx, time.Now().Add(-repository.TrashRetention)); err != nil {
+		fmt.Printf("[memory] failed to expire deleted memories: %v\n", err)
+	}
+}

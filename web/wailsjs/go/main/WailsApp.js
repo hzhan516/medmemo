@@ -361,3 +361,15 @@ export function QueryMemories(arg1) {
 export function UpdateMemory(arg1, arg2) {
   return window['go']['main']['WailsApp']['UpdateMemory'](arg1, arg2);
 }
+
+export function GetDeletedMemories() {
+  return window['go']['main']['WailsApp']['GetDeletedMemories']();
+}
+
+export function PurgeMemory(arg1) {
+  return window['go']['main']['WailsApp']['PurgeMemory'](arg1);
+}
+
+export function RestoreMemory(arg1) {
+  return window['go']['main']['WailsApp']['RestoreMemory'](arg1);
+}

@@ -754,6 +754,36 @@ var migrations = []schemaMigration{
 		BEGIN DELETE FROM fact_versions WHERE fact_id = OLD.fact_id; END;
 		`,
 	},
+	{
+		version: 19,
+		sql: `
+		-- v1.1.10 M05: 删除的记忆保留 30 天，可恢复；回收站与事实表分开，读取路径无需过滤。
+		CREATE TABLE fact_trash (
+			fact_id TEXT PRIMARY KEY,
+			subject TEXT NOT NULL,
+			predicate TEXT NOT NULL,
+			object TEXT NOT NULL,
+			confidence REAL NOT NULL,
+			source_msg_ids TEXT NOT NULL,
+			status TEXT,
+			is_sensitive INTEGER,
+			scored_at INTEGER,
+			reviewed_at INTEGER,
+			created_at INTEGER NOT NULL,
+			observed_at INTEGER,
+			fact_type TEXT NOT NULL,
+			deleted_at INTEGER NOT NULL
+		);
+		DROP TRIGGER fact_versions_erase;
+		-- 旧版本随记录一起保留，记录彻底消失时才擦除。
+		CREATE TRIGGER fact_versions_erase AFTER DELETE ON extracted_facts
+		WHEN NOT EXISTS (SELECT 1 FROM fact_trash WHERE fact_id = OLD.fact_id)
+		BEGIN DELETE FROM fact_versions WHERE fact_id = OLD.fact_id; END;
+		CREATE TRIGGER fact_trash_erase AFTER DELETE ON fact_trash
+		WHEN NOT EXISTS (SELECT 1 FROM extracted_facts WHERE fact_id = OLD.fact_id)
+		BEGIN DELETE FROM fact_versions WHERE fact_id = OLD.fact_id; END;
+		`,
+	},
 }
 
 // applyMigrationsUpTo 将 schema 迁移应用到指定目标版本（含），供测试构造历史版本 fixture

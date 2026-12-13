@@ -100,3 +100,25 @@ func TestSourceMessageID_FindsTheUserTurnThatIsBeingExtracted(t *testing.T) {
 	assert.Equal(t, user.MessageID, app.sourceMessageID(context.Background(), "c1", "我体重70公斤"))
 	assert.Empty(t, app.sourceMessageID(context.Background(), "c1", "别的话"))
 }
+
+func TestDeleteMemory_CanBeUndoneFromTheTrash(t *testing.T) {
+	app, repo := curationApp(t)
+	require.NoError(t, repo.Save(context.Background(), &entity.ExtractedFact{
+		FactID: "f1", Subject: "用户", Predicate: "体重是", Object: "70公斤",
+		Confidence: 0.9, Status: entity.FactStatusApproved, CreatedAt: time.Now(),
+	}))
+
+	require.NoError(t, app.DeleteMemory("f1"))
+	deleted, err := app.GetDeletedMemories()
+	require.NoError(t, err)
+	require.Len(t, deleted, 1)
+
+	require.NoError(t, app.RestoreMemory("f1"))
+	got, err := app.GetMemoryByID("f1")
+	require.NoError(t, err)
+	assert.Equal(t, "70公斤", got.Object)
+
+	require.NoError(t, app.DeleteMemory("f1"))
+	require.NoError(t, app.PurgeMemory("f1"))
+	assert.Error(t, app.RestoreMemory("f1"))
+}
