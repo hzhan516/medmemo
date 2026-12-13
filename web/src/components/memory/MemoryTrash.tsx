@@ -43,14 +43,14 @@ export function MemoryTrash({ onChanged }: Props) {
   }
 
   const changeDays = (next: number) => {
-    if (next < days && !confirm(`超过 ${next} 天的已删除记忆和数据库备份会被永久删除，无法找回。确定缩短吗？`)) return
+    if (next < days && !confirm(`超过 ${next} 天的已删除记忆、知识库快照和数据库备份会被永久删除，无法找回。确定缩短吗？`)) return
     run(() => setMemoryTrashDays(next))
   }
 
   return (
     <div className="p-4 text-sm">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <p>删除的记忆不会再被 AI 读取，{days} 天后永久删除，升级时生成的数据库备份也按此期限删除。</p>
+        <p>删除的记忆不会再被 AI 读取，{days} 天后永久删除，知识库快照和升级时生成的数据库备份也按此期限删除。</p>
         <label className="flex items-center gap-1">
           保留时间
           <select

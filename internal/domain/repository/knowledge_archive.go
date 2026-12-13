@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 )
@@ -18,5 +19,7 @@ type KnowledgeArchiveRepository interface {
 	ListSnapshots(ctx context.Context) ([]entity.KnowledgeSnapshot, error)
 	LoadSnapshot(ctx context.Context, id string) ([]byte, error)
 	DeleteSnapshot(ctx context.Context, id string) error
+	// PurgeSnapshotsBefore 删除早于 cutoff 的历史版本。
+	PurgeSnapshotsBefore(ctx context.Context, cutoff time.Time) error
 	ListPendingImportJobs(ctx context.Context) ([]*entity.KnowledgeImportJob, error)
 }

@@ -324,12 +324,17 @@ func (a *WailsApp) expireDeletedMemories(ctx context.Context) {
 	}
 }
 
-// sweepExpiredData 回收站与数据库副本共用一个保留期，避免副本让已删除内容长期滞留。
+// sweepExpiredData 回收站、知识库快照与数据库副本共用一个保留期，避免副本让已删除内容长期滞留。
 func (a *WailsApp) sweepExpiredData(ctx context.Context) {
 	cutoff := a.trashCutoff()
 	if a.factCurator != nil {
 		if err := a.factCurator.PurgeTrashBefore(ctx, cutoff); err != nil {
 			fmt.Printf("[memory] failed to expire deleted memories: %v\n", err)
+		}
+	}
+	if a.knowledgeMaintenance != nil {
+		if err := a.knowledgeMaintenance.PurgeSnapshotsBefore(ctx, cutoff); err != nil {
+			fmt.Printf("[knowledge] failed to expire snapshots: %v\n", err)
 		}
 	}
 	if a.purgeBackups != nil {

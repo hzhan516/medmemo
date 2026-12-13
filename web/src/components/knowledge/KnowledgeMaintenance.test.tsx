@@ -9,6 +9,13 @@ const snapshot = { id: 's1', note: '第一版', documents: 3, created_at: 1_760_
 describe('KnowledgeMaintenance', () => {
   beforeEach(() => resetWailsMock())
 
+  it('says when snapshots are deleted', async () => {
+    setMockHandlers({ GetMemoryTrashDays: async () => 7 })
+    render(<KnowledgeMaintenance onChanged={() => {}} />)
+
+    expect(await screen.findByText(/快照 7 天后自动删除/)).toBeInTheDocument()
+  })
+
   it('restores a snapshot only after a second click and then reports the change', async () => {
     const restored: unknown[] = []
     let changed = 0

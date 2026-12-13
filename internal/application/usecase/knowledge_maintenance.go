@@ -105,6 +105,11 @@ func (m *KnowledgeMaintenance) DeleteSnapshot(ctx context.Context, id string) er
 	return m.repo.DeleteSnapshot(ctx, id)
 }
 
+// PurgeSnapshotsBefore 删除早于 cutoff 的历史版本，避免快照让已删除内容长期滞留。
+func (m *KnowledgeMaintenance) PurgeSnapshotsBefore(ctx context.Context, cutoff time.Time) error {
+	return m.repo.PurgeSnapshotsBefore(ctx, cutoff)
+}
+
 // Restore 用历史版本替换当前知识库，替换前自动保存当前状态。
 func (m *KnowledgeMaintenance) Restore(ctx context.Context, id string) error {
 	m.mu.Lock()

@@ -11,7 +11,8 @@ interface Props {
 /** 知识库导出、历史版本和索引重建。 */
 export function KnowledgeMaintenance({ onChanged }: Props) {
   const wails = useWails()
-  const { listKnowledgeSnapshots } = wails
+  const { listKnowledgeSnapshots, getMemoryTrashDays } = wails
+  const [retentionDays, setRetentionDays] = useState(30)
   const [snapshots, setSnapshots] = useState<main.KnowledgeSnapshotDTO[]>([])
   const [note, setNote] = useState('')
   const [confirming, setConfirming] = useState('')
@@ -29,6 +30,12 @@ export function KnowledgeMaintenance({ onChanged }: Props) {
   useEffect(() => {
     reload()
   }, [reload])
+
+  useEffect(() => {
+    getMemoryTrashDays()
+      .then((days) => { if (days) setRetentionDays(days) })
+      .catch((err) => setMessage(`操作失败：${String(err)}`))
+  }, [getMemoryTrashDays])
 
   const run = async (action: () => Promise<string>) => {
     setBusy(true)
@@ -80,7 +87,8 @@ export function KnowledgeMaintenance({ onChanged }: Props) {
           <Button variant="outline" size="sm" disabled={busy} onClick={save}>保存快照</Button>
         </div>
         <p className="text-xs text-gray-500">
-          导出文件不加密，请妥善保管。快照保存当时的全部文档：之后删除文档，快照里仍然保留，删除快照才会清除。
+          导出文件不加密，请妥善保管。快照 {retentionDays} 天后自动删除（与记忆回收站同一保留时间）；
+          在此之前，之后删除的文档仍保留在快照中，删除快照可立即清除。
         </p>
         {message && <p role="status">{message}</p>}
         {snapshots.length > 0 && (

@@ -71,7 +71,7 @@
 
 ### `CreateKnowledgeSnapshot(note string) (KnowledgeSnapshotDTO, error)` · `ListKnowledgeSnapshots()` · `DeleteKnowledgeSnapshot(id string) error`
 
-快照与导出内容相同，存放在加密数据库内。之后删除的文档仍保留在快照中，删除快照才会清除。`KnowledgeSnapshotDTO`：`id`、`note`、`documents`（篇数）、`created_at`（毫秒）。
+快照与导出内容相同，存放在加密数据库内。之后删除的文档仍保留在快照中，直到删除快照或快照过期：超过记忆回收站保留期（默认 30 天）的快照会自动删除。`KnowledgeSnapshotDTO`：`id`、`note`、`documents`（篇数）、`created_at`（毫秒）。
 
 ---
 

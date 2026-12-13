@@ -71,7 +71,7 @@ Asks where to save, then writes every document, chunk and vector as JSON (`forma
 
 ### `CreateKnowledgeSnapshot(note string) (KnowledgeSnapshotDTO, error)` · `ListKnowledgeSnapshots()` · `DeleteKnowledgeSnapshot(id string) error`
 
-A snapshot is the same content as an export, stored inside the encrypted database. It keeps documents deleted later, until the snapshot itself is deleted. `KnowledgeSnapshotDTO`: `id`, `note`, `documents` (count), `created_at` (ms).
+A snapshot is the same content as an export, stored inside the encrypted database. It keeps documents deleted later, until the snapshot is deleted or expires: snapshots are removed after the memory recycle bin retention period (default 30 days). `KnowledgeSnapshotDTO`: `id`, `note`, `documents` (count), `created_at` (ms).
 
 ---
 

@@ -306,3 +306,11 @@ func (r *KnowledgeRepoSQLite) DeleteSnapshot(ctx context.Context, id string) err
 	}
 	return nil
 }
+
+// PurgeSnapshotsBefore 删除早于 cutoff 的历史版本。
+func (r *KnowledgeRepoSQLite) PurgeSnapshotsBefore(ctx context.Context, cutoff time.Time) error {
+	if _, err := r.db.ExecContext(ctx, `DELETE FROM knowledge_snapshots WHERE created_at < ?`, cutoff.UnixNano()); err != nil {
+		return fmt.Errorf("failed to expire snapshots: %w", err)
+	}
+	return nil
+}

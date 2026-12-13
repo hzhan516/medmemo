@@ -19,6 +19,7 @@ import (
 	"github.com/hzhan516/medmemo/internal/application/usecase"
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 	"github.com/hzhan516/medmemo/internal/infrastructure/database"
+	"github.com/hzhan516/medmemo/pkg/models"
 )
 
 // versionedEmbedder returns a vector that identifies the model version that made it.
@@ -285,4 +286,21 @@ func TestExportKnowledge_KeepsTheOldFileWhenTheFolderIsUnwritable(t *testing.T) 
 	err := app.exportKnowledgeTo(context.Background(), filepath.Join(t.TempDir(), "missing", "out.json"))
 
 	assert.ErrorContains(t, err, "create export file")
+}
+
+func TestSweepExpiredData_RemovesSnapshotsPastTheTrashRetention(t *testing.T) {
+	app, _ := archiveApp(t)
+	app.config = &models.AppConfig{MemoryTrashDays: 7}
+	repo := app.knowledgeRepo.(*repository.KnowledgeRepoSQLite)
+	for id, age := range map[string]int{"expired": 8, "kept": 6} {
+		require.NoError(t, repo.SaveSnapshot(context.Background(),
+			entity.KnowledgeSnapshot{ID: id, CreatedAt: time.Now().AddDate(0, 0, -age)}, []byte("x")))
+	}
+
+	app.sweepExpiredData(context.Background())
+
+	list, err := app.ListKnowledgeSnapshots()
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, "kept", list[0].ID)
 }
