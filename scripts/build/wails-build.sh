@@ -8,6 +8,9 @@ export VERSION="${2:-dev}"
 
 ./scripts/build/build-frontend.sh
 
+# 脱敏依赖的 NER 模型随安装包分发，所有平台都要在打包前就位。
+./scripts/build/download-model.sh
+
 # SQLCipher 默认按整秒做锁忙等待，需开启 usleep，否则并发写报 database is locked。
 export CGO_CFLAGS="${CGO_CFLAGS:--O2 -g} -DHAVE_USLEEP=1"
 

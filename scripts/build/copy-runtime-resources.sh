@@ -13,9 +13,13 @@ if [ -d resources/rules ]; then
   cp -R resources/rules "$RESOURCE_ROOT/"
 fi
 
-if [ -d resources/models ]; then
-  cp -R resources/models "$RESOURCE_ROOT/"
+# 缺少 NER 模型时脱敏会静默退化为纯规则，因此打包必须失败。
+if [ ! -f resources/models/distilbert-ner/model.onnx ]; then
+  echo "Error: NER model missing; run scripts/build/download-model.sh first" >&2
+  exit 1
 fi
+mkdir -p "$RESOURCE_ROOT/models"
+cp -R resources/models/distilbert-ner "$RESOURCE_ROOT/models/"
 
 if [ -d "resources/lib/${PLATFORM}" ]; then
   mkdir -p "$RESOURCE_ROOT/lib/${PLATFORM}"

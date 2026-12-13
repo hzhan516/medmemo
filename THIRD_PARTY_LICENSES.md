@@ -438,3 +438,11 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | zustand | 5.0.13 | MIT | https://github.com/pmndrs/zustand |
 | zwitch | 2.0.4 | MIT | https://github.com/wooorm/zwitch |
 
+
+## Bundled and Downloadable Models
+
+| Model | Distribution | License |
+|-------|--------------|---------|
+| Davlan/distilbert-base-multilingual-cased-ner-hrl | Bundled in installers | AFL-3.0 |
+| BAAI/bge-small-zh-v1.5 | Downloaded when enabled | MIT |
+| cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 | Downloaded when enabled | Apache-2.0 |

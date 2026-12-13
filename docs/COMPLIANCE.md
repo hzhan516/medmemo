@@ -34,7 +34,7 @@
 ```
 User Input
   → L1 Rule-Based De-Identification Engine (<1ms, <1MB)
-    → L2 NER De-Identification Model (20-50ms, ~50MB int8 quantized)
+    → L2 NER De-Identification Model (20-50ms, ~135MB int8 quantized, bundled in installers)
       → Safe Text Output
 ```
 

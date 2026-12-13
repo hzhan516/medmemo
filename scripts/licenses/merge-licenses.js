@@ -12,6 +12,16 @@ function toChinese(markdown) {
         .replace('](./LICENSE)', '](../../../LICENSE)');
 }
 
+// 模型不在任何包管理器清单中，需在此维护。
+const MODEL_SECTION = `## Bundled and Downloadable Models
+
+| Model | Distribution | License |
+|-------|--------------|---------|
+| Davlan/distilbert-base-multilingual-cased-ner-hrl | Bundled in installers | AFL-3.0 |
+| BAAI/bge-small-zh-v1.5 | Downloaded when enabled | MIT |
+| cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 | Downloaded when enabled | Apache-2.0 |
+`;
+
 function main() {
     const introPath = path.join(scriptsDir, 'intro.md');
     if (!fs.existsSync(introPath)) {
@@ -35,7 +45,7 @@ function main() {
     const goTable = fs.readFileSync(goTablePath, 'utf-8');
     const nodeTable = fs.readFileSync(nodeTablePath, 'utf-8');
 
-const output = `${intro}\n## Go Dependencies\n\n| Package | Version | License |\n|---------|---------|---------|\n${goTable}\n## Node.js Dependencies\n\n${nodeTable}\n`;
+const output = `${intro}\n## Go Dependencies\n\n| Package | Version | License |\n|---------|---------|---------|\n${goTable}\n## Node.js Dependencies\n\n${nodeTable}\n\n${MODEL_SECTION}`;
 
     fs.writeFileSync(path.join(root, 'THIRD_PARTY_LICENSES.md'), output);
     fs.writeFileSync(path.join(root, 'docs', 'i18n', 'zh-Hans-CN', 'THIRD_PARTY_LICENSES.md'), toChinese(output));

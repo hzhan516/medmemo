@@ -24,6 +24,14 @@ verify_binary() {
     echo "OK: $bin contains embedded frontend assets"
 }
 
+verify_ner_model() {
+    if [ ! -f "$1/models/distilbert-ner/model.onnx" ]; then
+        echo "ERROR: NER model not packaged under $1"
+        exit 1
+    fi
+    echo "OK: NER model packaged under $1"
+}
+
 case "$PLATFORM" in
   linux)
     verify_binary "build/bin/MedMemo"
@@ -31,6 +39,7 @@ case "$PLATFORM" in
       chmod +x build/bin/MedMemo-x86_64.AppImage
       ./build/bin/MedMemo-x86_64.AppImage --appimage-extract >/dev/null 2>&1
       verify_binary "squashfs-root/usr/bin/MedMemo"
+      verify_ner_model "squashfs-root/usr/bin/resources"
       rm -rf squashfs-root
     fi
     ;;
@@ -42,6 +51,7 @@ case "$PLATFORM" in
       exit 1
     fi
     echo "OK: $INSTALLER exists"
+    verify_ner_model "build/bin/resources"
     ;;
   darwin|darwin-amd64|darwin-arm64)
     ARCH="${2:-}"
@@ -59,6 +69,7 @@ case "$PLATFORM" in
       exit 1
     fi
     verify_binary "build/bin/MedMemo.app/Contents/MacOS/MedMemo"
+    verify_ner_model "build/bin/MedMemo.app/Contents/Resources/resources"
     ;;
   *)
     echo "Unsupported platform: $PLATFORM"
