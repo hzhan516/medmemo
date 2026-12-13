@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -13,9 +14,20 @@ import (
 	"github.com/hzhan516/medmemo/internal/infrastructure/database"
 )
 
+type memoryKeyStore map[string][]byte
+
+func (m memoryKeyStore) Get(key string) ([]byte, error) {
+	if v, ok := m[key]; ok {
+		return v, nil
+	}
+	return nil, os.ErrNotExist
+}
+func (m memoryKeyStore) Set(key string, value []byte) error { m[key] = value; return nil }
+func (m memoryKeyStore) Delete(key string) error            { delete(m, key); return nil }
+
 func curationApp(t *testing.T) (*WailsApp, *repository.FactRepoSQLite) {
 	t.Helper()
-	connector, err := database.NewSQLiteConnector(t.TempDir())
+	connector, err := database.NewSQLCipherConnector(t.TempDir(), memoryKeyStore{})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, connector.Close()) })
 	require.NoError(t, connector.Migrate(context.Background()))
@@ -87,7 +99,7 @@ func TestQueryMemories_FiltersByTypeAndStatus(t *testing.T) {
 }
 
 func TestSourceMessageID_FindsTheUserTurnThatIsBeingExtracted(t *testing.T) {
-	connector, err := database.NewSQLiteConnector(t.TempDir())
+	connector, err := database.NewSQLCipherConnector(t.TempDir(), memoryKeyStore{})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, connector.Close()) })
 	require.NoError(t, connector.Migrate(context.Background()))

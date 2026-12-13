@@ -14,7 +14,7 @@ import (
 func setupFactTestDB(t *testing.T) (*FactRepoSQLite, func()) {
 	t.Helper()
 	tmpDir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(tmpDir)
+	connector, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 
 	ctx := context.Background()
@@ -227,7 +227,7 @@ func TestFactRepo_FindBySession(t *testing.T) {
 
 func TestFactRepo_FindBySession_WithData(t *testing.T) {
 	tmpDir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(tmpDir)
+	connector, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	defer func() { _ = connector.Close() }()
 
@@ -313,7 +313,7 @@ func TestFactRepo_ListByStatus_Empty(t *testing.T) {
 
 func TestFactRepo_Delete_DeletesEmbedding(t *testing.T) {
 	tmpDir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(tmpDir)
+	connector, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	defer func() { _ = connector.Close() }()
 
@@ -356,7 +356,7 @@ func TestFactRepo_Delete_DeletesEmbedding(t *testing.T) {
 // TestFactRepo_FindLatestApprovedByPredicates 验证按 predicate 列表查询最新已审批事实。
 func TestFactRepo_FindLatestApprovedByPredicates(t *testing.T) {
 	tmpDir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(tmpDir)
+	connector, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	defer func() { _ = connector.Close() }()
 
@@ -403,7 +403,7 @@ func TestFactRepo_FindLatestApprovedByPredicates(t *testing.T) {
 // TestFactRepo_FindLatestApprovedByPredicates_MultiPredicate 验证多 predicate 查询。
 func TestFactRepo_FindLatestApprovedByPredicates_MultiPredicate(t *testing.T) {
 	tmpDir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(tmpDir)
+	connector, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	defer func() { _ = connector.Close() }()
 

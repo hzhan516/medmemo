@@ -15,7 +15,7 @@ import (
 
 func TestSubmitExtraction_PersistsJobAndReportsItAsFailedWhenDead(t *testing.T) {
 	ctx := context.Background()
-	connector, err := database.NewSQLiteConnector(t.TempDir())
+	connector, err := database.NewSQLCipherConnector(t.TempDir(), memoryKeyStore{})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, connector.Close()) })
 	require.NoError(t, connector.Migrate(ctx))

@@ -15,9 +15,8 @@ var _ domainRepo.ExtractionJobRepository = (*FactRepoSQLite)(nil)
 // AddExtractionJob 登记任务；相同 job_id 忽略。
 func (r *FactRepoSQLite) AddExtractionJob(ctx context.Context, job entity.ExtractionJob) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO extraction_jobs (job_id, conversation_id, content, provider_id, source_msg_id, attempts, dead, last_error, created_at, next_attempt_at)
+		INSERT OR IGNORE INTO extraction_jobs (job_id, conversation_id, content, provider_id, source_msg_id, attempts, dead, last_error, created_at, next_attempt_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(job_id) DO NOTHING
 	`, job.JobID, job.ConversationID, job.Content, job.ProviderID, job.SourceMsgID, job.Attempts, boolToInt(job.Dead), job.LastError,
 		job.CreatedAt.UnixMilli(), job.NextAttemptAt.UnixMilli())
 	if err != nil {

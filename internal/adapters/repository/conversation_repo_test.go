@@ -16,22 +16,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func setupTestConnector(t *testing.T) *database.SQLiteConnector {
+// testKeyStore 在重开数据库的用例间共享密钥。
+var testKeyStore = &accuracyMockSecretStore{data: map[string][]byte{}}
+
+// 仓储测试必须跑在发布版使用的 SQLCipher 引擎上：它比 modernc 旧，缺少 UPSERT 与 JSON 函数。
+func setupTestConnector(t *testing.T) *database.SQLCipherConnector {
 	t.Helper()
-	tmpDir := t.TempDir()
-	conn, err := database.NewSQLiteConnector(tmpDir)
+	conn, err := database.NewSQLCipherConnector(t.TempDir(), testKeyStore)
 	require.NoError(t, err)
-	require.NotNil(t, conn)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	require.NoError(t, conn.Migrate(ctx))
-
-	t.Cleanup(func() {
-		_ = conn.Close()
-	})
+	require.NoError(t, conn.Migrate(context.Background()))
+	t.Cleanup(func() { _ = conn.Close() })
 	return conn
 }
+
 
 func TestConversationRepo_SaveAndGet(t *testing.T) {
 	conn := setupTestConnector(t)
@@ -152,7 +149,7 @@ func TestConversationRepo_Save_UpdatesExisting(t *testing.T) {
 // TestConversationRepo_DataDir_Persistence 验证磁盘持久化（非内存）。
 func TestConversationRepo_DataDir_Persistence(t *testing.T) {
 	tmpDir := t.TempDir()
-	conn, err := database.NewSQLiteConnector(tmpDir)
+	conn, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	ctx := context.Background()
 
@@ -171,7 +168,7 @@ func TestConversationRepo_DataDir_Persistence(t *testing.T) {
 	require.NoError(t, conn.Close())
 
 	// 重新打开同一文件，验证数据仍在
-	conn2, err := database.NewSQLiteConnector(tmpDir)
+	conn2, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	require.NoError(t, conn2.Migrate(ctx))
 	repo2 := NewConversationRepoSQLite(conn2)
