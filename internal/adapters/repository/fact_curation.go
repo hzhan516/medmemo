@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/hzhan516/medmemo/internal/domain/entity"
@@ -89,20 +91,36 @@ func (r *FactRepoSQLite) Versions(ctx context.Context, factID string) ([]entity.
 }
 
 // Sources 返回产生该事实的用户原话，已删除对话中的内容不返回。
+// 内置 SQLCipher 没有 JSON 函数，来源 ID 只能在应用层展开。
 func (r *FactRepoSQLite) Sources(ctx context.Context, factID string) ([]entity.FactSource, error) {
+	fact, err := r.GetByID(ctx, factID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get fact: %w", err)
+	}
+	if len(fact.SourceMsgIDs) == 0 {
+		return nil, nil
+	}
+	args := make([]any, len(fact.SourceMsgIDs))
+	for i, id := range fact.SourceMsgIDs {
+		args[i] = id
+	}
+	// 拼接的只有占位符，ID 本身走参数绑定。
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT d.session_id, d.content, d.timestamp
-		FROM extracted_facts f, json_each(f.source_msg_ids) s
-		JOIN raw_dialogues d ON d.message_id = s.value
+		FROM raw_dialogues d
 		JOIN conversations c ON c.id = d.session_id AND c.deleted_at IS NULL
-		WHERE f.fact_id = ?
+		WHERE d.message_id IN (`+placeholders+`)
 		ORDER BY d.timestamp
-	`, factID)
+	`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list fact sources: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
+	return scanFactSources(rows)
+}
 
+func scanFactSources(rows *sql.Rows) ([]entity.FactSource, error) {
 	var sources []entity.FactSource
 	for rows.Next() {
 		var s entity.FactSource
