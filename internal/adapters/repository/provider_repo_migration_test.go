@@ -136,7 +136,7 @@ func TestProviderRepo_ReadAfterUpgrade_FromPlaintextV13(t *testing.T) {
 
 	var version int
 	require.NoError(t, conn.DB().QueryRowContext(ctx, "PRAGMA user_version").Scan(&version))
-	require.Equal(t, 21, version)
+	require.Equal(t, 22, version)
 
 	// 直接查询底层 DB 验证 provider_type / models 已按默认值补齐。
 	var providerType, modelsJSON string
@@ -156,6 +156,17 @@ func TestProviderRepo_ReadAfterUpgrade_FromPlaintextV13(t *testing.T) {
 // 完整迁移历史由 database 包测试覆盖，此处不重复全部知识库表。
 const v13SchemaFixture = `
 PRAGMA user_version = 13;
+
+-- 后续迁移给知识库表加索引，fixture 需要包含它们。
+CREATE TABLE IF NOT EXISTS knowledge_chunks (
+	chunk_id TEXT PRIMARY KEY,
+	token_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS knowledge_terms (
+	term TEXT NOT NULL,
+	chunk_id TEXT NOT NULL,
+	tf INTEGER NOT NULL DEFAULT 0
+);
 
 -- 后续迁移给导入任务表加列，fixture 需要包含它。
 CREATE TABLE IF NOT EXISTS knowledge_import_jobs (

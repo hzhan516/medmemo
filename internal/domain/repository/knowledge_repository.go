@@ -32,8 +32,8 @@ type KnowledgeRepository interface {
 	SaveTerms(ctx context.Context, chunkID, documentID string, termFreq map[string]int) error
 	// SearchKeyword 基于 BM25-like 评分执行关键词检索，返回按得分降序排列的结果。
 	SearchKeyword(ctx context.Context, terms []string, limit int) ([]*KnowledgeSearchResult, error)
-	// MatchChunks 返回满足布尔/短语条件的片段，不排序。
-	MatchChunks(ctx context.Context, query entity.KnowledgeQuery) ([]*KnowledgeSearchResult, error)
+	// MatchChunks 返回满足布尔/短语条件的片段，按 rankTerms 的 BM25 分数排序。
+	MatchChunks(ctx context.Context, query entity.KnowledgeQuery, rankTerms []string, limit int) ([]*KnowledgeSearchResult, error)
 	// SaveEmbedding 保存片段向量。
 	SaveEmbedding(ctx context.Context, chunkID, modelVersion string, dimension int, embedding []float32) error
 	// SearchVector 基于向量相似度检索。

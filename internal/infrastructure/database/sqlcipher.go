@@ -842,6 +842,15 @@ var migrations = []schemaMigration{
 		);
 		`,
 	},
+	{
+		version: 22,
+		sql: `
+		-- v1.1.10: 覆盖索引让关键词排序不必读取片段正文。
+		CREATE INDEX IF NOT EXISTS idx_knowledge_terms_score ON knowledge_terms(term, chunk_id, tf);
+		CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_length ON knowledge_chunks(chunk_id, token_count);
+		DROP INDEX IF EXISTS idx_knowledge_terms_term;
+		`,
+	},
 }
 
 // applyMigrationsUpTo 将 schema 迁移应用到指定目标版本（含），供测试构造历史版本 fixture

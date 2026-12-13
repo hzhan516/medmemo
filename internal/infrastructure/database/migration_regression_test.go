@@ -107,7 +107,7 @@ func TestMigrate_Upgrade_FromV11_ToV15(t *testing.T) {
 
 	var version int
 	require.NoError(t, db.QueryRow("PRAGMA user_version").Scan(&version))
-	assert.Equal(t, 21, version)
+	assert.Equal(t, 22, version)
 
 	assertTableColumnExists(t, db, "providers", "provider_type")
 	assertTableColumnExists(t, db, "providers", "models")
@@ -126,7 +126,7 @@ func TestMigrate_Upgrade_FromV13_ToV15(t *testing.T) {
 
 	var version int
 	require.NoError(t, db.QueryRow("PRAGMA user_version").Scan(&version))
-	assert.Equal(t, 21, version)
+	assert.Equal(t, 22, version)
 
 	assertTableExists(t, db, "knowledge_documents")
 	assertTableExists(t, db, "knowledge_embeddings")
@@ -180,7 +180,7 @@ func TestMigrate_Upgrade_Idempotent(t *testing.T) {
 
 	var version int
 	require.NoError(t, db.QueryRow("PRAGMA user_version").Scan(&version))
-	assert.Equal(t, 21, version)
+	assert.Equal(t, 22, version)
 
 	var count int
 	require.NoError(t, db.QueryRow("SELECT count(*) FROM conversations").Scan(&count))

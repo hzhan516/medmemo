@@ -13,6 +13,8 @@ import (
 )
 
 const (
+	maxGramRunes = 3 // Tokenize 为汉字生成二元和三元词项
+
 	opAnd = "AND"
 	opOr  = "OR"
 	opNot = "NOT"
@@ -51,9 +53,31 @@ func scanKnowledgeQuery(expression string) ([]queryToken, error) {
 	return tokens, nil
 }
 
+// queryTerm 标注检索词能否借助词项索引。只有连续汉字可以：
+// 英文按整词索引，而匹配语义是子串。
+func (t *KnowledgeTokenizer) queryTerm(text string) entity.KnowledgeTerm {
+	term := entity.KnowledgeTerm{Text: strings.ToLower(text)}
+	runes := []rune(term.Text)
+	for _, r := range runes {
+		if !isCJK(r) {
+			return term
+		}
+	}
+	grams := t.Tokenize(term.Text)
+	if _, indexed := grams[term.Text]; indexed && len(runes) <= maxGramRunes {
+		term.Grams, term.Exact = []string{term.Text}, true
+		return term
+	}
+	for gram := range grams {
+		term.Grams = append(term.Grams, gram)
+	}
+	sort.Strings(term.Grams)
+	return term
+}
+
 // ParseKnowledgeQuery 解析检索式。优先级 NOT > AND > OR，相邻词视为 AND。
 // ponytail: 不支持括号；需要嵌套分组时再换成递归下降解析。
-func ParseKnowledgeQuery(expression string) (entity.KnowledgeQuery, error) {
+func (t *KnowledgeTokenizer) ParseKnowledgeQuery(expression string) (entity.KnowledgeQuery, error) {
 	tokens, err := scanKnowledgeQuery(expression)
 	if err != nil {
 		return nil, err
@@ -77,7 +101,7 @@ func ParseKnowledgeQuery(expression string) (entity.KnowledgeQuery, error) {
 			}
 			needOperand = true
 		default:
-			term := strings.ToLower(token.text)
+			term := t.queryTerm(token.text)
 			if negated {
 				clause.MustNot = append(clause.MustNot, term)
 			} else {
@@ -100,37 +124,19 @@ func ParseKnowledgeQuery(expression string) (entity.KnowledgeQuery, error) {
 
 // SearchExpression 按布尔/短语检索式查找片段，按 BM25 相关度排序。
 func (s *KnowledgeSearchService) SearchExpression(ctx context.Context, expression string, limit int) ([]*repository.KnowledgeSearchResult, error) {
-	query, err := ParseKnowledgeQuery(expression)
+	query, err := s.tokenizer.ParseKnowledgeQuery(expression)
 	if err != nil {
 		return nil, err
 	}
-	matched, err := s.repo.MatchChunks(ctx, query)
+	var positive []string
+	for _, clause := range query {
+		for _, term := range clause.Must {
+			positive = append(positive, term.Text)
+		}
+	}
+	matched, err := s.repo.MatchChunks(ctx, query, tokenizeToSlice(s.tokenizer, strings.Join(positive, " ")), limit)
 	if err != nil {
 		return nil, fmt.Errorf("boolean search failed: %w", err)
 	}
-	if err := s.scoreMatches(ctx, query, matched); err != nil {
-		return nil, err
-	}
-	sort.SliceStable(matched, func(i, j int) bool { return matched[i].Score > matched[j].Score })
-	return matched[:min(limit, len(matched))], nil
-}
-
-// scoreMatches 复用词项索引的 BM25 分数；单字等未入索引的词保持 0 分。
-func (s *KnowledgeSearchService) scoreMatches(ctx context.Context, query entity.KnowledgeQuery, matched []*repository.KnowledgeSearchResult) error {
-	var positive []string
-	for _, clause := range query {
-		positive = append(positive, clause.Must...)
-	}
-	scored, err := s.SearchKeyword(ctx, strings.Join(positive, " "), 0)
-	if err != nil {
-		return fmt.Errorf("failed to rank matches: %w", err)
-	}
-	scores := make(map[string]float64, len(scored))
-	for _, r := range scored {
-		scores[r.ChunkID] = r.Score
-	}
-	for _, r := range matched {
-		r.Score = scores[r.ChunkID]
-	}
-	return nil
+	return matched, nil
 }
