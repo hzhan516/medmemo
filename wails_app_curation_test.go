@@ -11,7 +11,6 @@ import (
 
 	"github.com/hzhan516/medmemo/internal/adapters/repository"
 	"github.com/hzhan516/medmemo/internal/domain/entity"
-	"github.com/hzhan516/medmemo/internal/infrastructure/config"
 	"github.com/hzhan516/medmemo/internal/infrastructure/database"
 	"github.com/hzhan516/medmemo/pkg/models"
 )
@@ -159,20 +158,4 @@ func TestMemoryTrashDays_DecideWhenDeletedRecordsAreErased(t *testing.T) {
 	for _, days := range []int{0, 366} {
 		assert.Error(t, app.SetMemoryTrashDays(days), "%d", days)
 	}
-}
-
-func TestMemoryRecallLimit_IsValidatedAndKept(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	app, _ := curationApp(t)
-
-	assert.Equal(t, 3, app.GetMemoryRecallLimit())
-	require.NoError(t, app.SetMemoryRecallLimit(2))
-	assert.Equal(t, 2, app.GetMemoryRecallLimit())
-	for _, limit := range []int{0, 4} {
-		assert.Error(t, app.SetMemoryRecallLimit(limit), "%d", limit)
-	}
-
-	cfg, err := config.NewLoader("", models.ChannelBeta).Load()
-	require.NoError(t, err)
-	assert.Equal(t, 2, cfg.MemoryRecallLimit, "the choice survives a restart")
 }

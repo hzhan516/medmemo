@@ -76,10 +76,6 @@ Enables or disables global memory injection for chat prompt assembly.
 
 Overrides memory injection for a specific conversation session.
 
-### `GetMemoryRecallLimit() int` / `SetMemoryRecallLimit(limit int) error`
-
-How many memories are added to each chat turn: 1 to 3, default 3, saved as `memory_recall_limit`. Approved allergy records are always included on top of this number.
-
 ---
 
-*Last updated: 2026-12-13*
+*Last updated: 2026-07-09*

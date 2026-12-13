@@ -150,13 +150,11 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `GetMemories` | `(limit int, offset int) ([]MemoryItem, error)` | GetMemories 按创建时间倒序分页获取记忆，包含已审批、待审核与已拒绝。 |
 | `GetMemoriesBySession` | `(sessionID string) ([]MemoryItem, error)` | GetMemoriesBySession 按会话 ID 获取关联的已审批记忆。 |
 | `GetMemoryByID` | `(factID string) (MemoryItem, error)` | GetMemoryByID 按 ID 获取单条记忆详情。 |
-| `GetMemoryRecallLimit` | `() int` | GetMemoryRecallLimit 返回每次对话带入的记忆条数。 |
 | `GetMemoryStats` | `() (MemoryStats, error)` | GetMemoryStats 获取记忆审核统计。 |
 | `GetPendingReviews` | `(limit int, offset int) ([]MemoryItem, error)` | GetPendingReviews 获取待审核事实列表。 |
 | `RejectFact` | `(factID string) error` | RejectFact 审核拒绝指定事实。 |
 | `SearchMemories` | `(query string) ([]MemoryItem, error)` | SearchMemories 关键词搜索已审批的记忆。 使用数据库层 LIKE 过滤，避免一次性加载全部 approved 事实到内存。 |
 | `SetMemoryInjectionEnabled` | `(enabled bool) error` | SetMemoryInjectionEnabled 设置记忆注入全局开关。 |
-| `SetMemoryRecallLimit` | `(limit int) error` | SetMemoryRecallLimit 修改每次带入的记忆条数。 |
 | `SetSessionMemoryInjection` | `(sessionID string, enabled bool) error` | SetSessionMemoryInjection 设置指定会话的记忆注入开关。 |
 
 ## `wails_app_models.go`

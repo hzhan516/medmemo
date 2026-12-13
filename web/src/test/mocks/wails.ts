@@ -528,8 +528,6 @@ export const MockWailsApp = {
   RebuildKnowledgeIndex: () => resolveHandler('RebuildKnowledgeIndex', async () => 0)(),
   RestoreKnowledgeSnapshot: (id: string) => resolveHandler('RestoreKnowledgeSnapshot', async (_i: string) => undefined)(id),
   SearchKnowledge: (query: string) => resolveHandler('SearchKnowledge', async (_q: string) => [])(query),
-  GetMemoryRecallLimit: () => resolveHandler('GetMemoryRecallLimit', async () => 3)(),
-  SetMemoryRecallLimit: (limit: number) => resolveHandler('SetMemoryRecallLimit', async (_n: number) => {})(limit),
   ListKnowledgeDocuments: () => resolveHandler('ListKnowledgeDocuments', defaultListKnowledgeDocuments)(),
   DeleteKnowledgeDocument: (id: string) => resolveHandler('DeleteKnowledgeDocument', defaultDeleteKnowledgeDocument)(id),
 }

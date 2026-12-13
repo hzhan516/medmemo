@@ -281,14 +281,6 @@ export function useWails() {
     return await WailsApp.GetMemoriesBySession(sessionID)
   }, [])
 
-  const getMemoryRecallLimit = useCallback(async (): Promise<number> => {
-    return await WailsApp.GetMemoryRecallLimit()
-  }, [])
-
-  const setMemoryRecallLimit = useCallback(async (limit: number): Promise<void> => {
-    return await WailsApp.SetMemoryRecallLimit(limit)
-  }, [])
-
   const setMemoryInjectionEnabled = useCallback(async (enabled: boolean): Promise<void> => {
     return await WailsApp.SetMemoryInjectionEnabled(enabled)
   }, [])
@@ -428,8 +420,6 @@ export function useWails() {
     retryFailedExtractions,
     getMemoriesBySession,
     setMemoryInjectionEnabled,
-    getMemoryRecallLimit,
-    setMemoryRecallLimit,
     setSessionMemoryInjection,
     getOptionalModels,
     setOptionalModelEnabled,

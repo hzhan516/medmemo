@@ -7,7 +7,6 @@ import { Brain, CheckCircle, XCircle, Clock, Search, Trash2, Eye, ShieldCheck, S
 import type { main } from '@wails/go/models'
 import { MemoryEditForm } from '@/components/memory/MemoryEditForm'
 import { MemoryTrash } from '@/components/memory/MemoryTrash'
-import { MemoryRecallSetting } from '@/components/memory/MemoryRecallSetting'
 import { MemoryTrail } from '@/components/memory/MemoryTrail'
 import { factTypeLabel, factTypes } from '@/components/memory/factTypes'
 
@@ -189,8 +188,6 @@ export function MemoryPage() {
           </button>
         </div>
       )}
-
-      <MemoryRecallSetting />
 
       {/* 搜索与筛选 */}
       <div className="flex items-center gap-3">

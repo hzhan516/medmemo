@@ -76,10 +76,6 @@ type MemoryStats struct {
 
 为指定会话覆盖记忆注入开关。
 
-### `GetMemoryRecallLimit() int` / `SetMemoryRecallLimit(limit int) error`
-
-每次对话带入的记忆条数：1 到 3，默认 3，保存为 `memory_recall_limit`。已审批的过敏记录总是另外带上，不占条数。
-
 ---
 
-*最后更新：2026-12-13*
+*最后更新：2026-07-09*

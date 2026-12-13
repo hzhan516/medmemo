@@ -156,9 +156,6 @@ func NewWailsApp(
 		extractionKick:        make(chan struct{}, 1),
 	}
 	app.extractionQueue = app.newExtractionQueue(extractionRepo)
-	if mem != nil && cfg != nil {
-		mem.SetRecallLimit(cfg.MemoryRecallLimit)
-	}
 	if knowledgeImporter != nil {
 		app.knowledgeQueue = usecase.NewKnowledgeImportQueue(knowledgeImporter, readKnowledgeFile)
 	}

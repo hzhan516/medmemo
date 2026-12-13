@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -27,7 +26,6 @@ type MemoryQuerier interface {
 // 整合多路召回（intent/keyword/vector/recent）、合并去重、基础重排和诊断日志，
 // 为对话提供相关历史记忆。
 type MemoryRetriever struct {
-	recallLimit        atomic.Int32 // 界面线程修改、对话协程读取
 	embeddingSvc       port.EmbeddingService
 	embeddingRepo      repository.EmbeddingRepository
 	factRepo           repository.FactRepository
@@ -49,9 +47,6 @@ const (
 	// ponytail: 只扫描最近 1000 条已审批事实；超过后需要按类别查询。
 	maxScannedFacts = 1000
 )
-
-// SetRecallLimit 设置每次对话带入的记忆条数；过敏记录另外附带。
-func (m *MemoryRetriever) SetRecallLimit(limit int) { m.recallLimit.Store(int32(limit)) }
 
 // NewMemoryRetriever 构造函数，供 Wire 注入。
 func NewMemoryRetriever(
@@ -162,11 +157,7 @@ type memoryCandidate struct {
 
 // RetrieveForContext 为当前对话检索相关记忆，返回用于注入上下文的记忆片段。
 // 多路召回流程：prepareRequest → intent/keyword/vector/recent → merge → rerank → tokenBudget。
-// limit <= 0 表示使用用户设置的条数。
 func (m *MemoryRetriever) RetrieveForContext(ctx context.Context, query, sessionID string, limit int) ([]*entity.HealthMemory, error) {
-	if limit <= 0 {
-		limit = int(m.recallLimit.Load())
-	}
 	_, memories, err := m.retrieveWithDiagnostics(ctx, query, sessionID, limit)
 	return memories, err
 }
