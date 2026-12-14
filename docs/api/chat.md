@@ -21,7 +21,7 @@ Sends a non-streaming chat message. The backend orchestrates the full pipeline: 
 | `model` | `string` | ✅ | Model ID to use |
 | `provider_id` | `string` | ✅ | Provider ID to use |
 | `ai_message_id` | `string` | — | Optional pre-generated ID for the assistant reply (used for feedback correlation) |
-| `force_send` | `bool` | — | `true` if the user confirmed sending under strict de-identification degradation |
+| `approval_token` | `string` | — | One-time token from the `chat:deid:confirm` event; sends exactly the previewed content. See `CancelSendApproval` |
 
 #### `SendMessageResponse`
 
@@ -127,9 +127,11 @@ Returns soft-deleted conversations that are still within the retention window.
 
 ---
 
-### `GenerateTitle(convID string, userMessage string)`
+### `CancelSendApproval(conversationID string)`
 
-Generates a conversation title based on the first user message using local rules. The result is delivered via `chat:title:generated` event. This method does not block the caller.
+Withdraws a pending one-time send approval.
+
+Titles have no binding: the backend generates one after the first accepted turn and reports it with the `chat:title:generated` event.
 
 ---
 
