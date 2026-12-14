@@ -74,7 +74,7 @@ func resolveTarget(ctx context.Context, providers port.ProviderStore, factory po
 	if actual, ok := client.(interface{ Endpoint() string }); ok {
 		endpoint = actual.Endpoint()
 	}
-	local := isLocalTarget(&snapshot, endpoint)
+	local := isLocalTarget(&snapshot, endpoint) && runsHere(ctx, &snapshot, client)
 	if u, err := url.Parse(endpoint); !local && (err != nil || u.Hostname() == "") {
 		return nil, ErrUnknownDestination
 	}
@@ -92,6 +92,22 @@ func isLocalTarget(provider *models.ProviderConfig, endpoint string) bool {
 		return false
 	}
 	return port.IsLoopbackEndpoint(endpoint)
+}
+
+const localityTimeout = 5 * time.Second
+
+// runsHere 对 Ollama 追问一次推理位置；其他本机类型没有可问的接口。
+func runsHere(ctx context.Context, provider *models.ProviderConfig, client port.LLMClient) bool {
+	probe, ok := client.(interface {
+		ModelIsRemote(context.Context) (bool, error)
+	})
+	if provider.Type != models.ProviderOllama || !ok {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, localityTimeout)
+	defer cancel()
+	remote, err := probe.ModelIsRemote(ctx)
+	return err == nil && !remote
 }
 
 func modelOf(provider *models.ProviderConfig) string {
@@ -231,7 +247,11 @@ type approvalKey struct {
 }
 
 func approvalKeyOf(req ChatRequest) approvalKey {
-	return approvalKey{port.ContentDigest(req.Messages), req.ProviderID, req.TurnID, req.DesensitizationLevel}
+	messages := req.Submitted
+	if messages == nil {
+		messages = req.Messages
+	}
+	return approvalKey{port.ContentDigest(messages), req.ProviderID, req.TurnID, req.DesensitizationLevel}
 }
 
 type approval struct {

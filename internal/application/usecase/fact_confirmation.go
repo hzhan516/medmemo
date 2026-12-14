@@ -103,7 +103,10 @@ func (s *confirmationStore) choice(conversation models.ConversationID, factID st
 func (s *confirmationStore) skippedValues(conversation models.ConversationID) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.enter(conversation)
+	// 只读：后台任务查询别的会话时不能清掉当前会话的选择
+	if s.conversation != conversation {
+		return nil
+	}
 	var values []string
 	for _, entry := range s.entries {
 		if entry.choice == FactSkip && utf8.RuneCountInString(entry.value) > 1 {

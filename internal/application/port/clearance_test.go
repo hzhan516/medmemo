@@ -41,3 +41,14 @@ func TestIsLoopbackEndpoint(t *testing.T) {
 		assert.False(t, IsLoopbackEndpoint(remote), remote)
 	}
 }
+
+// A forwarding proxy or a cloud model may sit on loopback: a clearance is still binding.
+func TestVerifyClearance_HoldsOnLoopbackToo(t *testing.T) {
+	const local = "http://127.0.0.1:4000"
+	sent := []models.Message{{Role: models.RoleUser, Content: "a"}}
+	held := WithClearance(context.Background(), NewClearance(local, sent, true, nil))
+
+	assert.NoError(t, VerifyClearance(held, local, sent, 0))
+	assert.ErrorIs(t, VerifyClearance(held, local, sent, 1), ErrNotCleared)
+	assert.ErrorIs(t, VerifyClearance(held, local, []models.Message{{Role: models.RoleUser, Content: "b"}}, 0), ErrNotCleared)
+}

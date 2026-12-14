@@ -209,6 +209,7 @@ func (a *WailsApp) chatRequest(req SendMessageRequest) usecase.ChatRequest {
 	return usecase.ChatRequest{
 		ConversationID:       models.ConversationID(req.ConversationID),
 		Messages:             req.Messages,
+		Submitted:            req.Messages,
 		Model:                models.ProviderType(req.Model),
 		ProviderID:           req.ProviderID,
 		DesensitizationLevel: a.config.DesensitizationLevel,

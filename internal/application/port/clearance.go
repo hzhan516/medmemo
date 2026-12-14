@@ -46,13 +46,17 @@ func WithClearance(ctx context.Context, c Clearance) context.Context {
 	return context.WithValue(ctx, clearanceKey{}, c)
 }
 
-// VerifyClearance 由适配器在每次实际发送前调用。本机回环地址不需要凭证。
+// VerifyClearance 由适配器在每次实际发送前调用。只有没带凭证的回环请求直接放行；
+// 回环上也可能是转发代理或云端模型，所以带了凭证就照常核对。
 func VerifyClearance(ctx context.Context, endpoint string, messages []models.Message, attempt int) error {
-	if IsLoopbackEndpoint(endpoint) {
-		return nil
-	}
 	c, ok := ctx.Value(clearanceKey{}).(Clearance)
-	if !ok || c.endpoint != endpoint || c.digest != ContentDigest(messages) {
+	if !ok {
+		if IsLoopbackEndpoint(endpoint) {
+			return nil
+		}
+		return ErrNotCleared
+	}
+	if c.endpoint != endpoint || c.digest != ContentDigest(messages) {
 		return ErrNotCleared
 	}
 	if c.singleAttempt && attempt > 0 {

@@ -111,6 +111,8 @@ type ChatRequest struct {
 	// TurnID 与 ApprovalToken 用于兑现严格级降级内容的一次性发送授权。
 	TurnID        string
 	ApprovalToken string
+	// Submitted 是界面提交的原始消息。发送前的历史压缩会改写 Messages，授权按原始内容绑定。
+	Submitted []models.Message
 	// Admitted 在内容已获准处理、尚未调用模型前回调。
 	Admitted func()
 	// Succeeded 仅在实际模型成功应答后回调。
@@ -129,6 +131,8 @@ type PreparedPrompt struct {
 	Err      error
 	target   *target
 	approved bool
+	// question 是已清除跳过值的本轮提问，组装时取定：之后切换会话会清空跳过记录
+	question string
 }
 
 // ChatResponse 对话响应 DTO。
@@ -271,6 +275,9 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 	}
 	messages, citations := c.assemble(ctx, req)
 	prepared := PreparedPrompt{Messages: messages, Citations: citations, target: destination}
+	if lastIdx := findLastUserMessage(req.Messages); lastIdx >= 0 {
+		prepared.question = c.ScrubSkippedText(req.ConversationID, req.Messages[lastIdx].Content)
+	}
 	if destination.local {
 		return prepared
 	}
@@ -324,11 +331,10 @@ func (req ChatRequest) admitted() {
 }
 
 func (c *ChatOrchestrator) succeeded(req ChatRequest, prepared PreparedPrompt) {
-	lastIdx := findLastUserMessage(req.Messages)
-	if req.Succeeded == nil || lastIdx < 0 {
+	if req.Succeeded == nil || findLastUserMessage(req.Messages) < 0 {
 		return
 	}
-	req.Succeeded(AcceptedTurn{req.ConversationID, req.Messages[lastIdx].Content, prepared.target, req.DesensitizationLevel})
+	req.Succeeded(AcceptedTurn{req.ConversationID, prepared.question, prepared.target, req.DesensitizationLevel})
 }
 
 // calculateConfidenceWithRawScore 包装 ConfidenceAggregator.CalculateWithRawScore，带 nil 防护。

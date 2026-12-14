@@ -39,17 +39,36 @@ func (c *ChatOrchestrator) GenerateTitle(ctx context.Context, turn AcceptedTurn)
 	ctx, cancel := context.WithTimeout(ctx, titleTimeout)
 	defer cancel()
 
-	question := []rune(c.ScrubSkippedText(turn.ConversationID, turn.question))
-	question = question[:min(len(question), titleInputRunes)]
+	excerpt, err := c.titleExcerpt(ctx, turn)
+	if err != nil {
+		return "", err
+	}
 	client := &gatedClient{target: turn.target, providers: c.providerStore, deid: c.deidPipeline, level: turn.level}
 	reply, err := client.Chat(ctx, []models.Message{
 		{Role: models.RoleSystem, Content: titlePrompt},
-		{Role: models.RoleUser, Content: string(question)},
+		{Role: models.RoleUser, Content: excerpt},
 	})
 	if err != nil {
 		return "", fmt.Errorf("title generation failed: %w", err)
 	}
-	return c.checkTitle(ctx, reply, string(question))
+	return c.checkTitle(ctx, reply, turn.question)
+}
+
+// titleExcerpt 远程模型先对整段提问脱敏再截断：先截断会把跨界的号码切成规则认不出的半截。
+func (c *ChatOrchestrator) titleExcerpt(ctx context.Context, turn AcceptedTurn) (string, error) {
+	text := turn.question
+	if !turn.target.local && turn.level != models.DesensitizationOff && c.deidPipeline != nil {
+		checked, err := c.deidPipeline.Execute(ctx, text, turn.level)
+		if err != nil {
+			return "", fmt.Errorf("%w: %w", ErrRedactionBlocked, err)
+		}
+		text = checked.SafeText
+		for placeholder := range checked.Placeholder {
+			text = strings.ReplaceAll(text, placeholder, redactedMarker)
+		}
+	}
+	runes := []rune(text)
+	return string(runes[:min(len(runes), titleInputRunes)]), nil
 }
 
 var (
