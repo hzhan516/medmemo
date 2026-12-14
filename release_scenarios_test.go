@@ -112,7 +112,7 @@ func newScenario(t *testing.T) *scenario {
 		KnowledgeSearch:      usecase.NewKnowledgeSearchService(knowledge, tokenizer, nil, nil, usecase.DefaultRetrievalWeights()),
 		CitationBuilder:      usecase.NewCitationBuilder(knowledge),
 	})
-	return &scenario{
+	s := &scenario{
 		model: model, provider: provider, facts: facts,
 		app: &WailsApp{
 			// the background context makes the app skip UI events
@@ -123,6 +123,9 @@ func newScenario(t *testing.T) *scenario {
 			knowledgeRepo:     knowledge, config: &models.AppConfig{DesensitizationLevel: models.DesensitizationStandard},
 		},
 	}
+	// registered last, so it runs before the database closes
+	t.Cleanup(s.app.titleWork.Wait)
+	return s
 }
 
 func (s *scenario) remember(t *testing.T, id, predicate, object string, kind entity.FactType, age time.Duration) {
