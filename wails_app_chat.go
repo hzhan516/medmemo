@@ -214,6 +214,7 @@ func (a *WailsApp) chatRequest(req SendMessageRequest) usecase.ChatRequest {
 		DesensitizationLevel: a.config.DesensitizationLevel,
 		TurnID:               req.AIMessageID,
 		ApprovalToken:        req.ApprovalToken,
+		Succeeded:            a.scheduleTitle,
 	}
 }
 
@@ -457,7 +458,7 @@ func (a *WailsApp) voidApprovals() {
 	}
 }
 
-// StopGeneration 中断所有正在进行的生成，并作废待确认发送。
+// StopGeneration 中断所有正在进行的生成，并作废待确认发送和后台标题任务。
 func (a *WailsApp) StopGeneration() {
 	a.streamMu.Lock()
 	for _, cancel := range a.activeStreams {
@@ -465,6 +466,7 @@ func (a *WailsApp) StopGeneration() {
 	}
 	a.streamMu.Unlock()
 	a.voidApprovals()
+	a.cancelTitles()
 }
 
 // confidenceResultToMap 将 entity.ConfidenceResult 转为 map[string]interface{}，

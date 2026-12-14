@@ -196,6 +196,7 @@ func (a *WailsApp) DeleteConversation(convID string) error {
 	if a.convRepo == nil {
 		return fmt.Errorf("conversation repository not initialized")
 	}
+	a.cancelTitle(models.ConversationID(convID))
 	a.CancelSendApproval(convID)
 	if err := a.convRepo.Delete(ctx, models.ConversationID(convID)); err != nil {
 		return fmt.Errorf("failed to delete conversation %s: %w", convID, err)
@@ -225,6 +226,7 @@ func (a *WailsApp) HardDeleteConversation(convID string) error {
 	if a.convRepo == nil {
 		return fmt.Errorf("conversation repository not initialized")
 	}
+	a.cancelTitle(models.ConversationID(convID))
 	a.CancelSendApproval(convID)
 	if err := a.convRepo.HardDelete(ctx, models.ConversationID(convID)); err != nil {
 		return fmt.Errorf("failed to hard delete conversation %s: %w", convID, err)

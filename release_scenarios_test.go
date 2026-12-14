@@ -38,6 +38,9 @@ func (m *scenarioModel) Chat(_ context.Context, messages []models.Message) (stri
 	for _, message := range messages {
 		all.WriteString(message.Content + "\n")
 	}
+	if strings.Contains(all.String(), "简短标题") {
+		return "虚构标题", nil // 标题任务在后台进行，不计入本轮请求
+	}
 	m.sent = all.String()
 	return strings.ReplaceAll(m.reply, "<echo>", placeholder.FindString(m.sent)), m.err
 }

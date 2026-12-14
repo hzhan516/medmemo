@@ -31,7 +31,7 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `CancelSendApproval` | `(convID string)` | CancelSendApproval 撤销会话中等待确认的发送。 |
 | `SendMessage` | `(req SendMessageRequest) (resp *SendMessageResponse, err error)` | SendMessage 发送对话消息，编排完整对话流程（非流式）。 |
 | `SendMessageStream` | `(req SendMessageRequest) err error` | SendMessageStream 发送流式对话请求，通过 Wails Events 实时推送结构化 StreamChunk。 |
-| `StopGeneration` | `()` | StopGeneration 中断所有正在进行的生成，并作废待确认发送。 |
+| `StopGeneration` | `()` | StopGeneration 中断所有正在进行的生成，并作废待确认发送和后台标题任务。 |
 
 ## `wails_app_compliance.go`
 
@@ -187,6 +187,12 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `GetProviderHealthStatus` | `(providerID string) (*HealthResultResponse, error)` | GetProviderHealthStatus 查询指定 Provider 的缓存健康状态（无需网络请求）。 |
 | `ListProviders` | `() ([]models.ProviderConfig, error)` | ListProviders 获取全部 Provider 配置列表。 |
 | `UpdateProvider` | `(config models.ProviderConfig) error` | UpdateProvider 更新已有 Provider 配置。 |
+
+## `wails_app_title.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `RenameConversation` | `(convID string, title string) error` | RenameConversation 持久化手动标题；之后任何自动标题都不会覆盖它。 |
 
 ## `wails_app_update.go`
 

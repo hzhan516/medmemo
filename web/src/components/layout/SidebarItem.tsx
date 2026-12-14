@@ -12,12 +12,16 @@ import {
 } from 'lucide-react'
 import { useChatStore } from '@/stores/chatStore'
 import { useWails } from '@/hooks/useWails'
-import { highlightText, validateConversationTitle, formatRelativeTime } from '@/lib/conversationUtils'
+import {
+  displayTitle,
+  highlightText,
+  validateConversationTitle,
+  formatRelativeTime,
+} from '@/lib/conversationUtils'
 
 interface SidebarItemProps {
   id: string
   title: string
-  preview?: string
   timestamp?: number
   unread?: number
   isActive?: boolean
@@ -33,7 +37,6 @@ interface SidebarItemProps {
 export function SidebarItem({
   id,
   title,
-  preview,
   timestamp,
   unread,
   isActive = false,
@@ -43,6 +46,8 @@ export function SidebarItem({
 }: SidebarItemProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [editValue, setEditValue] = useState(title)
+  // 没有改动过输入框时失焦不算重命名，避免把默认标题当成手动标题锁住
+  const [edited, setEdited] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
   const [showMenu, setShowMenu] = useState(false)
 
@@ -53,15 +58,22 @@ export function SidebarItem({
   const unpinConversation = useChatStore((s) => s.unpinConversation)
   const isPinned = useChatStore((s) => s.conversations.find((c) => c.id === id)?.isPinned)
 
-  const handleRename = () => {
+  const handleRename = async () => {
     const trimmed = editValue.trim()
     const result = validateConversationTitle(trimmed)
     if (!result.valid) {
       setEditError(result.error || '标题不合法')
       return
     }
-    if (trimmed && trimmed !== title) {
-      useChatStore.getState().updateConversation(id, { title: trimmed })
+    if (edited && trimmed !== title) {
+      try {
+        await wails.renameConversation(id, trimmed)
+        useChatStore.getState().updateConversation(id, { title: trimmed })
+      } catch (e) {
+        logger.error('重命名会话失败:', e)
+        setEditError('重命名失败，请重试')
+        return
+      }
     }
     setIsEditing(false)
     setEditError(null)
@@ -69,7 +81,8 @@ export function SidebarItem({
   }
 
   const handleEditStart = () => {
-    setEditValue(title)
+    setEditValue(displayTitle(title))
+    setEdited(false)
     setEditError(null)
     setIsEditing(true)
     setShowMenu(false)
@@ -120,8 +133,7 @@ export function SidebarItem({
     setShowMenu(false)
   }
 
-  const titleParts = highlightText(title, highlightQuery)
-  const previewParts = preview ? highlightText(preview, highlightQuery) : []
+  const titleParts = highlightText(displayTitle(title), highlightQuery)
 
   return (
     <div
@@ -155,6 +167,7 @@ export function SidebarItem({
             value={editValue}
             onChange={(e) => {
               setEditValue(e.target.value)
+              setEdited(true)
               if (editError) setEditError(null)
             }}
             onBlur={handleRename}
@@ -186,32 +199,17 @@ export function SidebarItem({
                 )
               )}
             </span>
+            {unread !== undefined && unread > 0 && (
+              <span className="shrink-0 min-w-[18px] h-[18px] px-1.5 rounded-full bg-primary text-primary-foreground text-[10px] font-medium flex items-center justify-center">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
             {timestamp !== undefined && (
               <span className={`text-[10px] shrink-0 ${isActive ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>
                 {formatRelativeTime(timestamp)}
               </span>
             )}
           </div>
-          {preview && previewParts.length > 0 && (
-            <div className="flex items-center justify-between gap-2 mt-0.5">
-              <span className={`truncate text-xs ${isActive ? 'text-primary-foreground/60' : 'text-muted-foreground'}`}>
-                {previewParts.map((part, i) =>
-                  part.highlight ? (
-                    <mark key={i} className="bg-yellow-200 dark:bg-yellow-700 text-inherit rounded px-0.5">
-                      {part.text}
-                    </mark>
-                  ) : (
-                    <span key={i}>{part.text}</span>
-                  )
-                )}
-              </span>
-              {unread !== undefined && unread > 0 && (
-                <span className="shrink-0 min-w-[18px] h-[18px] px-1.5 rounded-full bg-primary text-primary-foreground text-[10px] font-medium flex items-center justify-center">
-                  {unread > 99 ? '99+' : unread}
-                </span>
-              )}
-            </div>
-          )}
         </div>
       )}
 

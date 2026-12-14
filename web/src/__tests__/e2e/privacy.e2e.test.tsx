@@ -155,7 +155,7 @@ describe('E2E: 隐私与设置流程', () => {
 
     // 验证会话恢复（侧边栏中应再次出现）
     await waitFor(() => {
-      const restoredItems = screen.getAllByText(/新对话|待删除的消息|模拟生成的标题/)
+      const restoredItems = screen.getAllByText(/^(新对话|New conversation)$/)
       expect(restoredItems.length).toBeGreaterThanOrEqual(1)
     })
   })

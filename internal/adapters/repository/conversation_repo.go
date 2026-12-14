@@ -154,7 +154,9 @@ func (r *ConversationRepoSQLite) Delete(ctx context.Context, id models.Conversat
 	}()
 
 	_, err = tx.ExecContext(ctx, `
-		UPDATE conversations SET deleted_at = ? WHERE id = ?
+		UPDATE conversations SET deleted_at = ?,
+			title_state = CASE WHEN title_state LIKE 'claim:%' THEN 'dropped' ELSE title_state END
+		WHERE id = ?
 	`, time.Now().UnixMilli(), id)
 	if err != nil {
 		return fmt.Errorf("failed to soft delete conversation: %w", err)
@@ -221,13 +223,41 @@ func (r *ConversationRepoSQLite) UpdateTimestamp(ctx context.Context, id models.
 	return nil
 }
 
-// UpdateTitle 仅更新会话的标题。
-func (r *ConversationRepoSQLite) UpdateTitle(ctx context.Context, id models.ConversationID, title string) error {
-	_, err := r.db.ExecContext(ctx, `
-		UPDATE conversations SET title = ? WHERE id = ?
+// ClaimAutoTitle 认领一个仍为默认标题、从未排过自动标题的会话。
+func (r *ConversationRepoSQLite) ClaimAutoTitle(ctx context.Context, id models.ConversationID, claim string) (bool, error) {
+	return r.changedOne(ctx, "claim auto title", `
+		UPDATE conversations SET title_state = ?
+		WHERE id = ? AND title_state = '' AND title = '' AND deleted_at IS NULL
+	`, claim, id)
+}
+
+// ApplyAutoTitle 仅当认领仍有效时写入标题。
+func (r *ConversationRepoSQLite) ApplyAutoTitle(ctx context.Context, id models.ConversationID, claim, title string) (bool, error) {
+	return r.changedOne(ctx, "apply auto title", `
+		UPDATE conversations SET title = ?, title_state = 'auto'
+		WHERE id = ? AND title_state = ? AND deleted_at IS NULL
+	`, title, id, claim)
+}
+
+// RenameTitle 写入手动标题；与默认值相同也视为用户的选择。
+func (r *ConversationRepoSQLite) RenameTitle(ctx context.Context, id models.ConversationID, title string) error {
+	changed, err := r.changedOne(ctx, "rename conversation", `
+		UPDATE conversations SET title = ?, title_state = 'manual' WHERE id = ?
 	`, title, id)
-	if err != nil {
-		return fmt.Errorf("failed to update title for conversation %s: %w", id, err)
+	if err == nil && !changed {
+		return fmt.Errorf("conversation %s not found: %w", id, entity.ErrNotFound)
 	}
-	return nil
+	return err
+}
+
+func (r *ConversationRepoSQLite) changedOne(ctx context.Context, action, query string, args ...any) (bool, error) {
+	result, err := r.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return false, fmt.Errorf("failed to %s: %w", action, err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("failed to %s: %w", action, err)
+	}
+	return rows == 1, nil
 }

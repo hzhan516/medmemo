@@ -136,7 +136,7 @@ func TestProviderRepo_ReadAfterUpgrade_FromPlaintextV13(t *testing.T) {
 
 	var version int
 	require.NoError(t, conn.DB().QueryRowContext(ctx, "PRAGMA user_version").Scan(&version))
-	require.Equal(t, 22, version)
+	require.Equal(t, 23, version)
 
 	// 直接查询底层 DB 验证 provider_type / models 已按默认值补齐。
 	var providerType, modelsJSON string

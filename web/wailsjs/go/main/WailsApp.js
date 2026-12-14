@@ -234,6 +234,10 @@ export function RejectFact(arg1) {
   return window['go']['main']['WailsApp']['RejectFact'](arg1);
 }
 
+export function RenameConversation(arg1, arg2) {
+  return window['go']['main']['WailsApp']['RenameConversation'](arg1, arg2);
+}
+
 export function ReportComplianceFeedback(arg1, arg2) {
   return window['go']['main']['WailsApp']['ReportComplianceFeedback'](arg1, arg2);
 }

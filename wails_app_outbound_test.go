@@ -177,6 +177,7 @@ func newOutbound(t *testing.T) *outbound {
 		}
 		o.events = append(o.events, event{name, payload})
 	}
+	t.Cleanup(o.app.titleWork.Wait)
 	return o
 }
 
@@ -197,6 +198,14 @@ func (o *outbound) last(name string) map[string]any {
 		}
 	}
 	return nil
+}
+
+func (o *outbound) title(t *testing.T, id string) string {
+	t.Helper()
+	o.app.titleWork.Wait()
+	conv, err := o.app.convRepo.GetByID(context.Background(), models.ConversationID(id))
+	require.NoError(t, err)
+	return conv.Title
 }
 
 func request(conv, turn string, contents ...string) SendMessageRequest {
@@ -250,6 +259,7 @@ func TestOutbound_CheckedContentReachesTheModel(t *testing.T) {
 			before := len(o.capture.sent())
 
 			require.NoError(t, send(request(conv, "a1", "我叫"+nameMarker+" 电话 "+phoneMarker, "好的"+nameMarker, "再说一次")), name)
+			o.app.titleWork.Wait()
 
 			sent := o.capture.sent()[before:]
 			require.NotEmpty(t, sent, name)
@@ -294,6 +304,7 @@ func TestOutbound_NothingIsSentWhenTheSendIsRefused(t *testing.T) {
 			assert.Error(t, send(req), "%s via %s", name, entrance)
 
 			assert.Empty(t, o.capture.sent(), "%s via %s", name, entrance)
+			assert.Empty(t, o.title(t, conv), name)
 		}
 	}
 }
@@ -302,6 +313,7 @@ func TestOutbound_TextWithoutIdentifiersArrivesUnchanged(t *testing.T) {
 	o := newOutbound(t)
 
 	_, err := o.app.SendMessage(request(o.conversation(t), "a1", "睡前可以喝牛奶吗"))
+	o.app.titleWork.Wait()
 
 	require.NoError(t, err)
 	require.NotEmpty(t, o.capture.sent())
@@ -340,6 +352,7 @@ func TestOutbound_StrictDegradedSendsOnceAndMatchesThePreview(t *testing.T) {
 	destination, _ := confirm["destination"].(usecase.Destination)
 	assert.Equal(t, o.capture.server.URL, destination.Endpoint)
 	assert.Equal(t, []string{"history"}, confirm["removed"])
+	assert.Empty(t, o.title(t, req.ConversationID), "no title before the send is accepted")
 
 	req.ApprovalToken, _ = confirm["token"].(string)
 	results := make(chan error, 2)
@@ -347,6 +360,7 @@ func TestOutbound_StrictDegradedSendsOnceAndMatchesThePreview(t *testing.T) {
 		go func() { results <- o.app.SendMessageStream(req) }()
 	}
 	first, second := <-results, <-results
+	o.app.titleWork.Wait()
 
 	assert.True(t, (first == nil) != (second == nil), "exactly one click sends: %v / %v", first, second)
 	var chats []string
@@ -448,6 +462,7 @@ func TestOutbound_StopCancelsTheRequestInFlight(t *testing.T) {
 	close(release)
 
 	assert.Len(t, o.capture.sent(), 1, "the request already sent is the only one")
+	assert.Empty(t, o.title(t, conv))
 	history, err := o.app.GetConversationMessages(conv)
 	require.NoError(t, err)
 	for _, message := range history {
@@ -484,4 +499,90 @@ func TestOutbound_CompressionAndExtractionCheckForThemselves(t *testing.T) {
 	require.NoError(t, o.app.CompressSession(CompressSessionRequest{ConversationID: conv, ProviderID: "p", ModelID: "m", Strategy: string(usecase.StrategyLLMSelfSummarize), AnchorCount: 1, RecentCount: 1}))
 	require.Len(t, o.capture.sent(), 1, "positive control: the summary request is made")
 	assertNoIdentifiers(t, o.capture.sent())
+}
+
+func TestTitle_GeneratedOnceForTheFirstAcceptedTurn(t *testing.T) {
+	o := newOutbound(t)
+	o.capture.reply = func(body string) (int, string) {
+		if strings.Contains(body, "简短标题") {
+			return http.StatusOK, "睡眠问题"
+		}
+		return http.StatusOK, "可以先注意休息。"
+	}
+	conv := o.conversation(t)
+
+	require.NoError(t, o.app.SendMessageStream(request(conv, "a1", "我叫"+nameMarker+" 电话"+phoneMarker+" 睡不着")))
+	assert.Equal(t, "睡眠问题", o.title(t, conv))
+	require.NoError(t, o.app.SendMessageStream(request(conv, "a2", "睡不着", "好", "还是睡不着")))
+	o.app.titleWork.Wait()
+
+	assert.Len(t, o.capture.sent(), 3, "two answers and one title")
+	assertNoIdentifiers(t, o.capture.sent())
+	assert.Equal(t, "睡眠问题", o.last("chat:title:generated")["title"])
+}
+
+func TestTitle_UnsafeOrFailedResultKeepsTheDefault(t *testing.T) {
+	replies := map[string]struct {
+		status int
+		text   string
+	}{
+		"phone":       {http.StatusOK, phoneMarker},
+		"name":        {http.StatusOK, nameMarker + "失眠"},
+		"placeholder": {http.StatusOK, "{{PHONE_1}}"},
+		"empty":       {http.StatusOK, "。。。"},
+		"diagnosis":   {http.StatusOK, "你患有高血压"},
+		"failure":     {http.StatusBadRequest, ""},
+	}
+	for name, r := range replies {
+		o := newOutbound(t)
+		o.capture.reply = func(body string) (int, string) {
+			if strings.Contains(body, "简短标题") {
+				return r.status, r.text
+			}
+			return http.StatusOK, "可以先注意休息。"
+		}
+		conv := o.conversation(t)
+
+		require.NoError(t, o.app.SendMessageStream(request(conv, "a1", "我是"+nameMarker+" 睡不着")), name)
+
+		assert.Empty(t, o.title(t, conv), name)
+		assert.Nil(t, o.last("chat:title:generated"), name)
+		assert.Len(t, o.capture.sent(), 2, "%s: no second attempt with the original text", name)
+	}
+}
+
+func TestTitle_LateResultCannotOverwriteTheUser(t *testing.T) {
+	interrupt := map[string]func(*outbound, string){
+		"rename":          func(o *outbound, id string) { require.NoError(t, o.app.RenameConversation(id, "我的标题")) },
+		"rename to empty": func(o *outbound, id string) { require.NoError(t, o.app.RenameConversation(id, "新对话")) },
+		"delete":          func(o *outbound, id string) { require.NoError(t, o.app.DeleteConversation(id)) },
+		"delete, restore": func(o *outbound, id string) {
+			require.NoError(t, o.app.DeleteConversation(id))
+			require.NoError(t, o.app.RestoreConversation(id))
+		},
+		"stop": func(o *outbound, _ string) { o.app.StopGeneration() },
+	}
+	for name, act := range interrupt {
+		o := newOutbound(t)
+		arrived, release := make(chan struct{}), make(chan struct{})
+		o.capture.reply = func(body string) (int, string) {
+			if !strings.Contains(body, "简短标题") {
+				return http.StatusOK, "可以先注意休息。"
+			}
+			close(arrived)
+			<-release
+			return http.StatusOK, "迟到标题"
+		}
+		conv := o.conversation(t)
+		require.NoError(t, o.app.SendMessageStream(request(conv, "a1", "睡不着")), name)
+		<-arrived
+
+		act(o, conv)
+		close(release)
+		o.app.titleWork.Wait()
+
+		require.NoError(t, o.app.RestoreConversation(conv))
+		assert.NotEqual(t, "迟到标题", o.title(t, conv), name)
+		assert.Nil(t, o.last("chat:title:generated"), name)
+	}
 }

@@ -55,8 +55,12 @@ type ConversationRepository interface {
 	PermanentlyDeleteOlderThan(ctx context.Context, cutoff time.Time) error
 	// UpdateTimestamp 仅更新会话的 updated_at 时间戳，不覆盖其他字段。
 	UpdateTimestamp(ctx context.Context, id models.ConversationID, updatedAt time.Time) error
-	// UpdateTitle 仅更新会话的标题，不覆盖其他字段。
-	UpdateTitle(ctx context.Context, id models.ConversationID, title string) error
+	// ClaimAutoTitle 认领一个仍为默认标题、从未排过自动标题的会话。
+	ClaimAutoTitle(ctx context.Context, id models.ConversationID, claim string) (bool, error)
+	// ApplyAutoTitle 仅当认领仍有效（未改名、未删除）时写入标题。
+	ApplyAutoTitle(ctx context.Context, id models.ConversationID, claim, title string) (bool, error)
+	// RenameTitle 写入手动标题，并使进行中的自动标题失效。
+	RenameTitle(ctx context.Context, id models.ConversationID, title string) error
 }
 
 // DisclaimerRepository 定义免责声明同意记录的持久化接口。

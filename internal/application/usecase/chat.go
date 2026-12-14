@@ -113,6 +113,8 @@ type ChatRequest struct {
 	ApprovalToken string
 	// Admitted 在内容已获准处理、尚未调用模型前回调。
 	Admitted func()
+	// Succeeded 仅在实际模型成功应答后回调。
+	Succeeded func(AcceptedTurn)
 }
 
 // PreparedPrompt 是 prepareMessages 的完整产物。远程目标的 Messages 已通过出网校验。
@@ -321,6 +323,14 @@ func (req ChatRequest) admitted() {
 	}
 }
 
+func (c *ChatOrchestrator) succeeded(req ChatRequest, prepared PreparedPrompt) {
+	lastIdx := findLastUserMessage(req.Messages)
+	if req.Succeeded == nil || lastIdx < 0 {
+		return
+	}
+	req.Succeeded(AcceptedTurn{req.ConversationID, req.Messages[lastIdx].Content, prepared.target, req.DesensitizationLevel})
+}
+
 // calculateConfidenceWithRawScore 包装 ConfidenceAggregator.CalculateWithRawScore，带 nil 防护。
 func (c *ChatOrchestrator) calculateConfidenceWithRawScore(score float64, sources []string) *entity.ConfidenceResult {
 	if c.confidenceAggregator == nil {
@@ -388,6 +398,7 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 	if ctx.Err() != nil {
 		return nil, fmt.Errorf("chat execution cancelled: %w", ctx.Err())
 	}
+	c.succeeded(req, prepared)
 
 	reply, citations = resolveCitations(restoreLocally(reply, prepared.Originals), citations)
 
@@ -484,6 +495,7 @@ func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, o
 	if ctx.Err() != nil {
 		return nil, nil, "", fmt.Errorf("stream execution cancelled: %w", ctx.Err())
 	}
+	c.succeeded(req, prepared)
 	reply, citations := resolveCitations(restoreLocally(fullReply.String(), prepared.Originals), citations)
 
 	// 合规检测（保留原始回复，不替换 SafeText；合规提示由外层通过 chat:stream:compliance 事件追加）

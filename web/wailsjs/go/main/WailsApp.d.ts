@@ -120,6 +120,8 @@ export function RefreshToken(arg1:string):Promise<void>;
 
 export function RejectFact(arg1:string):Promise<void>;
 
+export function RenameConversation(arg1:string,arg2:string):Promise<void>;
+
 export function ReportComplianceFeedback(arg1:string,arg2:string):Promise<void>;
 
 export function ResolveMaxContextLength(arg1:string,arg2:string):Promise<number>;

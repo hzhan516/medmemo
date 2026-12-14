@@ -851,6 +851,14 @@ var migrations = []schemaMigration{
 		DROP INDEX IF EXISTS idx_knowledge_terms_term;
 		`,
 	},
+	{
+		version: 23,
+		sql: `
+		-- v1.1.10: 自动标题只排一次且不覆盖手动标题（#281）。已有会话一律保留原样。
+		ALTER TABLE conversations ADD COLUMN title_state TEXT NOT NULL DEFAULT '';
+		UPDATE conversations SET title_state = 'kept';
+		`,
+	},
 }
 
 // applyMigrationsUpTo 将 schema 迁移应用到指定目标版本（含），供测试构造历史版本 fixture

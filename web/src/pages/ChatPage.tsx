@@ -12,6 +12,7 @@ import { useConversation } from '@/hooks/useConversation'
 import { useChatStore } from '@/stores/chatStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useProviderStore } from '@/stores/providerStore'
+import { displayTitle } from '@/lib/conversationUtils'
 import { Undo2 } from 'lucide-react'
 
 /**
@@ -186,7 +187,7 @@ export function ChatPage() {
         {/* 撤销删除提示 */}
         {showUndo && lastDeleted && (
           <div className="shrink-0 px-4 py-2 bg-accent/50 text-accent-foreground text-xs flex items-center justify-center gap-2">
-            <span>会话 "{lastDeleted.title}" 已移至回收站</span>
+            <span>会话 "{displayTitle(lastDeleted.title)}" 已移至回收站</span>
             <button
               onClick={handleUndo}
               className="flex items-center gap-1 font-medium hover:underline"

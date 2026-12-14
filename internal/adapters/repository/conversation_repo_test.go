@@ -363,7 +363,7 @@ func TestConversationRepo_UpdateTitle(t *testing.T) {
 	}
 	require.NoError(t, repo.Save(ctx, conv))
 
-	require.NoError(t, repo.UpdateTitle(ctx, conv.ID, "新标题"))
+	require.NoError(t, repo.RenameTitle(ctx, conv.ID, "新标题"))
 
 	got, err := repo.GetByID(ctx, conv.ID)
 	require.NoError(t, err)

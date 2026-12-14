@@ -100,12 +100,17 @@ knowledge. If the current question cannot be checked, the send is blocked.
 **Level `off`.** `off` applies to on-device models only. A request to a remote model is blocked; choose
 `standard` or `strict` and send again. The setting is not changed for you.
 
-**Background requests.** Compression summaries and fact extraction each run their own check with
+**Background requests.** Titles, compression summaries and fact extraction each run their own check with
 the same rules. They never degrade, ask, reuse a chat approval or switch models; if the content cannot be
 checked they are skipped.
 
 **Transport gate.** The model adapters refuse to send content to a non-loopback address unless the exact
 final messages were cleared for that address, and they do not follow redirects.
+
+**Conversation titles.** One title is generated after the first answered turn, with that turn's model. A
+title containing identifiers, placeholders, long digit runs or non-compliant wording is discarded, and the
+conversation keeps the default title. A title you typed is never overwritten. The conversation list and
+its search use titles only, not message text.
 
 ### Stored Health Facts: Confirm Before Use
 

@@ -92,6 +92,10 @@ export function useWails() {
     return await WailsApp.CheckEmergency(text)
   }, [])
 
+  const renameConversation = useCallback(async (convId: string, title: string): Promise<void> => {
+    return await WailsApp.RenameConversation(convId, title)
+  }, [])
+
   const cancelSendApproval = useCallback(async (convId: string): Promise<void> => {
     return await WailsApp.CancelSendApproval(convId)
   }, [])
@@ -372,6 +376,7 @@ export function useWails() {
     testCompressionModel,
     getModels,
     checkEmergency,
+    renameConversation,
     cancelSendApproval,
     getDisclaimerStatus,
     acceptDisclaimer,

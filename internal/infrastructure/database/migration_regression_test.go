@@ -107,7 +107,7 @@ func TestMigrate_Upgrade_FromV11_ToV15(t *testing.T) {
 
 	var version int
 	require.NoError(t, db.QueryRow("PRAGMA user_version").Scan(&version))
-	assert.Equal(t, 22, version)
+	assert.Equal(t, 23, version)
 
 	assertTableColumnExists(t, db, "providers", "provider_type")
 	assertTableColumnExists(t, db, "providers", "models")
@@ -126,7 +126,7 @@ func TestMigrate_Upgrade_FromV13_ToV15(t *testing.T) {
 
 	var version int
 	require.NoError(t, db.QueryRow("PRAGMA user_version").Scan(&version))
-	assert.Equal(t, 22, version)
+	assert.Equal(t, 23, version)
 
 	assertTableExists(t, db, "knowledge_documents")
 	assertTableExists(t, db, "knowledge_embeddings")
@@ -145,6 +145,11 @@ func TestMigrate_Upgrade_DataIntegrity(t *testing.T) {
 	var title string
 	require.NoError(t, db.QueryRow("SELECT title FROM conversations WHERE id = 'conv_v11'").Scan(&title))
 	assert.Equal(t, "Legacy Conversation", title)
+
+	// 升级前已有的会话保留原标题，不参与自动命名
+	var titleState string
+	require.NoError(t, db.QueryRow("SELECT title_state FROM conversations WHERE id = 'conv_v11'").Scan(&titleState))
+	assert.Equal(t, "kept", titleState)
 
 	var content string
 	require.NoError(t, db.QueryRow("SELECT content FROM messages WHERE id = 'msg_v11'").Scan(&content))
@@ -180,7 +185,7 @@ func TestMigrate_Upgrade_Idempotent(t *testing.T) {
 
 	var version int
 	require.NoError(t, db.QueryRow("PRAGMA user_version").Scan(&version))
-	assert.Equal(t, 22, version)
+	assert.Equal(t, 23, version)
 
 	var count int
 	require.NoError(t, db.QueryRow("SELECT count(*) FROM conversations").Scan(&count))

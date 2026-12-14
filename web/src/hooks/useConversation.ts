@@ -79,15 +79,7 @@ export function useConversation() {
           break
         case 'done': {
           setStreamingForConversation(convId, false)
-          // 流式结束后更新对应会话的预览和时间
-          const convMsgs = useChatStore.getState().messagesMap[convId] || []
-          const lastAssistant = [...convMsgs].reverse().find((m) => m.role === 'assistant')
-          if (lastAssistant) {
-            updateConversation(convId, {
-              preview: lastAssistant.content.slice(0, 60),
-              updatedAt: Date.now(),
-            })
-          }
+          updateConversation(convId, { updatedAt: Date.now() })
           // 写入 token 用量统计
           if (chunk.metadata?.prompt_tokens !== undefined && chunk.metadata?.completion_tokens !== undefined) {
             setLastMessageTokenUsageForConversation(
@@ -118,7 +110,11 @@ export function useConversation() {
       }
     })
     const removeTitle = EventsOn('chat:title:generated', (payload: { conv_id: string; title: string }) => {
-      updateConversation(payload.conv_id, { title: payload.title })
+      const current = useChatStore.getState().conversations.find((c) => c.id === payload.conv_id)
+      // 用户已命名或会话已删除时丢弃迟到的自动标题
+      if (current && !current.title) {
+        updateConversation(payload.conv_id, { title: payload.title })
+      }
     })
     const removeReplace = EventsOn('chat:stream:replace', (payload: { conversation_id: string; content: string }) => {
       replaceLastMessageForConversation(payload.conversation_id, payload.content)
@@ -177,7 +173,7 @@ export function useConversation() {
           convId = await wails.createConversation()
           const newConv = {
             id: convId,
-            title: '新对话',
+            title: '',
             updatedAt: Date.now(),
             unread: 0,
           }
@@ -230,11 +226,7 @@ export function useConversation() {
       }
       addMessageForConversation(convId, userMsg)
 
-      // 更新会话 preview
-      updateConversation(convId, {
-        preview: content.trim().slice(0, 60),
-        updatedAt: Date.now(),
-      })
+      updateConversation(convId, { updatedAt: Date.now() })
 
       // B 级未确认时，不继续发送到 LLM
       if (emergency.level === 'B' && !emergencyWarningAcknowledged) {
@@ -351,7 +343,7 @@ export function useConversation() {
       const id = await wails.createConversation()
       const newConv = {
         id,
-        title: '新对话',
+        title: '',
         updatedAt: Date.now(),
         unread: 0,
       }

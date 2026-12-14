@@ -40,6 +40,11 @@ type WailsApp struct {
 	callbackServers map[string]*auth.LocalCallbackServer
 	callbackMu      sync.Mutex
 
+	// 自动标题任务，按会话取消
+	titleMu    sync.Mutex
+	titleTasks map[models.ConversationID]*titleTask
+	titleWork  sync.WaitGroup
+
 	// eventSink 仅供测试观察事件，生产环境为 nil
 	eventSink func(name string, data ...any)
 
