@@ -75,7 +75,7 @@ export function RecoveryPage({ api }: Props) {
               回退前的数据保存在 {done.preserved_path}，保留到 {formatTime(done.retain_until)}。
             </p>
           )}
-          <p>找回办法：关闭所有版本的应用，用保全副本替换 medmemo.db，删除 recovery/rolled-back.json，再启动当前版本。</p>
+          <p>找回办法：关闭所有版本的应用，移走 medmemo.db 及其 -journal、-wal、-shm 文件，把保全副本复制为 medmemo.db，删除 recovery/rolled-back.json，再启动当前版本。</p>
           <p>请改用与该版本匹配的旧版应用（{done?.reader ?? '见版本说明'}），或主动选择重新升级。</p>
           <div className="flex gap-2">
             <Button size="sm" disabled={busy} onClick={() => run(() => api.QuitRecovery())}>
