@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 )
@@ -54,66 +56,132 @@ func (c *KnowledgeChunker) ChunkMarkdown(_ string, content []byte) []*entity.Kno
 	}
 
 	var chunks []*entity.KnowledgeChunk
-	idx := 0
 	for _, sec := range sections {
 		sec = strings.TrimSpace(sec)
 		if sec == "" {
 			continue
 		}
-		for start := 0; start < len(sec); {
-			end := start + c.chunkSize
-			if end > len(sec) {
-				end = len(sec)
-			}
-			piece := sec[start:end]
-			chunks = append(chunks, &entity.KnowledgeChunk{
-				ChunkIndex: idx,
-				Content:    piece,
-				TokenCount: c.tokenEstimator(piece),
-			})
-			idx++
-			if end >= len(sec) {
-				break
-			}
-			start = end - c.overlap
-			if start < 0 {
-				start = 0
-			}
+		for _, piece := range splitRunes(sec, c.chunkSize, c.overlap) {
+			chunks = c.appendChunk(chunks, piece, "")
 		}
 	}
 	return chunks
 }
 
-// ChunkJSONL 解析 JSON Lines，提取每行的 text/content/title 字段。
+// maxJSONLLineBytes 限制单行大小；bufio 默认的 64KB 放不下长篇问答记录。
+const maxJSONLLineBytes = 4 << 20
+
+// ChunkJSONL 解析 JSON Lines：问答记录按问答对切分，其余提取 text/content/title 字段。
 func (c *KnowledgeChunker) ChunkJSONL(content []byte) ([]*entity.KnowledgeChunk, error) {
 	var chunks []*entity.KnowledgeChunk
 	scanner := bufio.NewScanner(bytes.NewReader(content))
-	scanner.Split(bufio.ScanLines)
-	idx := 0
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
+	scanner.Buffer(nil, maxJSONLLineBytes)
+	for line := 1; scanner.Scan(); line++ {
+		raw := strings.TrimSpace(scanner.Text())
+		if raw == "" {
 			continue
 		}
-		var obj map[string]interface{}
-		if err := json.Unmarshal([]byte(line), &obj); err != nil {
-			return nil, fmt.Errorf("failed to parse JSONL line %d: %w", idx, err)
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(raw), &obj); err != nil {
+			return nil, fmt.Errorf("failed to parse JSONL line %d: %w", line, err)
 		}
-		text := extractTextField(obj)
-		if text == "" {
-			return nil, fmt.Errorf("JSONL line %d missing text/content/title field", idx)
+		pieces, err := c.recordPieces(obj)
+		if err != nil {
+			return nil, fmt.Errorf("JSONL line %d: %w", line, err)
 		}
-		chunks = append(chunks, &entity.KnowledgeChunk{
-			ChunkIndex: idx,
-			Content:    text,
-			TokenCount: c.tokenEstimator(text),
-		})
-		idx++
+		metadata, err := recordMetadata(obj, line)
+		if err != nil {
+			return nil, fmt.Errorf("JSONL line %d: %w", line, err)
+		}
+		for _, piece := range pieces {
+			chunks = c.appendChunk(chunks, piece, metadata)
+		}
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("failed to scan JSONL content: %w", err)
 	}
 	return chunks, nil
+}
+
+func (c *KnowledgeChunker) appendChunk(chunks []*entity.KnowledgeChunk, content, metadata string) []*entity.KnowledgeChunk {
+	return append(chunks, &entity.KnowledgeChunk{
+		ChunkIndex:   len(chunks),
+		Content:      content,
+		TokenCount:   c.tokenEstimator(content),
+		MetadataJSON: metadata,
+	})
+}
+
+// recordPieces 切分一条记录。长答案的每一段都带上问题，避免检索到脱离问题的答案。
+func (c *KnowledgeChunker) recordPieces(obj map[string]any) ([]string, error) {
+	questions := stringsIn(obj["question"], obj["questions"])
+	if len(questions) == 0 {
+		text := extractTextField(obj)
+		if text == "" {
+			return nil, errors.New("missing question/answer or text/content/title field")
+		}
+		return splitRunes(text, c.chunkSize, c.overlap), nil
+	}
+	answers := stringsIn(obj["answer"], obj["answers"])
+	if len(answers) == 0 {
+		return nil, errors.New("question without an answer")
+	}
+
+	var prefix strings.Builder
+	for _, q := range questions {
+		prefix.WriteString("问：" + q + "\n")
+	}
+	prefix.WriteString("答：")
+
+	// 问题本身超过分片长度时，仍给答案留出可读的长度。
+	room := max(c.chunkSize-utf8.RuneCountInString(prefix.String()), c.chunkSize/2)
+	var pieces []string
+	for _, part := range splitRunes(strings.Join(answers, "\n"), room, c.overlap) {
+		pieces = append(pieces, prefix.String()+part)
+	}
+	return pieces, nil
+}
+
+// stringsIn 收集字符串、字符串数组及嵌套数组里的非空文本。
+func stringsIn(values ...any) []string {
+	var out []string
+	for _, value := range values {
+		switch v := value.(type) {
+		case string:
+			if text := strings.TrimSpace(v); text != "" {
+				out = append(out, text)
+			}
+		case []any:
+			out = append(out, stringsIn(v...)...)
+		}
+	}
+	return out
+}
+
+func recordMetadata(obj map[string]any, line int) (string, error) {
+	metadata := map[string]any{"line": line}
+	if source := stringsIn(obj["source"]); len(source) > 0 {
+		metadata["source"] = source[0]
+	}
+	encoded, err := json.Marshal(metadata)
+	if err != nil {
+		return "", fmt.Errorf("failed to encode chunk metadata: %w", err)
+	}
+	return string(encoded), nil
+}
+
+// splitRunes 按字符而非字节切分，中文不会被截断成非法 UTF-8。
+func splitRunes(s string, size, overlap int) []string {
+	runes := []rune(s)
+	step := max(size-overlap, 1)
+	var pieces []string
+	for start := 0; ; start += step {
+		end := min(start+size, len(runes))
+		pieces = append(pieces, string(runes[start:end]))
+		if end >= len(runes) {
+			return pieces
+		}
+	}
 }
 
 // splitByHeaders 按 Markdown 标题切分文本。

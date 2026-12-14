@@ -17,6 +17,11 @@ import (
 // Startup 是 Wails 启动回调，在前端加载完成后调用。
 func (a *WailsApp) Startup(ctx context.Context) {
 	a.ctx = ctx
+	go a.runExtractions(ctx) // 同时续跑上次未完成的提取任务
+	go a.expireDeletedMemories(ctx)
+	if a.knowledgeQueue != nil {
+		go a.knowledgeQueue.Serve(ctx) // 同时续传上次中断的导入
+	}
 
 	// 校验前端嵌入资源是否完整（编译时 embed，运行时读取）
 	if err := validateEmbeddedAssets(); err != nil {
@@ -65,7 +70,7 @@ func (a *WailsApp) Startup(ctx context.Context) {
 	go a.warmupONNX()
 
 	// v1.1.4: 历史 embedding 迁移（版本升级后首次启动触发）
-	go a.runEmbeddingMigration()
+	go a.resumeOptionalModels(ctx) // 加载已启用的模型，并续传未下载完的部分
 
 	// 初始化 Device Flow 事件回调
 	if a.deviceFlowSvc != nil {
@@ -174,7 +179,7 @@ func (a *WailsApp) warmupONNX() {
 	time.Sleep(2 * time.Second)
 
 	start := time.Now()
-	if a.embeddingSvc != nil {
+	if a.embeddingSvc != nil && a.embeddingSvc.IsAvailable() {
 		_, err := a.embeddingSvc.EmbedSingle(a.ctx, "warmup")
 		if err != nil {
 			fmt.Printf("[ONNX Warmup] embedding 预热失败: %v\n", err)
@@ -189,6 +194,10 @@ func (a *WailsApp) waitForONNXReady() {
 
 // safeEventsEmit 安全地发射 Wails 事件，在测试环境（标准 context.Background）下静默跳过。
 func (a *WailsApp) safeEventsEmit(eventName string, data ...any) {
+	if a.eventSink != nil {
+		a.eventSink(eventName, data...)
+		return
+	}
 	if a.ctx == nil || a.ctx == context.Background() || a.ctx == context.TODO() {
 		return
 	}
@@ -198,6 +207,8 @@ func (a *WailsApp) safeEventsEmit(eventName string, data ...any) {
 // runEmbeddingMigration 在 ONNX warmup 后执行 embedding 版本迁移。
 func (a *WailsApp) runEmbeddingMigration() {
 	a.waitForONNXReady()
+	a.migrationRun.Lock()
+	defer a.migrationRun.Unlock()
 
 	if a.migrator == nil || !a.embeddingSvc.IsAvailable() {
 		if a.migrationState != nil {

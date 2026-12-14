@@ -22,24 +22,21 @@ func NewAccuracyRepoSQLite(connector database.DBConnector) *AccuracyRepoSQLite {
 	return &AccuracyRepoSQLite{db: connector.DB()}
 }
 
-// GetAccuracy 查询 answer_accuracy_stats；无数据时返回 0.75 冷启动默认值。
-func (r *AccuracyRepoSQLite) GetAccuracy(ctx context.Context, answerType string) (float64, error) {
+// GetAccuracy 查询 answer_accuracy_stats；没有反馈时返回 0 个样本，不编造默认值。
+func (r *AccuracyRepoSQLite) GetAccuracy(ctx context.Context, answerType string) (float64, int, error) {
 	var correctCount, totalCount int
 	err := r.db.QueryRowContext(ctx, `
 		SELECT correct_count, total_count
 		FROM answer_accuracy_stats
 		WHERE answer_type = ?
 	`, answerType).Scan(&correctCount, &totalCount)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && totalCount == 0) {
+		return 0, 0, nil
+	}
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return 0.75, nil
-		}
-		return 0, fmt.Errorf("failed to get accuracy stats for %s: %w", answerType, err)
+		return 0, 0, fmt.Errorf("failed to get accuracy stats for %s: %w", answerType, err)
 	}
-	if totalCount == 0 {
-		return 0.75, nil
-	}
-	return float64(correctCount) / float64(totalCount), nil
+	return float64(correctCount) / float64(totalCount), totalCount, nil
 }
 
 // RecordFeedback 以 (message_id, answer_type) 为唯一键记录反馈。

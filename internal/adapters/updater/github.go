@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -29,18 +31,33 @@ const (
 	githubRepoOwner    = "hzhan516"
 	githubRepoName     = "medmemo"
 	defaultHTTPTimeout = 30 * time.Second
+	releasesPerPage    = 100
+	maxReleasePages    = 20
 )
+
+// productTag 匹配本应用的版本标签（含历史预发布格式）；依赖库发布不在此列。
+var productTag = regexp.MustCompile(`(?i)^v\d+\.\d+\.\d+(\.\d+)?(-(rc|alpha|beta|build|pre-release(-build)?)(\.\d+)?)?$`)
+
+func isProductRelease(release githubRelease) bool {
+	return !release.Draft && productTag.MatchString(release.TagName) && !strings.HasPrefix(release.TagName, "v0.0.0")
+}
+
+// isPrerelease 同时看标签后缀，避免漏勾 prerelease 的 rc 进入稳定通道。
+func isPrerelease(release githubRelease) bool {
+	return release.Prerelease || strings.Contains(release.TagName, "-")
+}
 
 // GitHubUpdater 通过 GitHub Releases API 获取更新信息。
 type GitHubUpdater struct {
-	client *http.Client
+	client     *http.Client
+	apiBaseURL string // 可由同包测试覆盖
 }
 
 // NewGitHubUpdater 构造函数。
 // 测试时可传入自定义 http.Client（如带 mock Transport）以模拟 API 响应。
 func NewGitHubUpdater(client *http.Client) *GitHubUpdater {
 	if client != nil {
-		return &GitHubUpdater{client: client}
+		return &GitHubUpdater{client: client, apiBaseURL: githubAPIBase}
 	}
 	return &GitHubUpdater{
 		client: &http.Client{
@@ -51,6 +68,7 @@ func NewGitHubUpdater(client *http.Client) *GitHubUpdater {
 				},
 			},
 		},
+		apiBaseURL: githubAPIBase,
 	}
 }
 
@@ -79,11 +97,9 @@ var getLinuxInstallKind = func() string {
 // Ensure GitHubUpdater 实现了 port.Updater 接口。
 var _ port.Updater = (*GitHubUpdater)(nil)
 
-// FetchLatest 查询 GitHub Releases API 获取适合当前通道的最新版本。
-// stable 通道过滤掉 prerelease，beta 通道包含全部。
-func (g *GitHubUpdater) FetchLatest(ctx context.Context, channel models.UpdateChannel) (*entity.UpdateInfo, error) {
-	url := fmt.Sprintf("%s/repos/%s/%s/releases?per_page=30", githubAPIBase, githubRepoOwner, githubRepoName)
-
+// doGitHubGET 向 GitHub API 发送 GET 请求并返回响应体。
+// 调用方负责关闭返回的 ReadCloser。
+func (g *GitHubUpdater) doGitHubGET(ctx context.Context, url string) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
@@ -95,22 +111,28 @@ func (g *GitHubUpdater) FetchLatest(ctx context.Context, channel models.UpdateCh
 	if err != nil {
 		return nil, fmt.Errorf("github api request failed: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
 		return nil, fmt.Errorf("github api returned %d: %s", resp.StatusCode, string(body))
 	}
+	return resp.Body, nil
+}
 
-	var releases []githubRelease
-	if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
-		return nil, fmt.Errorf("failed to decode github response: %w", err)
+// FetchLatest 查询 GitHub Releases API 获取适合当前通道的最新版本。
+// stable 通道过滤掉 prerelease，beta 通道包含全部。
+func (g *GitHubUpdater) FetchLatest(ctx context.Context, channel models.UpdateChannel) (*entity.UpdateInfo, error) {
+	releases, err := g.listReleases(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	// 遍历 releases 列表，找到适合当前通道且包含当前平台产物的第一个 release
+	// 收集所有通过通道过滤且包含当前平台产物的 release，再从中选出最高版本
+	var best *entity.UpdateInfo
 	for _, release := range releases {
 		// 通道过滤：stable 通道跳过 prerelease
-		if channel == models.ChannelStable && release.Prerelease {
+		if !isProductRelease(release) || (channel == models.ChannelStable && isPrerelease(release)) {
 			continue
 		}
 
@@ -120,33 +142,81 @@ func (g *GitHubUpdater) FetchLatest(ctx context.Context, channel models.UpdateCh
 			continue
 		}
 
-		// 解析 tag 得到结构化版本信息，供前端展示与后续版本比较
-		version := models.ParseAppVersion(release.TagName)
-		displayVersion := version.DisplayVersion
-		if displayVersion == "" {
-			// 解析失败时回退到发布标题，避免 UI 展示空值
-			displayVersion = release.Name
+		candidate := g.releaseToUpdateInfo(release, channel, asset, checksum)
+
+		if best == nil {
+			best = candidate
+			continue
 		}
 
-		info := &entity.UpdateInfo{
-			Version:         release.TagName,
-			DisplayVersion:  displayVersion,
-			Name:            release.Name,
-			Body:            release.Body,
-			PublishedAt:     release.PublishedAt,
-			DownloadURL:     asset.BrowserDownloadURL,
-			Checksum:        checksum,
-			Mandatory:       g.isMandatory(release),
-			Channel:         channel,
-			Prerelease:      release.Prerelease,
-			BuildNumber:     version.BuildNumber,
-			PreReleaseLabel: version.PrereleaseLabel,
+		cmp, err := entity.CompareVersions(best.Version, candidate.Version)
+		if err != nil {
+			// 版本解析失败时跳过异常候选，避免中断整个流程
+			continue
 		}
-
-		return info, nil
+		if cmp > 0 {
+			best = candidate
+		}
 	}
 
-	return nil, fmt.Errorf("no suitable release found for channel %s on platform %s/%s", channel, runtime.GOOS, runtime.GOARCH)
+	if best == nil {
+		return nil, fmt.Errorf("no suitable release found for channel %s on platform %s/%s", channel, runtime.GOOS, runtime.GOARCH)
+	}
+	return best, nil
+}
+
+// listReleases 读完所有分页；列表顺序不代表版本高低，只读首页会漏掉新版本。
+func (g *GitHubUpdater) listReleases(ctx context.Context) ([]githubRelease, error) {
+	var all []githubRelease
+	for page := 1; page <= maxReleasePages; page++ {
+		apiURL := fmt.Sprintf("%s/repos/%s/%s/releases?per_page=%d&page=%d", g.apiBaseURL, githubRepoOwner, githubRepoName, releasesPerPage, page)
+		var releases []githubRelease
+		if err := g.getJSON(ctx, apiURL, &releases); err != nil {
+			return nil, err
+		}
+		all = append(all, releases...)
+		if len(releases) < releasesPerPage {
+			return all, nil
+		}
+	}
+	return nil, fmt.Errorf("release list exceeds %d pages", maxReleasePages)
+}
+
+func (g *GitHubUpdater) getJSON(ctx context.Context, apiURL string, target any) error {
+	body, err := g.doGitHubGET(ctx, apiURL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = body.Close() }()
+	if err := json.NewDecoder(body).Decode(target); err != nil {
+		return fmt.Errorf("failed to decode github response: %w", err)
+	}
+	return nil
+}
+
+// FetchByTag 根据指定 tag 查询 GitHub Release，用于下载用户点击的特定版本。
+func (g *GitHubUpdater) FetchByTag(ctx context.Context, tag string) (*entity.UpdateInfo, error) {
+	apiURL := fmt.Sprintf("%s/repos/%s/%s/releases/tags/%s", g.apiBaseURL, githubRepoOwner, githubRepoName, url.PathEscape(tag))
+
+	var release githubRelease
+	if err := g.getJSON(ctx, apiURL, &release); err != nil {
+		return nil, err
+	}
+	if !isProductRelease(release) {
+		return nil, fmt.Errorf("release %s is not a published product release", tag)
+	}
+
+	asset, checksum := g.matchPlatformAsset(ctx, release.Assets)
+	if asset == nil {
+		return nil, fmt.Errorf("no suitable asset found for tag %s on platform %s/%s", tag, runtime.GOOS, runtime.GOARCH)
+	}
+
+	channel := models.ChannelStable
+	if isPrerelease(release) {
+		channel = models.ChannelBeta
+	}
+
+	return g.releaseToUpdateInfo(release, channel, asset, checksum), nil
 }
 
 // Download 下载指定 URL 的资产到本地路径，支持进度回调。
@@ -216,8 +286,7 @@ func (g *GitHubUpdater) Download(ctx context.Context, url, destPath string, prog
 // VerifyChecksum 校验本地文件 SHA256。
 func (g *GitHubUpdater) VerifyChecksum(path, expectedSHA256 string) error {
 	if expectedSHA256 == "" {
-		// 如果 Release 未提供 checksum，跳过校验（MVP 阶段允许）
-		return nil
+		return fmt.Errorf("checksum information is missing")
 	}
 
 	f, err := os.Open(path)
@@ -261,18 +330,21 @@ func findTargetAsset(assets []githubAsset, goos, goarch, installKind string) *gi
 			return a
 		}
 	}
-	// Linux 回退：未匹配到带架构的 AppImage 时取任意 .AppImage（仅 AppImage 或未知安装方式）
+	// 回退只接受没有架构标记的旧资产名，绝不拿另一架构的包顶替。
 	if goos == "linux" && (installKind == "appimage" || installKind == "unknown" || installKind == "") {
-		if fallback := findLinuxFallback(assets); fallback != nil {
-			return fallback
-		}
+		return findUnmarkedAsset(assets, ".appimage")
 	}
-	// Darwin 回退：未匹配到架构特定 DMG 时取任意 .dmg（向后兼容）
 	if goos == "darwin" {
-		for i := range assets {
-			if strings.HasSuffix(strings.ToLower(assets[i].Name), ".dmg") {
-				return &assets[i]
-			}
+		return findUnmarkedAsset(assets, ".dmg")
+	}
+	return nil
+}
+
+func findUnmarkedAsset(assets []githubAsset, suffix string) *githubAsset {
+	for i := range assets {
+		name := strings.ToLower(assets[i].Name)
+		if strings.HasSuffix(name, suffix) && !matchArch(name, "amd64") && !matchArch(name, "arm64") {
+			return &assets[i]
 		}
 	}
 	return nil
@@ -285,9 +357,9 @@ func matchesPlatform(name, goos, goarch, installKind string) bool {
 	case "linux":
 		switch installKind {
 		case "deb":
-			return strings.HasSuffix(name, ".deb")
+			return strings.HasSuffix(name, ".deb") && matchArch(name, goarch)
 		case "rpm":
-			return strings.HasSuffix(name, ".rpm")
+			return strings.HasSuffix(name, ".rpm") && matchArch(name, goarch)
 		default:
 			return strings.Contains(name, "appimage") && matchArch(name, goarch)
 		}
@@ -298,16 +370,6 @@ func matchesPlatform(name, goos, goarch, installKind string) bool {
 			(strings.Contains(name, "setup") || strings.Contains(name, "installer"))
 	}
 	return false
-}
-
-// findLinuxFallback 在未匹配到带架构的 AppImage 时回退到任意 .AppImage。
-func findLinuxFallback(assets []githubAsset) *githubAsset {
-	for i := range assets {
-		if strings.HasSuffix(strings.ToLower(assets[i].Name), ".appimage") {
-			return &assets[i]
-		}
-	}
-	return nil
 }
 
 // findChecksum 从 assets 中查找 checksums.txt 并提取目标文件的 SHA256。
@@ -378,11 +440,37 @@ func (g *GitHubUpdater) isMandatory(release githubRelease) bool {
 		strings.Contains(lowerBody, "critical")
 }
 
+// releaseToUpdateInfo 将 GitHub Release 转换为领域层 UpdateInfo。
+func (g *GitHubUpdater) releaseToUpdateInfo(release githubRelease, channel models.UpdateChannel, asset *githubAsset, checksum string) *entity.UpdateInfo {
+	version := models.ParseAppVersion(release.TagName)
+	displayVersion := version.DisplayVersion
+	if displayVersion == "" {
+		// 解析失败时回退到发布标题，避免 UI 展示空值
+		displayVersion = release.Name
+	}
+
+	return &entity.UpdateInfo{
+		Version:         release.TagName,
+		DisplayVersion:  displayVersion,
+		Name:            release.Name,
+		Body:            release.Body,
+		PublishedAt:     release.PublishedAt,
+		DownloadURL:     asset.BrowserDownloadURL,
+		Checksum:        checksum,
+		Mandatory:       g.isMandatory(release),
+		Channel:         channel,
+		Prerelease:      release.Prerelease,
+		BuildNumber:     version.BuildNumber,
+		PreReleaseLabel: version.PrereleaseLabel,
+	}
+}
+
 // githubRelease 表示 GitHub API 返回的 Release 结构。
 type githubRelease struct {
 	TagName     string        `json:"tag_name"`
 	Name        string        `json:"name"`
 	Body        string        `json:"body"`
+	Draft       bool          `json:"draft"`
 	Prerelease  bool          `json:"prerelease"`
 	PublishedAt time.Time     `json:"published_at"`
 	Assets      []githubAsset `json:"assets"`

@@ -26,12 +26,24 @@ func (w *EmbeddingWorker) Embed(ctx context.Context, texts []string) ([][]float3
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	result, err := w.pipeline.RunPipeline(ctx, texts)
+	output, err := runModel(ctx, w.pipeline, texts)
 	if err != nil {
 		return nil, fmt.Errorf("embedding pipeline run failed: %w", err)
 	}
+	return clsPooling(output)
+}
 
-	return result.Embeddings, nil
+// clsPooling 取每条文本首个词元的向量：BGE 系列按此方式训练，平均池化会降低检索质量。
+func clsPooling(output any) ([][]float32, error) {
+	tokens, ok := output.([][][]float32)
+	if !ok {
+		return nil, fmt.Errorf("unexpected embedding output %T", output)
+	}
+	vectors := make([][]float32, len(tokens))
+	for i := range tokens {
+		vectors[i] = normalizeL2(tokens[i][0])
+	}
+	return vectors, nil
 }
 
 // normalizeL2 对向量进行 L2 归一化。

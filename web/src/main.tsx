@@ -2,6 +2,8 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
+import { RecoveryPage } from '@/pages/RecoveryPage'
+import { recoveryApi } from '@/lib/recoveryApi'
 
 // 在渲染前读取 localStorage 主题设置，避免闪烁
 const savedTheme = localStorage.getItem('medmemo-settings')
@@ -22,8 +24,11 @@ if (savedTheme) {
   }
 }
 
+// 离线恢复模式只绑定恢复接口，正常界面依赖的后端都不存在
+const recovery = recoveryApi()
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    {recovery ? <RecoveryPage api={recovery} /> : <App />}
   </React.StrictMode>,
 )

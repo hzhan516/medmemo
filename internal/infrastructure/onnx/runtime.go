@@ -12,7 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"time"
+	"sync/atomic"
 
 	"github.com/google/wire"
 	"github.com/knights-analytics/hugot"
@@ -46,11 +46,16 @@ func (w *NERWorker) Predict(ctx context.Context, text string) ([]EntitySpan, err
 	var spans []EntitySpan
 	if len(result.Entities) > 0 {
 		for _, e := range result.Entities[0] {
+			// e.Word 由分词拼接，中文会带空格；脱敏还原和原文扫除需要原文切片。
+			start, end := int(e.Start), int(e.End)
+			if start < 0 || start >= end || end > len(text) {
+				return nil, fmt.Errorf("NER entity offsets out of range: [%d,%d) in %d bytes", start, end, len(text))
+			}
 			spans = append(spans, EntitySpan{
-				Text:  e.Word,
+				Text:  text[start:end],
 				Label: normalizeLabel(e.Entity),
-				Start: int(e.Start),
-				End:   int(e.End),
+				Start: start,
+				End:   end,
 				Score: e.Score,
 			})
 		}
@@ -122,8 +127,16 @@ type Engine struct {
 	embeddingWorkers   []*EmbeddingWorker
 	embeddingTaskCh    chan embeddingTask
 	embeddingWg        sync.WaitGroup
-	embeddingAvailable bool
+	embeddingAvailable atomic.Bool
+	embeddingOff       atomic.Bool // 用户关闭后保留已加载的会话，只屏蔽能力
 	embeddingFailure   string
+
+	rerankPipeline *pipelines.FeatureExtractionPipeline
+	rerankMu       sync.Mutex
+	rerankReady    atomic.Bool
+	rerankOff      atomic.Bool
+
+	loadMu sync.Mutex // 可选模型可在运行中加载
 }
 
 type nerTask struct {
@@ -150,9 +163,8 @@ type embeddingResult struct {
 
 // EngineConfig 是 Engine 的构造参数，避免 Wire 无法区分多个 string 参数。
 type EngineConfig struct {
-	ResourceDir        string
-	ModelPath          string // NER 模型路径
-	EmbeddingModelPath string // 嵌入模型路径（可选）
+	ResourceDir string
+	ModelPath   string // NER 模型路径
 }
 
 // NewEngine 创建推理引擎。
@@ -167,8 +179,7 @@ func NewEngine(cfg EngineConfig) (*Engine, error) {
 
 	// 诊断日志：输出关键路径信息，一次运行即可定位失败层级
 	fmt.Printf("[ONNX Engine] GOOS=%s GOARCH=%s\n", runtime.GOOS, runtime.GOARCH)
-	fmt.Printf("[ONNX Engine] ResourceDir=%s ModelPath=%s EmbeddingModelPath=%s\n",
-		cfg.ResourceDir, cfg.ModelPath, cfg.EmbeddingModelPath)
+	fmt.Printf("[ONNX Engine] ResourceDir=%s ModelPath=%s\n", cfg.ResourceDir, cfg.ModelPath)
 
 	libPath, err := PlatformLibPath(cfg.ResourceDir)
 	if err != nil {
@@ -228,33 +239,11 @@ libFound:
 	// 独立初始化 NER Pipeline（可选，失败不阻塞 Embedding）
 	e.initNERPipeline(cfg.ModelPath)
 
-	// 独立初始化 Embedding Pipeline（可选，失败不阻塞 NER）
-	if cfg.EmbeddingModelPath != "" {
-		e.initEmbeddingPipeline(cfg.EmbeddingModelPath)
-	} else {
-		e.embeddingFailure = "embedding model path not configured"
-	}
-
-	// NER 和 Embedding 各自独立标记可用性，避免混为一谈导致 Predict/Embed 调用死等
+	// NER 独立可用性标记，避免与可选模型混为一谈导致 Predict 调用死等
 	e.nerAvailable = e.pipeline != nil
-	if !e.nerAvailable && !e.embeddingAvailable && e.session != nil {
-		// NER 和 Embedding 都未就绪，释放 Session
-		_ = e.session.Destroy()
-		e.session = nil
-	}
 
-	// 最终状态校验：防止 pipeline 创建成功但状态标记未同步的 bug
-	if e.embeddingPipeline != nil && !e.embeddingAvailable {
-		fmt.Printf("[ONNX Engine] BUG: embeddingPipeline set but embeddingAvailable=false, fixing\n")
-		e.embeddingAvailable = true
-	}
-	if e.pipeline != nil && !e.nerAvailable {
-		fmt.Printf("[ONNX Engine] BUG: pipeline set but nerAvailable=false, fixing\n")
-		e.nerAvailable = true
-	}
-
-	fmt.Printf("[ONNX Engine] Final state: nerAvailable=%v embeddingAvailable=%v\n",
-		e.nerAvailable, e.embeddingAvailable)
+	fmt.Printf("[ONNX Engine] Final state: nerAvailable=%v embeddingAvailable=%v rerankerAvailable=%v\n",
+		e.nerAvailable, e.embeddingAvailable.Load(), e.rerankReady.Load())
 	return e, nil
 }
 
@@ -303,7 +292,7 @@ func (e *Engine) initNERPipeline(modelPath string) {
 func (e *Engine) workerLoop(worker *NERWorker) {
 	defer e.wg.Done()
 	for task := range e.taskCh {
-		spans, err := worker.Predict(task.ctx, task.text)
+		spans, err := guardInference(func() ([]EntitySpan, error) { return worker.Predict(task.ctx, task.text) })
 		select {
 		case task.resultCh <- nerResult{spans: spans, err: err}:
 		case <-task.ctx.Done():
@@ -334,7 +323,7 @@ func (e *Engine) Predict(ctx context.Context, text string) ([]EntitySpan, error)
 // IsAvailable 返回引擎整体是否已就绪（NER 或 Embedding 任一可用即视为就绪）。
 // 供上层做粗略状态判断；调用 Predict/Embed 前建议使用更精确的 IsNERAvailable/IsEmbeddingAvailable。
 func (e *Engine) IsAvailable() bool {
-	return e.nerAvailable || e.embeddingAvailable
+	return e.nerAvailable || e.IsEmbeddingAvailable()
 }
 
 // IsNERAvailable 返回 NER Pipeline 是否已初始化成功。
@@ -342,18 +331,20 @@ func (e *Engine) IsNERAvailable() bool {
 	return e.nerAvailable
 }
 
-// IsEmbeddingAvailable 返回嵌入 Pipeline 是否已初始化成功。
+// IsEmbeddingAvailable 返回嵌入 Pipeline 是否已加载且未被用户关闭。
 func (e *Engine) IsEmbeddingAvailable() bool {
-	return e.embeddingAvailable
+	return e.embeddingAvailable.Load() && !e.embeddingOff.Load()
 }
 
-// HasEmbeddingPipeline 返回嵌入 Pipeline 是否已初始化。
+// HasEmbeddingPipeline 返回嵌入能力是否可用。
 func (e *Engine) HasEmbeddingPipeline() bool {
-	return e.embeddingAvailable
+	return e.IsEmbeddingAvailable()
 }
 
 // EmbeddingFailureReason 返回嵌入引擎不可用的最近原因。
 func (e *Engine) EmbeddingFailureReason() string {
+	e.loadMu.Lock()
+	defer e.loadMu.Unlock()
 	return e.embeddingFailure
 }
 
@@ -364,7 +355,7 @@ func (e *Engine) RuntimeLibPath() string {
 
 // Embed 向 Embedding Worker Pool 提交嵌入推理任务。
 func (e *Engine) Embed(ctx context.Context, texts []string) ([][]float32, error) {
-	if !e.embeddingAvailable {
+	if !e.IsEmbeddingAvailable() {
 		return nil, fmt.Errorf("embedding pipeline not available")
 	}
 	resultCh := make(chan embeddingResult, 1)
@@ -381,83 +372,10 @@ func (e *Engine) Embed(ctx context.Context, texts []string) ([][]float32, error)
 	}
 }
 
-// initEmbeddingPipeline 初始化嵌入 Pipeline（内部方法，失败不返回错误）。
-func (e *Engine) initEmbeddingPipeline(modelPath string) {
-	fmt.Printf("[ONNX Engine] initEmbeddingPipeline: modelPath=%s session=%v\n",
-		modelPath, e.session != nil)
-	if _, err := os.Stat(modelPath); os.IsNotExist(err) {
-		fmt.Printf("[ONNX Engine] Embedding model dir not found: %s\n", modelPath)
-		e.embeddingFailure = fmt.Sprintf("embedding model dir not found: %s", modelPath)
-		return // 模型未下载
-	}
-
-	// 列出目录内容，便于诊断
-	entries, _ := os.ReadDir(modelPath)
-	for _, entry := range entries {
-		info, _ := entry.Info()
-		fmt.Printf("[ONNX Engine]   modelDir entry: %s size=%d\n", entry.Name(), info.Size())
-	}
-
-	modelFile := filepath.Join(modelPath, "model.onnx")
-	if err := verifyModelSHA256(modelFile); err != nil {
-		fmt.Printf("[ONNX Engine] Embedding model SHA256 verify failed: %v\n", err)
-		e.embeddingFailure = fmt.Sprintf("embedding model SHA256 verify failed: %v", err)
-		return // 校验失败
-	}
-
-	config := hugot.FeatureExtractionConfig{
-		ModelPath:    modelPath,
-		OnnxFilename: "model.onnx",
-		Name:         "embedding-default",
-		Options: []hugot.FeatureExtractionOption{
-			pipelines.WithNormalization(),
-		},
-	}
-	pipeline, err := hugot.NewPipeline[*pipelines.FeatureExtractionPipeline](e.session, config)
-	if err != nil {
-		fmt.Printf("[ONNX Engine] Embedding pipeline creation failed: %v\n", err)
-		fmt.Printf("[ONNX Engine]   session=%v modelPath=%s onnxFile=%s\n",
-			e.session != nil, modelPath, config.OnnxFilename)
-		e.embeddingFailure = fmt.Sprintf("embedding pipeline creation failed: %v", err)
-		return // Pipeline 创建失败
-	}
-
-	// 预热推理：ONNX Runtime 首次推理时执行图优化（JIT），耗时可达 30-60 秒。
-	// 在初始化阶段提前完成，避免用户首次提问时触发 context deadline exceeded。
-	fmt.Printf("[ONNX Engine] Warming up embedding pipeline...\n")
-	warmupStart := time.Now()
-	warmupCtx, warmupCancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	_, warmupErr := pipeline.RunPipeline(warmupCtx, []string{"warmup"})
-	warmupCancel()
-	if warmupErr != nil {
-		fmt.Printf("[ONNX Engine] Embedding warmup failed: %v\n", warmupErr)
-		e.embeddingFailure = fmt.Sprintf("embedding warmup failed: %v", warmupErr)
-		return
-	}
-	fmt.Printf("[ONNX Engine] Embedding warmup completed in %v\n", time.Since(warmupStart))
-	e.embeddingPipeline = pipeline
-
-	// 创建 2 个 Embedding Worker
-	const embWorkerCount = 2
-	e.embeddingWorkers = make([]*EmbeddingWorker, embWorkerCount)
-	for i := 0; i < embWorkerCount; i++ {
-		e.embeddingWorkers[i] = NewEmbeddingWorker(i, pipeline)
-	}
-
-	// 启动 Embedding Worker goroutine
-	for i := 0; i < embWorkerCount; i++ {
-		e.embeddingWg.Add(1)
-		go e.embeddingWorkerLoop(e.embeddingWorkers[i])
-	}
-
-	e.embeddingAvailable = true
-	e.embeddingFailure = ""
-}
-
 func (e *Engine) embeddingWorkerLoop(worker *EmbeddingWorker) {
 	defer e.embeddingWg.Done()
 	for task := range e.embeddingTaskCh {
-		embeddings, err := worker.Embed(task.ctx, task.texts)
+		embeddings, err := guardInference(func() ([][]float32, error) { return worker.Embed(task.ctx, task.texts) })
 		select {
 		case task.resultCh <- embeddingResult{embeddings: embeddings, err: err}:
 		case <-task.ctx.Done():
@@ -488,3 +406,13 @@ func (e *Engine) Close() error {
 var Set = wire.NewSet(
 	NewEngine,
 )
+
+// guardInference 把推理中的 panic 变成错误返回给调用方，工作协程继续服务。
+func guardInference[T any](infer func() (T, error)) (result T, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("inference panicked (%T)", r)
+		}
+	}()
+	return infer()
+}

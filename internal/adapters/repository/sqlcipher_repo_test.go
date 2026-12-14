@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 	"github.com/hzhan516/medmemo/internal/infrastructure/database"
 	"github.com/hzhan516/medmemo/pkg/models"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 type repositorySecretStore struct {
@@ -28,7 +31,7 @@ func (s *repositorySecretStore) Set(key string, value []byte) error {
 func (s *repositorySecretStore) Get(key string) ([]byte, error) {
 	value, ok := s.data[key]
 	if !ok {
-		return nil, fmt.Errorf("secret not found: %s", key)
+		return nil, fmt.Errorf("%w: %s", secret.ErrNotFound, key)
 	}
 	return value, nil
 }

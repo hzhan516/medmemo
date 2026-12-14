@@ -16,6 +16,8 @@ export function BuildCLIProvider(arg1:string,arg2:string):Promise<models.Provide
 
 export function CancelOAuthDeviceFlow(arg1:string):Promise<void>;
 
+export function CancelSendApproval(arg1:string):Promise<void>;
+
 export function CheckEmergency(arg1:string):Promise<main.EmergencyResult>;
 
 export function CheckProviderHealth(arg1:string):Promise<main.HealthResultResponse>;
@@ -56,9 +58,9 @@ export function EnableAutoRefresh(arg1:string):Promise<void>;
 
 export function EnsureOllamaAndSmolLM2():Promise<main.OllamaDetectResult>;
 
-export function EstimateContextUsage(arg1:main.EstimateContextUsageRequest):Promise<main.ContextUsageResponse>;
+export function EnterRecovery():Promise<void>;
 
-export function GenerateTitle(arg1:string,arg2:string):Promise<void>;
+export function EstimateContextUsage(arg1:main.EstimateContextUsageRequest):Promise<main.ContextUsageResponse>;
 
 export function GetCompressionSettings():Promise<main.CompressionSettings>;
 
@@ -71,12 +73,6 @@ export function GetDeletedConversations():Promise<Array<main.ConversationSummary
 export function GetDesensitizationLevel():Promise<string>;
 
 export function GetDisclaimerStatus():Promise<main.DisclaimerStatus>;
-
-export function GetEmbeddingModelDirPath():Promise<string>;
-
-export function GetEmbeddingStatus():Promise<main.EmbeddingStatusResponse>;
-
-export function GetKnowledgeImportJob(arg1:string):Promise<main.ImportKnowledgeResponse>;
 
 export function GetMemories(arg1:number,arg2:number):Promise<Array<main.MemoryItem>>;
 
@@ -108,15 +104,11 @@ export function HardDeleteConversation(arg1:string):Promise<void>;
 
 export function HasAPIKey(arg1:string):Promise<boolean>;
 
-export function ImportKnowledgeFile(arg1:string):Promise<main.ImportKnowledgeResponse>;
-
 export function ListKnowledgeDocuments():Promise<Array<main.KnowledgeDocumentDTO>>;
 
 export function ListProviders():Promise<Array<models.ProviderConfig>>;
 
 export function OpenDownloadURL(arg1:string):Promise<void>;
-
-export function OpenEmbeddingModelDir():Promise<void>;
 
 export function OpenGitHubIssue(arg1:string,arg2:string):Promise<void>;
 
@@ -130,17 +122,21 @@ export function RefreshToken(arg1:string):Promise<void>;
 
 export function RejectFact(arg1:string):Promise<void>;
 
+export function RenameConversation(arg1:string,arg2:string):Promise<void>;
+
 export function ReportComplianceFeedback(arg1:string,arg2:string):Promise<void>;
 
 export function ResolveMaxContextLength(arg1:string,arg2:string):Promise<number>;
+
+export function RetryFailedExtractions():Promise<void>;
+
+export function ResolveFactConfirmation(arg1:main.ResolveFactRequest):Promise<void>;
 
 export function RestoreConversation(arg1:string):Promise<void>;
 
 export function SaveAPIKey(arg1:string,arg2:string):Promise<void>;
 
 export function SearchMemories(arg1:string):Promise<Array<main.MemoryItem>>;
-
-export function SelectKnowledgeFile():Promise<string>;
 
 export function SendMessage(arg1:main.SendMessageRequest):Promise<main.SendMessageResponse>;
 
@@ -173,3 +169,51 @@ export function TestAPIKey(arg1:string,arg2:string,arg3:string):Promise<main.Tes
 export function TestCompressionModel(arg1:string,arg2:string):Promise<boolean>;
 
 export function UpdateProvider(arg1:models.ProviderConfig):Promise<void>;
+
+export function GetMemoryHistory(arg1:string):Promise<Array<main.MemoryVersion>>;
+
+export function GetMemorySources(arg1:string):Promise<Array<main.MemorySource>>;
+
+export function QueryMemories(arg1:main.MemoryQuery):Promise<Array<main.MemoryItem>>;
+
+export function UpdateMemory(arg1:string,arg2:main.MemoryEdit):Promise<main.MemoryItem>;
+
+export function GetDeletedMemories():Promise<Array<main.MemoryItem>>;
+
+export function PurgeMemory(arg1:string):Promise<void>;
+
+export function RestoreMemory(arg1:string):Promise<void>;
+
+export function GetMemoryTrashDays():Promise<number>;
+
+export function SetMemoryTrashDays(arg1:number):Promise<void>;
+
+export function CancelKnowledgeImport(arg1:string):Promise<void>;
+
+export function ListKnowledgeImports():Promise<Array<main.ImportKnowledgeResponse>>;
+
+export function QueueKnowledgeImports(arg1:Array<string>):Promise<Array<main.ImportKnowledgeResponse>>;
+
+export function SelectKnowledgeFiles():Promise<Array<string>>;
+
+export function GetOptionalModels():Promise<Array<main.OptionalModelStatus>>;
+
+export function SetOptionalModelEnabled(arg1:string,arg2:boolean):Promise<void>;
+
+export function GetModelDownloadSource():Promise<string>;
+
+export function SetModelDownloadSource(arg1:string):Promise<void>;
+
+export function CreateKnowledgeSnapshot(arg1:string):Promise<main.KnowledgeSnapshotDTO>;
+
+export function DeleteKnowledgeSnapshot(arg1:string):Promise<void>;
+
+export function ExportKnowledge():Promise<string>;
+
+export function ListKnowledgeSnapshots():Promise<Array<main.KnowledgeSnapshotDTO>>;
+
+export function RebuildKnowledgeIndex():Promise<number>;
+
+export function RestoreKnowledgeSnapshot(arg1:string):Promise<void>;
+
+export function SearchKnowledge(arg1:string):Promise<Array<main.KnowledgeHitDTO>>;

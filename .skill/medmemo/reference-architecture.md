@@ -1,5 +1,7 @@
 # 架构参考
 
+> 📄 **权威文档**：本文件是面向 AI 速查的精简参考，完整的分层说明与数据流请优先阅读 [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md)。
+
 ## 四层拓扑
 
 ```
@@ -45,7 +47,7 @@ repo 接口  infrastructure/
 1. `WailsApp.SendMessageStream` 接收请求
 2. `EmergencyDetector` 检测用户输入（独立于 AI）
 3. `ChatOrchestrator.StreamExecute`：
-   - 云端：`DeidentifyPipeline`（L1 规则 → L2 NER）
+   - 所有模型（`off` 除外）：`DeidentifyPipeline`（L1 规则 → L2 NER）
    - `MemoryRetriever.RetrieveForContext` 注入 system 前缀
    - `IntentResolver` → 高置信时 `LocalAnswerService` 本地短路
    - `LLMClientFactory.CreateClient` → `StreamChat`

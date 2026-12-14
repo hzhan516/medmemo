@@ -1,5 +1,7 @@
 # 核心模块参考
 
+> 📄 **权威文档**：本文件是面向 AI 速查的精简参考，完整的接口契约与 Wails 绑定说明请优先阅读 [`docs/API.md`](../../docs/API.md) 及 [`docs/api/`](../../docs/api/)。
+
 ## 目录职责
 
 | 路径 | 职责 |
@@ -123,13 +125,13 @@ type CompressionService interface {
 
 **Provider**：`GetModels`, `CreateProvider`, `UpdateProvider`, `DeleteProvider`, `ListProviders`, `CheckProviderHealth`, `GetProviderHealthStatus`
 
-**Embedding**：`GetEmbeddingStatus`, `GetEmbeddingModelDirPath`, `OpenEmbeddingModelDir`
+**Embedding**：`GetOptionalModels`, `SetOptionalModelEnabled`, `GetModelDownloadSource`, `SetModelDownloadSource`
 
 **Ollama**：`DetectOllama`, `StartOllamaServer`, `PullOllamaModel`, `EnsureOllamaAndSmolLM2`, `CreateOllamaProvider`
 
 **记忆**：`GetMemories`, `GetMemoryByID`, `DeleteMemory`, `SearchMemories`, `GetPendingReviews`, `ApproveFact`, `RejectFact`, `GetMemoryStats`, `GetMemoriesBySession`, `SetMemoryInjectionEnabled`, `SetSessionMemoryInjection`
 
-**知识库**：`SelectKnowledgeFile`, `ImportKnowledgeFile`, `ListKnowledgeDocuments`, `DeleteKnowledgeDocument`, `GetKnowledgeImportJob`
+**知识库**：`SelectKnowledgeFile`, `ImportKnowledgeFile`, `ListKnowledgeDocuments`, `DeleteKnowledgeDocument`, `ExportKnowledge`, `CreateKnowledgeSnapshot`, `ListKnowledgeSnapshots`, `RestoreKnowledgeSnapshot`, `DeleteKnowledgeSnapshot`, `RebuildKnowledgeIndex`, `SearchKnowledge`, `GetKnowledgeImportJob`
 
 **更新**：`CheckUpdate`, `DownloadUpdate`, `ApplyUpdate`, `GetUpdateSettings`, `SetUpdateSettings`, `SkipUpdateVersion`, `OpenDownloadURL`
 

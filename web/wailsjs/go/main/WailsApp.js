@@ -22,6 +22,10 @@ export function CancelOAuthDeviceFlow(arg1) {
   return window['go']['main']['WailsApp']['CancelOAuthDeviceFlow'](arg1);
 }
 
+export function CancelSendApproval(arg1) {
+  return window['go']['main']['WailsApp']['CancelSendApproval'](arg1);
+}
+
 export function CheckEmergency(arg1) {
   return window['go']['main']['WailsApp']['CheckEmergency'](arg1);
 }
@@ -102,12 +106,12 @@ export function EnsureOllamaAndSmolLM2() {
   return window['go']['main']['WailsApp']['EnsureOllamaAndSmolLM2']();
 }
 
-export function EstimateContextUsage(arg1) {
-  return window['go']['main']['WailsApp']['EstimateContextUsage'](arg1);
+export function EnterRecovery() {
+  return window['go']['main']['WailsApp']['EnterRecovery']();
 }
 
-export function GenerateTitle(arg1, arg2) {
-  return window['go']['main']['WailsApp']['GenerateTitle'](arg1, arg2);
+export function EstimateContextUsage(arg1) {
+  return window['go']['main']['WailsApp']['EstimateContextUsage'](arg1);
 }
 
 export function GetCompressionSettings() {
@@ -132,18 +136,6 @@ export function GetDesensitizationLevel() {
 
 export function GetDisclaimerStatus() {
   return window['go']['main']['WailsApp']['GetDisclaimerStatus']();
-}
-
-export function GetEmbeddingModelDirPath() {
-  return window['go']['main']['WailsApp']['GetEmbeddingModelDirPath']();
-}
-
-export function GetEmbeddingStatus() {
-  return window['go']['main']['WailsApp']['GetEmbeddingStatus']();
-}
-
-export function GetKnowledgeImportJob(arg1) {
-  return window['go']['main']['WailsApp']['GetKnowledgeImportJob'](arg1);
 }
 
 export function GetMemories(arg1, arg2) {
@@ -178,6 +170,10 @@ export function GetPendingReviews(arg1, arg2) {
   return window['go']['main']['WailsApp']['GetPendingReviews'](arg1, arg2);
 }
 
+export function GetOptionalModels() {
+  return window['go']['main']['WailsApp']['GetOptionalModels']();
+}
+
 export function GetProviderHealthStatus(arg1) {
   return window['go']['main']['WailsApp']['GetProviderHealthStatus'](arg1);
 }
@@ -206,10 +202,6 @@ export function HasAPIKey(arg1) {
   return window['go']['main']['WailsApp']['HasAPIKey'](arg1);
 }
 
-export function ImportKnowledgeFile(arg1) {
-  return window['go']['main']['WailsApp']['ImportKnowledgeFile'](arg1);
-}
-
 export function ListKnowledgeDocuments() {
   return window['go']['main']['WailsApp']['ListKnowledgeDocuments']();
 }
@@ -220,10 +212,6 @@ export function ListProviders() {
 
 export function OpenDownloadURL(arg1) {
   return window['go']['main']['WailsApp']['OpenDownloadURL'](arg1);
-}
-
-export function OpenEmbeddingModelDir() {
-  return window['go']['main']['WailsApp']['OpenEmbeddingModelDir']();
 }
 
 export function OpenGitHubIssue(arg1, arg2) {
@@ -250,12 +238,24 @@ export function RejectFact(arg1) {
   return window['go']['main']['WailsApp']['RejectFact'](arg1);
 }
 
+export function RenameConversation(arg1, arg2) {
+  return window['go']['main']['WailsApp']['RenameConversation'](arg1, arg2);
+}
+
 export function ReportComplianceFeedback(arg1, arg2) {
   return window['go']['main']['WailsApp']['ReportComplianceFeedback'](arg1, arg2);
 }
 
 export function ResolveMaxContextLength(arg1, arg2) {
   return window['go']['main']['WailsApp']['ResolveMaxContextLength'](arg1, arg2);
+}
+
+export function RetryFailedExtractions() {
+  return window['go']['main']['WailsApp']['RetryFailedExtractions']();
+}
+
+export function ResolveFactConfirmation(arg1) {
+  return window['go']['main']['WailsApp']['ResolveFactConfirmation'](arg1);
 }
 
 export function RestoreConversation(arg1) {
@@ -268,10 +268,6 @@ export function SaveAPIKey(arg1, arg2) {
 
 export function SearchMemories(arg1) {
   return window['go']['main']['WailsApp']['SearchMemories'](arg1);
-}
-
-export function SelectKnowledgeFile() {
-  return window['go']['main']['WailsApp']['SelectKnowledgeFile']();
 }
 
 export function SendMessage(arg1) {
@@ -336,4 +332,96 @@ export function TestCompressionModel(arg1, arg2) {
 
 export function UpdateProvider(arg1) {
   return window['go']['main']['WailsApp']['UpdateProvider'](arg1);
+}
+
+export function GetMemoryHistory(arg1) {
+  return window['go']['main']['WailsApp']['GetMemoryHistory'](arg1);
+}
+
+export function GetMemorySources(arg1) {
+  return window['go']['main']['WailsApp']['GetMemorySources'](arg1);
+}
+
+export function QueryMemories(arg1) {
+  return window['go']['main']['WailsApp']['QueryMemories'](arg1);
+}
+
+export function UpdateMemory(arg1, arg2) {
+  return window['go']['main']['WailsApp']['UpdateMemory'](arg1, arg2);
+}
+
+export function GetDeletedMemories() {
+  return window['go']['main']['WailsApp']['GetDeletedMemories']();
+}
+
+export function PurgeMemory(arg1) {
+  return window['go']['main']['WailsApp']['PurgeMemory'](arg1);
+}
+
+export function RestoreMemory(arg1) {
+  return window['go']['main']['WailsApp']['RestoreMemory'](arg1);
+}
+
+export function GetMemoryTrashDays() {
+  return window['go']['main']['WailsApp']['GetMemoryTrashDays']();
+}
+
+export function SetMemoryTrashDays(arg1) {
+  return window['go']['main']['WailsApp']['SetMemoryTrashDays'](arg1);
+}
+
+export function CancelKnowledgeImport(arg1) {
+  return window['go']['main']['WailsApp']['CancelKnowledgeImport'](arg1);
+}
+
+export function ListKnowledgeImports() {
+  return window['go']['main']['WailsApp']['ListKnowledgeImports']();
+}
+
+export function QueueKnowledgeImports(arg1) {
+  return window['go']['main']['WailsApp']['QueueKnowledgeImports'](arg1);
+}
+
+export function SelectKnowledgeFiles() {
+  return window['go']['main']['WailsApp']['SelectKnowledgeFiles']();
+}
+
+export function SetOptionalModelEnabled(arg1, arg2) {
+  return window['go']['main']['WailsApp']['SetOptionalModelEnabled'](arg1, arg2);
+}
+
+export function GetModelDownloadSource() {
+  return window['go']['main']['WailsApp']['GetModelDownloadSource']();
+}
+
+export function SetModelDownloadSource(arg1) {
+  return window['go']['main']['WailsApp']['SetModelDownloadSource'](arg1);
+}
+
+export function CreateKnowledgeSnapshot(arg1) {
+  return window['go']['main']['WailsApp']['CreateKnowledgeSnapshot'](arg1);
+}
+
+export function DeleteKnowledgeSnapshot(arg1) {
+  return window['go']['main']['WailsApp']['DeleteKnowledgeSnapshot'](arg1);
+}
+
+export function ExportKnowledge() {
+  return window['go']['main']['WailsApp']['ExportKnowledge']();
+}
+
+export function ListKnowledgeSnapshots() {
+  return window['go']['main']['WailsApp']['ListKnowledgeSnapshots']();
+}
+
+export function RebuildKnowledgeIndex() {
+  return window['go']['main']['WailsApp']['RebuildKnowledgeIndex']();
+}
+
+export function RestoreKnowledgeSnapshot(arg1) {
+  return window['go']['main']['WailsApp']['RestoreKnowledgeSnapshot'](arg1);
+}
+
+export function SearchKnowledge(arg1) {
+  return window['go']['main']['WailsApp']['SearchKnowledge'](arg1);
 }

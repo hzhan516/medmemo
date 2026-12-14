@@ -11,7 +11,7 @@ import (
 func TestKnowledgeReranker_Rerank_PhraseBoostAndSort(t *testing.T) {
 	t.Parallel()
 
-	reranker := NewKnowledgeReranker()
+	reranker := NewKnowledgeReranker(nil)
 	results := []*repository.KnowledgeSearchResult{
 		{ChunkID: "c1", Content: "无关内容", Score: 0.6},
 		{ChunkID: "c2", Content: "包含高血压相关描述", Score: 0.5},
@@ -30,7 +30,7 @@ func TestKnowledgeReranker_Rerank_PhraseBoostAndSort(t *testing.T) {
 func TestKnowledgeReranker_Rerank_CaseInsensitiveMatch(t *testing.T) {
 	t.Parallel()
 
-	reranker := NewKnowledgeReranker()
+	reranker := NewKnowledgeReranker(nil)
 	results := []*repository.KnowledgeSearchResult{
 		{ChunkID: "c1", Content: "Diabetes management guide", Score: 0.1},
 	}
@@ -44,7 +44,7 @@ func TestKnowledgeReranker_Rerank_CaseInsensitiveMatch(t *testing.T) {
 func TestKnowledgeReranker_Rerank_NoMatchKeepsScore(t *testing.T) {
 	t.Parallel()
 
-	reranker := NewKnowledgeReranker()
+	reranker := NewKnowledgeReranker(nil)
 	results := []*repository.KnowledgeSearchResult{
 		{ChunkID: "c1", Content: "完全不相关", Score: 0.42},
 	}
@@ -57,7 +57,7 @@ func TestKnowledgeReranker_Rerank_NoMatchKeepsScore(t *testing.T) {
 func TestKnowledgeReranker_Rerank_StableDescendingOrder(t *testing.T) {
 	t.Parallel()
 
-	reranker := NewKnowledgeReranker()
+	reranker := NewKnowledgeReranker(nil)
 	results := []*repository.KnowledgeSearchResult{
 		{ChunkID: "low", Content: "x", Score: 0.2},
 		{ChunkID: "high", Content: "y", Score: 0.9},
@@ -74,7 +74,7 @@ func TestKnowledgeReranker_Rerank_StableDescendingOrder(t *testing.T) {
 func TestKnowledgeReranker_Rerank_Empty(t *testing.T) {
 	t.Parallel()
 
-	reranker := NewKnowledgeReranker()
+	reranker := NewKnowledgeReranker(nil)
 	out := reranker.Rerank(nil, "任意")
 	assert.Empty(t, out)
 }
@@ -82,7 +82,7 @@ func TestKnowledgeReranker_Rerank_Empty(t *testing.T) {
 func TestKnowledgeReranker_SetBeforeRerankHook_Invoked(t *testing.T) {
 	t.Parallel()
 
-	reranker := NewKnowledgeReranker()
+	reranker := NewKnowledgeReranker(nil)
 
 	var gotQuery string
 	var gotLen int

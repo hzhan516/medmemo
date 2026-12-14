@@ -614,3 +614,92 @@ func TestInlineReplace_CaptureGroup(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "可能为糖尿病，建议咨询医生", res.SafeText)
 }
+
+// 改写后的句子仍命中同一条规则时，不能把替换模板原样展示给用户。
+func TestInlineReplace_SelfMatchingRuleDoesNotLeakTheTemplate(t *testing.T) {
+	t.Parallel()
+	path := mustWriteRules(t, `{"rules":[{"id":"self","level":"L1","name":"self","patterns":["属于([一-龥]+)"],"action":"block","replace_mode":"inline","replacement":"可能属于${1}范畴"}]}`)
+	ci, err := NewComplianceInterceptor(path)
+	require.NoError(t, err)
+
+	res, err := ci.EvaluateWithInlineReplace(context.Background(), "跑步后腿酸属于正常现象。")
+	require.NoError(t, err)
+
+	assert.True(t, res.Blocked, "the rule still applies")
+	assert.NotContains(t, res.SafeText, "${")
+	assert.Contains(t, res.SafeText, "无法提供医疗诊断")
+}
+
+// “属于”只在指向病名时拦截；“属于正常现象”之类的日常说法不能让整段回答消失。
+func TestShippedRules_BelongsToOnlyBlocksDiseaseNames(t *testing.T) {
+	t.Parallel()
+	ci, err := NewComplianceInterceptor("../../resources/rules/compliance_rules_v1.json")
+	require.NoError(t, err)
+	cases := map[string]bool{
+		"跑完步腿酸属于正常现象。":    false,
+		"这属于常见情况，注意休息即可。": false,
+		"腿酸属于正常现象不用看病。":   false,
+		"你这属于糖尿病。":        true,
+		"这属于焦虑症的表现。":      true,
+		"这种情况属于胃炎。":       true,
+	}
+	for text, blocked := range cases {
+		res, err := ci.EvaluateWithInlineReplace(context.Background(), text)
+		require.NoError(t, err)
+		assert.Equal(t, blocked, res.Blocked, "%s -> %s (%s)", text, res.SafeText, res.MatchedRule)
+	}
+}
+
+// 敬称“您”与“你”同样适用；改写后必须保留病名，且不能误改“得了解”。
+func TestShippedRules_RewriteBothFormsOfAddress(t *testing.T) {
+	t.Parallel()
+	ci, err := NewComplianceInterceptor("../../resources/rules/compliance_rules_v1.json")
+	require.NoError(t, err)
+	rewrites := map[string]string{
+		"您患有高血压。":  "高血压",
+		"您得了糖尿病。":  "糖尿病",
+		"您是糖尿病患者。": "糖尿病",
+		"您就是感冒。":   "感冒",
+		"你这就是胃炎。":  "胃炎",
+		"您这就是胃炎。":  "胃炎",
+		"您可以吃布洛芬。": "布洛芬",
+	}
+	for text, term := range rewrites {
+		res, err := ci.EvaluateWithInlineReplace(context.Background(), text)
+		require.NoError(t, err)
+		assert.NotEqual(t, text, res.SafeText, "%s was not rewritten", text)
+		assert.Contains(t, res.SafeText, term, "%s -> %s", text, res.SafeText)
+	}
+	for _, text := range []string{"您得了解自己的血压变化。", "你得了解自己的血压变化。"} {
+		res, err := ci.EvaluateWithInlineReplace(context.Background(), text)
+		require.NoError(t, err)
+		assert.Equal(t, text, res.SafeText)
+	}
+}
+
+// 用药建议规则只在提到药物时改写，日常建议保持原样。
+func TestShippedRules_DrugAdviceRewritesOnlyMedicines(t *testing.T) {
+	t.Parallel()
+	ci, err := NewComplianceInterceptor("../../resources/rules/compliance_rules_v1.json")
+	require.NoError(t, err)
+	medicines := []string{
+		"您可以吃布洛芬。", "你可以吃点感冒药。", "您可以吃阿莫西林胶囊。", "可以试试蒙脱石散。",
+		"可以试试复方甘草片，", "您可以吃点止咳颗粒缓解。", "用布洛芬就可以治好。", "您可以吃药",
+	}
+	for _, text := range medicines {
+		res, err := ci.EvaluateWithInlineReplace(context.Background(), text)
+		require.NoError(t, err)
+		assert.NotEqual(t, text, res.SafeText, "%s was not rewritten", text)
+		assert.NotContains(t, res.SafeText, "${", text)
+	}
+	everyday := []string{
+		"您可以吃清淡一些。", "你可以吃些新鲜蔬菜。", "睡前可以试试深呼吸。", "可以试试这些做法：",
+		"您可以用冷敷的办法，多数能缓解，但不是一定可以治好。", "您可以试试去药店咨询。",
+		"您可以吃一片面包。", "也可以试试药膳。", "您可以吃富含维生素的蔬菜。",
+	}
+	for _, text := range everyday {
+		res, err := ci.EvaluateWithInlineReplace(context.Background(), text)
+		require.NoError(t, err)
+		assert.Equal(t, text, res.SafeText)
+	}
+}

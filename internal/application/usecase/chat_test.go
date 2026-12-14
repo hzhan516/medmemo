@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -181,7 +183,7 @@ func TestChatOrchestrator_Execute_Restore_NoRedundantProviderLookup(t *testing.T
 	resp, err := orch.Execute(context.Background(), req)
 	require.NoError(t, err)
 	assert.Equal(t, "已发送至 test@example.com", resp.Reply, "云端占位符应被还原")
-	assert.Equal(t, 2, store.getCount, "还原路径不应再触发额外的 provider 查询")
+	assert.Equal(t, 1, store.getCount, "一次发送只解析一次目标")
 }
 
 // mockMemoryQuerier 实现 MemoryQuerier 接口。
@@ -203,7 +205,12 @@ type mockFactRepository struct {
 	err         error
 }
 
-func (m *mockFactRepository) Save(_ context.Context, _ *entity.ExtractedFact) error { return nil }
+func (m *mockFactRepository) Save(_ context.Context, f *entity.ExtractedFact) error {
+	if m.facts != nil {
+		m.facts[f.FactID] = f
+	}
+	return nil
+}
 func (m *mockFactRepository) GetByID(_ context.Context, factID string) (*entity.ExtractedFact, error) {
 	f, ok := m.facts[factID]
 	if !ok {
@@ -221,7 +228,12 @@ func (m *mockFactRepository) FindByIDs(_ context.Context, factIDs []string) (map
 	return result, nil
 }
 func (m *mockFactRepository) ListByStatus(_ context.Context, _ entity.FactStatus, _, _ int) ([]*entity.ExtractedFact, error) {
-	return nil, nil
+	var out []*entity.ExtractedFact
+	for _, f := range m.facts {
+		out = append(out, f)
+	}
+	slices.SortFunc(out, func(a, b *entity.ExtractedFact) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	return out, m.err
 }
 func (m *mockFactRepository) ListPending(_ context.Context, _, _ int) ([]*entity.ExtractedFact, error) {
 	return nil, nil
@@ -273,6 +285,9 @@ var _ repository.FactRepository = (*mockFactRepository)(nil)
 
 // newTestOrchestrator 创建带有全量 Mock 依赖的 ChatOrchestrator。
 func newTestOrchestrator(mock port.LLMClient, comp *RuleComplianceChecker, deid Deidentifier, retriever MemoryQuerier, factRepo repository.FactRepository) *ChatOrchestrator {
+	if deid == nil {
+		deid = passthroughDeidentifier{}
+	}
 	factory := &mockLLMClientFactory{client: mock}
 	store := &mockProviderStore{}
 	if factRepo == nil {
@@ -308,6 +323,7 @@ func newTestOrchestratorWithChecker(mock port.LLMClient, comp ComplianceChecker)
 	factory := &mockLLMClientFactory{client: mock}
 	store := &mockProviderStore{}
 	return NewChatOrchestrator(ChatOrchestratorDeps{
+		DeidPipeline:         passthroughDeidentifier{},
 		LLMFactory:           factory,
 		ProviderStore:        store,
 		Compliance:           comp,
@@ -383,28 +399,6 @@ func TestChatOrchestrator_Execute_WithDeidentify(t *testing.T) {
 	assert.Equal(t, "联系我 {{EMAIL_abc12345}}", mock.lastMessages[0].Content)
 }
 
-// TestChatOrchestrator_Execute_DeidentifyFallback 验证脱敏失败时降级透传原始文本。
-func TestChatOrchestrator_Execute_DeidentifyFallback(t *testing.T) {
-	t.Parallel()
-	mock := &mockLLMClient{chatReply: "明白"}
-	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
-	deid := &mockDeidentifier{err: fmt.Errorf("pipeline unavailable")}
-	orch := newTestOrchestrator(mock, comp, deid, nil, nil)
-
-	req := ChatRequest{
-		Messages:   []models.Message{{Role: models.RoleUser, Content: "原始内容"}},
-		Model:      models.ProviderKimi,
-		ProviderID: "test-provider",
-	}
-
-	resp, err := orch.Execute(context.Background(), req)
-	require.NoError(t, err)
-	assert.Equal(t, "明白", resp.Reply)
-	// 验证降级后 LLM 收到的是原始文本
-	require.Len(t, mock.lastMessages, 1)
-	assert.Equal(t, "原始内容", mock.lastMessages[0].Content)
-}
-
 // TestChatOrchestrator_Execute_WithMemory 验证检索到的记忆被注入上下文。
 func TestChatOrchestrator_Execute_WithMemory(t *testing.T) {
 	t.Parallel()
@@ -459,45 +453,6 @@ func TestChatOrchestrator_Execute_Restore(t *testing.T) {
 	assert.Equal(t, "已发送至 test@example.com", resp.Reply)
 }
 
-// TestChatOrchestrator_Execute_LocalModelSkipDeid 验证本地 provider 跳过脱敏。
-func TestChatOrchestrator_Execute_LocalModelSkipDeid(t *testing.T) {
-	t.Parallel()
-	mock := &mockLLMClient{chatReply: "本地回复"}
-	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
-	deid := &mockDeidentifier{
-		result: models.DeidentifyResult{
-			OriginalText: "联系我 test@example.com",
-			SafeText:     "联系我 {{EMAIL_abc12345}}",
-			Placeholder:  map[string]string{"{{EMAIL_abc12345}}": "test@example.com"},
-		},
-	}
-	factory := &mockLLMClientFactory{client: mock}
-	store := &mockProviderStore{provider: &models.ProviderConfig{ID: "local-provider", Type: models.ProviderOllama, APIHost: "http://localhost:11434", ModelID: "llama3"}}
-	orch := NewChatOrchestrator(ChatOrchestratorDeps{
-		LLMFactory:           factory,
-		ProviderStore:        store,
-		Compliance:           comp,
-		DeidPipeline:         deid,
-		ConfidenceAggregator: NewConfidenceAggregator(),
-		FactRepo:             &mockFactRepository{},
-		IntentResolver:       NewIntentResolver(NewQueryExpansionService()),
-		LocalAnswer:          NewLocalAnswerService(NewLocalAnswerConfig()),
-	})
-
-	req := ChatRequest{
-		Messages:   []models.Message{{Role: models.RoleUser, Content: "联系我 test@example.com"}},
-		Model:      models.ProviderOllama,
-		ProviderID: "local-provider",
-	}
-
-	resp, err := orch.Execute(context.Background(), req)
-	require.NoError(t, err)
-	assert.Equal(t, "本地回复", resp.Reply)
-	// 本地模型应收到原始文本，不经过脱敏
-	require.Len(t, mock.lastMessages, 1)
-	assert.Equal(t, "联系我 test@example.com", mock.lastMessages[0].Content)
-}
-
 // TestChatOrchestrator_Execute_LocalAnswer_Weight 验证高置信体重查询本地短路回答。
 func TestChatOrchestrator_Execute_LocalAnswer_Weight(t *testing.T) {
 	t.Parallel()
@@ -520,7 +475,7 @@ func TestChatOrchestrator_Execute_LocalAnswer_Weight(t *testing.T) {
 
 	resp, err := orch.Execute(context.Background(), req)
 	require.NoError(t, err)
-	assert.Equal(t, "记录中显示，你当前体重为 110公斤。", resp.Reply)
+	assert.Equal(t, "记录中显示，你的体重为 110公斤。（录入日期未知；测量时间未知，现在是否仍如此尚未确认）", resp.Reply)
 	// LLM 不应被调用
 	assert.Empty(t, mock.lastMessages)
 }
@@ -626,9 +581,9 @@ func TestChatOrchestrator_StreamExecute_LocalAnswer(t *testing.T) {
 		chunks = append(chunks, chunk)
 	})
 	require.NoError(t, err)
-	assert.Equal(t, "记录中显示，你当前体重为 110公斤。", final)
+	assert.Equal(t, "记录中显示，你的体重为 110公斤。（录入日期未知；测量时间未知，现在是否仍如此尚未确认）", final)
 	require.Len(t, chunks, 1)
-	assert.Equal(t, "记录中显示，你当前体重为 110公斤。", chunks[0])
+	assert.Equal(t, "记录中显示，你的体重为 110公斤。（录入日期未知；测量时间未知，现在是否仍如此尚未确认）", chunks[0])
 	// StreamChat 不应被调用
 	assert.Empty(t, mock.streamCallbacks)
 }
@@ -733,63 +688,57 @@ func TestInjectMemories_Authoritative(t *testing.T) {
 		{Content: " 用户 对青霉素过敏 "},
 	}
 
-	result := injectMemories(msgs, memories)
+	result, _ := injectMemories(msgs, memories, nil)
 	require.Len(t, result, 2)
 	assert.Equal(t, models.RoleSystem, result[0].Role)
 	assert.Contains(t, result[0].Content, "已确认的个人健康档案")
-	assert.Contains(t, result[0].Content, "视为权威且当前有效")
-	assert.Contains(t, result[0].Content, "不要重复向用户询问已知信息")
+	assert.Contains(t, result[0].Content, "测量时间未知")
+	assert.Contains(t, result[0].Content, "其余情况不要重复询问")
 	assert.Contains(t, result[0].Content, "不构成诊断依据")
-	assert.Contains(t, result[0].Content, "- 用户 体重是 110kg")
-	assert.Contains(t, result[0].Content, "- 用户 对青霉素过敏")
+	assert.Contains(t, result[0].Content, "[1] 用户 体重是 110kg（录入日期未知）")
+	assert.Contains(t, result[0].Content, "[2] 用户 对青霉素过敏")
 	assert.Equal(t, models.RoleUser, result[1].Role)
 
 	msgs = []models.Message{
 		{Role: models.RoleSystem, Content: "你是健康信息助手"},
 		{Role: models.RoleUser, Content: "hello"},
 	}
-	result = injectMemories(msgs, memories)
+	result, _ = injectMemories(msgs, memories, nil)
 	require.Len(t, result, 2)
 	assert.Equal(t, models.RoleSystem, result[0].Role)
-	assert.Contains(t, result[0].Content, "- 用户 体重是 110kg")
+	assert.Contains(t, result[0].Content, "[1] 用户 体重是 110kg（录入日期未知）")
 	assert.Contains(t, result[0].Content, "你是健康信息助手")
 
-	result = injectMemories(msgs, nil)
+	result, _ = injectMemories(msgs, nil, nil)
 	require.Len(t, result, 2)
 	assert.Equal(t, "你是健康信息助手", result[0].Content)
 
-	result = injectMemories(msgs, []*entity.HealthMemory{{Content: "  "}})
+	result, _ = injectMemories(msgs, []*entity.HealthMemory{{Content: "  "}}, nil)
 	require.Len(t, result, 2)
 	assert.Equal(t, "你是健康信息助手", result[0].Content)
 }
 
-func TestCitationSourceType(t *testing.T) {
+func TestInjectMemories_SensitiveExcluded(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, entity.SourceMedicalGuideline, citationSourceType(entity.KnowledgeCitation{
-		Title: "高血压诊疗指南",
-	}))
-	assert.Equal(t, entity.SourceMedicalGuideline, citationSourceType(entity.KnowledgeCitation{
-		Source: "expert consensus",
-	}))
-	assert.Equal(t, entity.SourceEvidenceDB, citationSourceType(entity.KnowledgeCitation{
-		Title:  "健康科普",
-		Source: "local-kb",
-	}))
-}
+	msgs := []models.Message{
+		{Role: models.RoleUser, Content: "hello"},
+	}
+	memories := []*entity.HealthMemory{
+		{Content: "用户 身高是 180cm", IsSensitive: false},
+		{Content: "用户 患有 高血压", IsSensitive: true},
+	}
 
-// TestIsLocalProvider 验证本地 provider 判断。
-func TestIsLocalProvider(t *testing.T) {
-	t.Parallel()
-	assert.True(t, isLocalProvider(&models.ProviderConfig{Type: models.ProviderOllama, APIHost: "https://api.example.com"}))
-	assert.True(t, isLocalProvider(&models.ProviderConfig{Type: models.ProviderLocal, APIHost: "https://api.example.com"}))
-	assert.True(t, isLocalProvider(&models.ProviderConfig{Type: models.ProviderKimi, APIHost: "http://localhost:11434"}))
-	assert.True(t, isLocalProvider(&models.ProviderConfig{Type: models.ProviderKimi, APIHost: "http://127.0.0.1:11434"}))
-	assert.False(t, isLocalProvider(&models.ProviderConfig{Type: models.ProviderKimi, APIHost: "https://api.moonshot.cn"}))
-	assert.False(t, isLocalProvider(&models.ProviderConfig{Type: models.ProviderOpenAI, APIHost: "https://api.openai.com"}))
-	assert.False(t, isLocalProvider(&models.ProviderConfig{Type: models.ProviderQwen, APIHost: "https://dashscope.aliyuncs.com"}))
-	assert.False(t, isLocalProvider(&models.ProviderConfig{Type: models.ProviderSiliconFlow, APIHost: "https://api.siliconflow.cn"}))
-	assert.False(t, isLocalProvider(nil))
+	result, _ := injectMemories(msgs, memories, nil)
+	require.Len(t, result, 2)
+	assert.Equal(t, models.RoleSystem, result[0].Role)
+	assert.Contains(t, result[0].Content, "[1] 用户 身高是 180cm")
+	assert.NotContains(t, result[0].Content, "高血压")
+
+	// 全部为敏感事实时，不注入系统消息
+	result, _ = injectMemories(msgs, []*entity.HealthMemory{{Content: "用户 手机 13800138000", IsSensitive: true}}, nil)
+	require.Len(t, result, 1)
+	assert.Equal(t, models.RoleUser, result[0].Role)
 }
 
 // mockProviderStoreCtxErr 是一个在 context 已取消时返回 context 错误的 ProviderStore Mock。
@@ -823,6 +772,7 @@ func TestChatOrchestrator_calculateConfidence_nilAggregator(t *testing.T) {
 	store := &mockProviderStore{}
 	// 显式将 confidenceAggregator 传为 nil
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
+		DeidPipeline:   passthroughDeidentifier{},
 		LLMFactory:     factory,
 		ProviderStore:  store,
 		Compliance:     comp,
@@ -839,56 +789,6 @@ func TestChatOrchestrator_calculateConfidence_nilAggregator(t *testing.T) {
 	assert.Equal(t, "置信度引擎未初始化", result.Explanation)
 	assert.Equal(t, entity.ConfidenceLevelE.Suggestion(), result.Suggestion)
 	assert.Empty(t, result.MissingInfo)
-}
-
-// TestChatOrchestrator_resolveLLMClient_cancelledContext 验证传入已取消的 context 时返回错误。
-func TestChatOrchestrator_resolveLLMClient_cancelledContext(t *testing.T) {
-	t.Parallel()
-	mock := &mockLLMClient{}
-	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
-	factory := &mockLLMClientFactory{client: mock}
-	store := &mockProviderStoreCtxErr{}
-	orch := NewChatOrchestrator(ChatOrchestratorDeps{
-		LLMFactory:           factory,
-		ProviderStore:        store,
-		Compliance:           comp,
-		ConfidenceAggregator: NewConfidenceAggregator(),
-		FactRepo:             &mockFactRepository{},
-		IntentResolver:       NewIntentResolver(NewQueryExpansionService()),
-		LocalAnswer:          NewLocalAnswerService(NewLocalAnswerConfig()),
-	})
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // 立即取消
-
-	_, err := orch.resolveLLMClient(ctx, "test-provider")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to get provider")
-}
-
-// TestChatOrchestrator_resolveLLMClient_contextDeadline 验证传入带 deadline 的 context 时正常返回。
-func TestChatOrchestrator_resolveLLMClient_contextDeadline(t *testing.T) {
-	t.Parallel()
-	mock := &mockLLMClient{}
-	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
-	factory := &mockLLMClientFactory{client: mock}
-	store := &mockProviderStore{}
-	orch := NewChatOrchestrator(ChatOrchestratorDeps{
-		LLMFactory:           factory,
-		ProviderStore:        store,
-		Compliance:           comp,
-		ConfidenceAggregator: NewConfidenceAggregator(),
-		FactRepo:             &mockFactRepository{},
-		IntentResolver:       NewIntentResolver(NewQueryExpansionService()),
-		LocalAnswer:          NewLocalAnswerService(NewLocalAnswerConfig()),
-	})
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	client, err := orch.resolveLLMClient(ctx, "test-provider")
-	require.NoError(t, err)
-	assert.NotNil(t, client)
 }
 
 // TestChatOrchestrator_ExtractFactsFromReply_UsesUserContentOnly 验证事实提取仅使用用户内容。
@@ -910,6 +810,7 @@ func TestChatOrchestrator_ExtractFactsFromReply_UsesUserContentOnly(t *testing.T
 	factory := &mockLLMClientFactory{client: mock2}
 	store := &mockProviderStore{}
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
+		DeidPipeline:         passthroughDeidentifier{},
 		LLMFactory:           factory,
 		ProviderStore:        store,
 		Compliance:           comp,
@@ -919,7 +820,7 @@ func TestChatOrchestrator_ExtractFactsFromReply_UsesUserContentOnly(t *testing.T
 		LocalAnswer:          NewLocalAnswerService(NewLocalAnswerConfig()),
 	})
 
-	facts, err = orch.ExtractFactsFromReply(context.Background(), "我体重110公斤", "AI无法知道你的体重", "test-provider")
+	facts, err = orch.ExtractFactsFromReply(context.Background(), "我体重110公斤", "AI无法知道你的体重", "test-provider", models.DesensitizationStandard)
 	require.NoError(t, err)
 	// AI 回复内容不应被抽成事实，质量门禁也会过滤 AI subject
 	assert.Empty(t, facts, "不应从 AI 回复中提取事实")
@@ -987,6 +888,7 @@ func TestChatOrchestrator_ProviderRouting_DifferentProviderID(t *testing.T) {
 	}
 	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
+		DeidPipeline:         passthroughDeidentifier{},
 		LLMFactory:           factory,
 		ProviderStore:        store,
 		Compliance:           comp,
@@ -1024,6 +926,7 @@ func TestChatOrchestrator_ProviderRouting_UnknownProviderID(t *testing.T) {
 	store := &multiProviderStore{providers: map[string]*models.ProviderConfig{}}
 	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
+		DeidPipeline:         passthroughDeidentifier{},
 		LLMFactory:           factory,
 		ProviderStore:        store,
 		Compliance:           comp,
@@ -1065,6 +968,7 @@ func TestChatOrchestrator_OfflineFallback_CloudFails(t *testing.T) {
 	}
 	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
+		DeidPipeline:         passthroughDeidentifier{},
 		LLMFactory:           factory,
 		ProviderStore:        store,
 		Compliance:           comp,
@@ -1115,6 +1019,7 @@ func TestChatOrchestrator_ModelSwitching_MidConversation(t *testing.T) {
 	}
 	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
+		DeidPipeline:         passthroughDeidentifier{},
 		LLMFactory:           factory,
 		ProviderStore:        store,
 		Compliance:           comp,
@@ -1175,6 +1080,7 @@ func TestChatOrchestrator_ModelSwitching_StreamMode(t *testing.T) {
 	}
 	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
+		DeidPipeline:         passthroughDeidentifier{},
 		LLMFactory:           factory,
 		ProviderStore:        store,
 		Compliance:           comp,
@@ -1226,6 +1132,7 @@ func TestChatOrchestrator_NilConfidenceAggregator(t *testing.T) {
 	store := &mockProviderStore{}
 	// 故意不传 ConfidenceAggregator（nil）
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
+		DeidPipeline:   passthroughDeidentifier{},
 		LLMFactory:     factory,
 		ProviderStore:  store,
 		Compliance:     comp,
@@ -1377,12 +1284,12 @@ func TestChatOrchestrator_Strict_MasksAllUserMessages(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, mock.lastMessages, 3)
 	assert.Equal(t, "[MASKED]", mock.lastMessages[0].Content, "严格级应脱敏首条用户消息")
-	assert.Equal(t, "助手回复", mock.lastMessages[1].Content, "助手消息不脱敏")
+	assert.Equal(t, "[MASKED]", mock.lastMessages[1].Content, "助手回复可能带回还原出的原文，出网前同样处理")
 	assert.Equal(t, "[MASKED]", mock.lastMessages[2].Content, "严格级应脱敏末条用户消息")
 }
 
-// TestChatOrchestrator_Standard_MasksLastUserMessageOnly 验证标准级仅脱敏最后一条用户消息。
-func TestChatOrchestrator_Standard_MasksLastUserMessageOnly(t *testing.T) {
+// TestChatOrchestrator_Standard_MasksHistoryToo 验证标准级下历史轮次不会以原文出网。
+func TestChatOrchestrator_Standard_MasksHistoryToo(t *testing.T) {
 	t.Parallel()
 	mock := &mockLLMClient{chatReply: "收到"}
 	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
@@ -1402,46 +1309,16 @@ func TestChatOrchestrator_Standard_MasksLastUserMessageOnly(t *testing.T) {
 	_, err := orch.Execute(context.Background(), req)
 	require.NoError(t, err)
 	require.Len(t, mock.lastMessages, 3)
-	assert.Equal(t, "第一条含隐私", mock.lastMessages[0].Content, "标准级不脱敏首条用户消息")
-	assert.Equal(t, "[MASKED]", mock.lastMessages[2].Content, "标准级仅脱敏末条用户消息")
+	assert.Equal(t, "[MASKED]", mock.lastMessages[0].Content, "历史用户消息不得原文出网")
+	assert.Equal(t, "[MASKED]", mock.lastMessages[2].Content, "当前问题已脱敏")
 }
 
-// TestChatOrchestrator_Strict_FailClosed_Degrades 验证严格级脱敏失败时 fail-closed 降级，
-// 标记 DeidFailed 且降级内容与组装消息均不含原文级 PII。
-func TestChatOrchestrator_Strict_FailClosed_Degrades(t *testing.T) {
+// TestChatOrchestrator_Standard_BlocksWhenRedactionFails 标准级脱敏失败时原文不得发往云端。
+func TestChatOrchestrator_Standard_BlocksWhenRedactionFails(t *testing.T) {
 	t.Parallel()
 	mock := &mockLLMClient{chatReply: "收到"}
 	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
-	deid := &mockDeidentifier{err: fmt.Errorf("pipeline down")}
-	orch := newTestOrchestrator(mock, comp, deid, nil, nil)
-
-	req := ChatRequest{
-		Messages:             []models.Message{{Role: models.RoleUser, Content: "我的身份证110101199001011234"}},
-		Model:                models.ProviderKimi,
-		ProviderID:           "test-provider",
-		DesensitizationLevel: models.DesensitizationStrict,
-	}
-
-	prepared := orch.PreparePrompt(context.Background(), req)
-	assert.True(t, prepared.DeidFailed, "严格级脱敏失败应置 DeidFailed")
-	require.NotEmpty(t, prepared.DeidDegraded)
-	assert.NotContains(t, prepared.DeidDegraded[len(prepared.DeidDegraded)-1].Content, "110101199001011234",
-		"降级内容不应外泄原文 PII")
-
-	// 组装后的消息（实际发送）同样不得含原文 PII。
-	lastIdx := findLastUserMessage(prepared.Messages)
-	require.GreaterOrEqual(t, lastIdx, 0)
-	assert.NotContains(t, prepared.Messages[lastIdx].Content, "110101199001011234")
-}
-
-// TestChatOrchestrator_Standard_KeepsRawFallback 验证标准级脱敏失败保持既有原文回退（非 fail-closed）。
-func TestChatOrchestrator_Standard_KeepsRawFallback(t *testing.T) {
-	t.Parallel()
-	mock := &mockLLMClient{chatReply: "收到"}
-	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
-	deid := &mockDeidentifier{err: fmt.Errorf("pipeline down")}
-	orch := newTestOrchestrator(mock, comp, deid, nil, nil)
-
+	orch := newTestOrchestrator(mock, comp, &mockDeidentifier{err: fmt.Errorf("pipeline down")}, nil, nil)
 	req := ChatRequest{
 		Messages:             []models.Message{{Role: models.RoleUser, Content: "原始内容 X"}},
 		Model:                models.ProviderKimi,
@@ -1449,9 +1326,221 @@ func TestChatOrchestrator_Standard_KeepsRawFallback(t *testing.T) {
 		DesensitizationLevel: models.DesensitizationStandard,
 	}
 
+	_, err := orch.Execute(context.Background(), req)
+	require.ErrorIs(t, err, ErrRedactionBlocked)
+	_, _, _, err = orch.StreamExecute(context.Background(), req, func(string) {})
+	require.ErrorIs(t, err, ErrRedactionBlocked)
+	assert.Empty(t, mock.lastMessages, "nothing may reach the model")
+}
+
+// TestChatOrchestrator_AssemblePromptForEstimate 验证估算组装与 PreparePrompt 返回一致的消息。
+func TestChatOrchestrator_AssemblePromptForEstimate(t *testing.T) {
+	t.Parallel()
+	mock := &mockLLMClient{chatReply: "收到"}
+	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
+	deid := &mockDeidentifier{}
+	orch := newTestOrchestrator(mock, comp, deid, nil, nil)
+
+	req := ChatRequest{
+		Messages:             []models.Message{{Role: models.RoleUser, Content: "估算测试"}},
+		Model:                models.ProviderKimi,
+		ProviderID:           "test-provider",
+		DesensitizationLevel: models.DesensitizationStandard,
+	}
+
+	estimated := orch.AssemblePromptForEstimate(context.Background(), req)
 	prepared := orch.PreparePrompt(context.Background(), req)
-	assert.False(t, prepared.DeidFailed, "标准级不触发 fail-closed")
-	lastIdx := findLastUserMessage(prepared.Messages)
-	require.GreaterOrEqual(t, lastIdx, 0)
-	assert.Equal(t, "原始内容 X", prepared.Messages[lastIdx].Content, "标准级失败保持原文回退")
+	assert.Equal(t, prepared.Messages, estimated, "AssemblePromptForEstimate 应返回与 PreparePrompt 相同的消息")
+}
+
+// phoneMockDeidentifier 将特定手机号替换为固定占位符，用于验证事实提取脱敏路径。
+type phoneMockDeidentifier struct{}
+
+func (m *phoneMockDeidentifier) Execute(_ context.Context, raw string, _ models.DesensitizationLevel) (models.DeidentifyResult, error) {
+	const phone = "13800138000"
+	placeholder := "{{PHONE_1234}}"
+	if strings.Contains(raw, phone) {
+		return models.DeidentifyResult{
+			OriginalText: raw,
+			SafeText:     strings.ReplaceAll(raw, phone, placeholder),
+			Placeholder:  map[string]string{placeholder: phone},
+			LocalRestore: map[string]string{placeholder: phone},
+		}, nil
+	}
+	return models.DeidentifyResult{OriginalText: raw, SafeText: raw}, nil
+}
+
+var _ Deidentifier = (*phoneMockDeidentifier)(nil)
+
+// errMockDeidentifier 始终返回错误，用于验证云端事实提取脱敏失败时放弃抽取。
+type errMockDeidentifier struct{}
+
+func (m *errMockDeidentifier) Execute(_ context.Context, _ string, _ models.DesensitizationLevel) (models.DeidentifyResult, error) {
+	return models.DeidentifyResult{}, fmt.Errorf("pipeline down")
+}
+
+var _ Deidentifier = (*errMockDeidentifier)(nil)
+
+// newFactExtractionTestOrchestrator 创建用于事实提取测试的编排器，允许注入指定 provider 与脱敏器。
+func newFactExtractionTestOrchestrator(t *testing.T, client port.LLMClient, provider *models.ProviderConfig, deid Deidentifier) *ChatOrchestrator {
+	t.Helper()
+	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
+	factory := &mockLLMClientFactory{client: client}
+	store := &mockProviderStore{provider: provider}
+	return NewChatOrchestrator(ChatOrchestratorDeps{
+		LLMFactory:           factory,
+		ProviderStore:        store,
+		Compliance:           comp,
+		DeidPipeline:         deid,
+		ConfidenceAggregator: NewConfidenceAggregator(),
+		FactRepo:             &mockFactRepository{},
+		IntentResolver:       NewIntentResolver(NewQueryExpansionService()),
+		LocalAnswer:          NewLocalAnswerService(NewLocalAnswerConfig()),
+	})
+}
+
+// TestExtractFactsFromReply_CloudDeidentifies 验证云端模型事实提取前对用户输入脱敏，并在抽取后本地还原。
+func TestExtractFactsFromReply_CloudDeidentifies(t *testing.T) {
+	t.Parallel()
+	mock := &mockLLMClient{chatReply: `[{"subject":"用户","predicate":"电话是","object":"{{PHONE_1234}}","confidence":0.9}]`}
+	provider := &models.ProviderConfig{ID: "cloud", Type: models.ProviderKimi, APIHost: "https://api.example.com", ModelID: "kimi-v1"}
+	orch := newFactExtractionTestOrchestrator(t, mock, provider, &phoneMockDeidentifier{})
+
+	facts, err := orch.ExtractFactsFromReply(context.Background(), "我的电话是13800138000", "AI回复", "cloud", models.DesensitizationStandard)
+	require.NoError(t, err)
+	require.Len(t, mock.lastMessages, 1)
+	prompt := mock.lastMessages[0].Content
+	assert.Contains(t, prompt, "{{PHONE_1234}}")
+	assert.NotContains(t, prompt, "13800138000")
+
+	require.Len(t, facts, 1)
+	assert.Equal(t, "13800138000", facts[0].Object, "本地还原后应恢复原始手机号")
+	assert.True(t, facts[0].IsSensitive, "发生过本地还原的事实应标记为敏感")
+}
+
+// TestExtractFactsFromReply_OffLevelSendsAsTyped 验证脱敏关闭时按用户选择原文提取。
+func TestExtractFactsFromReply_OffLevelSendsAsTyped(t *testing.T) {
+	t.Parallel()
+	mock := &mockLLMClient{chatReply: `[]`}
+	orch := newFactExtractionTestOrchestrator(t, mock, cloudProvider(), &phoneMockDeidentifier{})
+
+	facts, err := orch.ExtractFactsFromReply(context.Background(), "我的电话是13800138000", "", "p", models.DesensitizationOff)
+
+	require.NoError(t, err)
+	assert.Empty(t, facts)
+	require.Len(t, mock.lastMessages, 1)
+	assert.Contains(t, mock.lastMessages[0].Content, "13800138000")
+}
+
+// TestExtractFactsFromReply_DeidFailureAborts 验证云端事实提取脱敏流水线失败时放弃抽取，
+// 不调用 LLM，也不发送可能仍含 NER PII 的降级文本。
+func TestExtractFactsFromReply_DeidFailureAborts(t *testing.T) {
+	t.Parallel()
+	mock := &mockLLMClient{chatReply: `[{"subject":"用户","predicate":"电话是","object":"13800138000","confidence":0.9}]`}
+	provider := &models.ProviderConfig{ID: "cloud", Type: models.ProviderKimi, APIHost: "https://api.example.com", ModelID: "kimi-v1"}
+	orch := newFactExtractionTestOrchestrator(t, mock, provider, &errMockDeidentifier{})
+
+	facts, err := orch.ExtractFactsFromReply(context.Background(), "我的电话是13800138000", "AI回复", "cloud", models.DesensitizationStandard)
+	require.NoError(t, err, "a refused job must not be retried")
+	assert.Empty(t, facts, "脱敏失败时应放弃抽取")
+	assert.Empty(t, mock.lastMessages, "脱敏失败时不应调用 LLM")
+	assert.Equal(t, int64(1), orch.FactExtractDeidAbortCount(), "应记录一次 deid abort 指标")
+}
+
+// TestExtractFactsFromReply_NilPipelineGuard 验证没有脱敏流水线时不向云端发送。
+func TestExtractFactsFromReply_NilPipelineGuard(t *testing.T) {
+	t.Parallel()
+	mock := &mockLLMClient{chatReply: `[]`}
+	orch := newFactExtractionTestOrchestrator(t, mock, cloudProvider(), nil)
+
+	facts, err := orch.ExtractFactsFromReply(context.Background(), "我的电话是13800138000", "", "p", models.DesensitizationStandard)
+
+	require.NoError(t, err)
+	assert.Empty(t, facts)
+	assert.Empty(t, mock.lastMessages)
+}
+
+// TestExtractFactsFromReply_PhoneFact_IsSensitive 验证提取到含手机号的事实会标记 IsSensitive。
+func TestExtractFactsFromReply_PhoneFact_IsSensitive(t *testing.T) {
+	t.Parallel()
+	mock := &mockLLMClient{chatReply: `[{"subject":"用户","predicate":"电话是","object":"13800138000","confidence":0.9}]`}
+	provider := &models.ProviderConfig{ID: "local", Type: models.ProviderOllama, APIHost: "http://localhost:11434", ModelID: "llama3"}
+	orch := newFactExtractionTestOrchestrator(t, mock, provider, nil)
+
+	facts, err := orch.ExtractFactsFromReply(context.Background(), "我的电话是13800138000", "AI回复", "local", models.DesensitizationOff)
+	require.NoError(t, err)
+	require.Len(t, facts, 1)
+	assert.Equal(t, "13800138000", facts[0].Object)
+	assert.True(t, facts[0].IsSensitive, "含手机号的事实应标记 IsSensitive=true")
+}
+
+// TestExtractFactsFromReply_MedicalFact_NotSensitive 验证提取到仅含医学词的事实不标记 IsSensitive。
+func TestExtractFactsFromReply_MedicalFact_NotSensitive(t *testing.T) {
+	t.Parallel()
+	mock := &mockLLMClient{chatReply: `[{"subject":"用户","predicate":"患有","object":"糖尿病","confidence":0.9}]`}
+	provider := &models.ProviderConfig{ID: "local", Type: models.ProviderOllama, APIHost: "http://localhost:11434", ModelID: "llama3"}
+	orch := newFactExtractionTestOrchestrator(t, mock, provider, nil)
+
+	facts, err := orch.ExtractFactsFromReply(context.Background(), "我患有糖尿病", "AI回复", "local", models.DesensitizationOff)
+	require.NoError(t, err)
+	require.Len(t, facts, 1)
+	assert.Equal(t, "糖尿病", facts[0].Object)
+	assert.False(t, facts[0].IsSensitive, "仅含医学关键词的事实不应标记 IsSensitive")
+}
+
+// TestRestoreFactFields_Restored 验证 restoreFactFields 正确还原占位符并返回 true。
+func TestRestoreFactFields_Restored(t *testing.T) {
+	t.Parallel()
+	f := entity.NewExtractedFact("用户{{PHONE_1}}", "拨打", "{{PHONE_1}}", 0.9, nil)
+	mapping := map[string]string{"{{PHONE_1}}": "13800138000"}
+
+	restored := restoreFactFields(f, mapping)
+
+	assert.True(t, restored)
+	assert.Equal(t, "用户13800138000", f.Subject)
+	assert.Equal(t, "13800138000", f.Object)
+}
+
+// TestRestoreFactFields_Unrestored 验证无匹配占位符时返回 false 且不修改字段。
+func TestRestoreFactFields_Unrestored(t *testing.T) {
+	t.Parallel()
+	f := entity.NewExtractedFact("用户", "患有", "头痛", 0.9, nil)
+	mapping := map[string]string{"{{PHONE_1}}": "13800138000"}
+
+	restored := restoreFactFields(f, mapping)
+
+	assert.False(t, restored)
+	assert.Equal(t, "用户", f.Subject)
+	assert.Equal(t, "头痛", f.Object)
+}
+
+// TestRestoreFactFields_Mixed 验证混合事实中仅部分字段还原仍返回 true。
+func TestRestoreFactFields_Mixed(t *testing.T) {
+	t.Parallel()
+	f := entity.NewExtractedFact("用户", "电话是", "{{PHONE_1}}", 0.9, nil)
+	mapping := map[string]string{"{{PHONE_1}}": "13800138000"}
+
+	restored := restoreFactFields(f, mapping)
+
+	assert.True(t, restored)
+	assert.Equal(t, "用户", f.Subject)
+	assert.Equal(t, "13800138000", f.Object)
+}
+
+// TestRestoreFactFields_NilMapping 验证空映射安全返回 false。
+func TestRestoreFactFields_NilMapping(t *testing.T) {
+	t.Parallel()
+	f := entity.NewExtractedFact("用户", "电话是", "13800138000", 0.9, nil)
+
+	restored := restoreFactFields(f, nil)
+
+	assert.False(t, restored)
+	assert.Equal(t, "13800138000", f.Object)
+}
+
+// passthroughDeidentifier 表示检测成功且没有命中。
+type passthroughDeidentifier struct{}
+
+func (passthroughDeidentifier) Execute(_ context.Context, raw string, _ models.DesensitizationLevel) (models.DeidentifyResult, error) {
+	return models.DeidentifyResult{SafeText: raw}, nil
 }

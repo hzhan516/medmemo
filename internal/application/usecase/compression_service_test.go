@@ -144,6 +144,7 @@ var _ port.LLMClient = (*recordingMockLLMClient)(nil)
 // cloudProviderStore 按 ID 返回固定 APIHost 的 provider。
 type cloudProviderStore struct {
 	apiHost string
+	kind    models.ProviderType
 }
 
 func (m *cloudProviderStore) Create(_ context.Context, _ *models.ProviderConfig) error { return nil }
@@ -153,7 +154,7 @@ func (m *cloudProviderStore) List(_ context.Context) ([]*models.ProviderConfig, 
 	return nil, nil
 }
 func (m *cloudProviderStore) Get(_ context.Context, id string) (*models.ProviderConfig, error) {
-	return &models.ProviderConfig{ID: id, APIHost: m.apiHost, ModelID: "test-model"}, nil
+	return &models.ProviderConfig{ID: id, Type: m.kind, APIHost: m.apiHost, ModelID: "test-model"}, nil
 }
 
 var _ port.ProviderStore = (*cloudProviderStore)(nil)
@@ -218,14 +219,14 @@ func TestApplyLLMSelfSummarize_Cloud_Deidentify(t *testing.T) {
 	require.Contains(t, compressed[1].Content, "13800138000")
 }
 
-// TestApplyLLMSelfSummarize_Loopback_SkipDeid 验证本地回环 provider 直发不脱敏。
-func TestApplyLLMSelfSummarize_Loopback_SkipDeid(t *testing.T) {
+// Loopback is no exemption: the level decides.
+func TestApplyLLMSelfSummarize_Loopback_Deidentifies(t *testing.T) {
 	client := &recordingMockLLMClient{
 		chatReply: "本地摘要",
 		available: true,
 	}
 	deid := &transformMockDeidentifier{}
-	svc := newTestCompressionService(t, client, &cloudProviderStore{apiHost: "http://localhost:11434"}, deid)
+	svc := newTestCompressionService(t, client, &cloudProviderStore{apiHost: "http://localhost:11434", kind: models.ProviderOllama}, deid)
 
 	history := []models.Message{
 		{Role: models.RoleUser, Content: "你好"},
@@ -242,8 +243,8 @@ func TestApplyLLMSelfSummarize_Loopback_SkipDeid(t *testing.T) {
 	require.False(t, fallback)
 
 	require.Len(t, client.lastMessages, 1)
-	require.Contains(t, client.lastMessages[0].Content, "13800138000")
-	require.NotContains(t, client.lastMessages[0].Content, "{{PHONE_1}}")
+	require.NotContains(t, client.lastMessages[0].Content, "13800138000")
+	require.Contains(t, client.lastMessages[0].Content, "{{PHONE_1}}")
 
 	require.Len(t, compressed, 3)
 	require.Contains(t, compressed[1].Content, "本地摘要")
@@ -415,7 +416,7 @@ type mockMessageRepo struct {
 	calls            int
 }
 
-func (m *mockMessageRepo) Save(_ context.Context, _ models.ConversationID, msg *entity.Message) error {
+func (m *mockMessageRepo) Save(_ context.Context, _ models.ConversationID, _ *entity.Message) error {
 	return nil
 }
 
@@ -616,28 +617,6 @@ func TestFirstSentence_NoDelimiterTruncatesWithEllipsis(t *testing.T) {
 	require.Equal(t, strings.Repeat("a", 10)+"…", got)
 }
 
-// TestIsLoopbackProvider 验证本地回环 host 判断。
-func TestIsLoopbackProvider(t *testing.T) {
-	cases := []struct {
-		apiHost string
-		want    bool
-	}{
-		{"http://localhost:11434", true},
-		{"http://127.0.0.1:11434", true},
-		{"http://[::1]:11434", true},
-		{"https://api.moonshot.cn", false},
-		{"", false},
-		{"not-a-url", false},
-	}
-
-	for _, tt := range cases {
-		p := &models.ProviderConfig{APIHost: tt.apiHost}
-		assert.Equal(t, tt.want, isLoopbackProvider(p), "apiHost=%q", tt.apiHost)
-	}
-
-	require.False(t, isLoopbackProvider(nil))
-}
-
 // modelProviderStore 返回携带指定模型列表的 provider。
 type modelProviderStore struct {
 	models []models.ProviderModel
@@ -823,7 +802,7 @@ func TestApplyStrategy(t *testing.T) {
 
 	t.Run("unsupported strategy errors", func(t *testing.T) {
 		_, _, _, err := svc.applyStrategy(context.Background(), history, "p", CompressionConfig{
-			Strategy: CompressionStrategyKind("bogus"),
+			Strategy: "bogus",
 		})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "unsupported compression strategy")

@@ -43,7 +43,7 @@ func TestConfidenceLevel_Icon_Invalid(t *testing.T) {
 // TestConfidenceLevel_Suggestion_Invalid 验证无效等级的建议降级。
 func TestConfidenceLevel_Suggestion_Invalid(t *testing.T) {
 	invalid := ConfidenceLevel("Z")
-	assert.Equal(t, "必须就医", invalid.Suggestion())
+	assert.Equal(t, "信息不足，无法评估，请咨询医生", invalid.Suggestion())
 }
 
 // TestConfidenceLevel_String 验证 String() 方法。

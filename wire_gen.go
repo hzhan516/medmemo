@@ -77,12 +77,11 @@ func InitializeApp() (*App, func(), error) {
 	confidenceAggregator := usecase.NewConfidenceAggregator()
 	localAnswerConfig := usecase.NewLocalAnswerConfig()
 	localAnswerService := usecase.NewLocalAnswerService(localAnswerConfig)
-	accuracyRepoSQLite := repository.NewAccuracyRepoSQLite(sqlCipherConnector)
-	accuracyService := usecase.NewAccuracyService(accuracyRepoSQLite)
 	knowledgeRepoSQLite := repository.NewKnowledgeRepoSQLite(sqlCipherConnector)
 	knowledgeTokenizer := usecase.NewKnowledgeTokenizer()
-	knowledgeReranker := usecase.NewKnowledgeReranker()
-	knowledgeSearchService := usecase.NewKnowledgeSearchService(knowledgeRepoSQLite, knowledgeTokenizer, embeddingServiceAdapter, knowledgeReranker)
+	knowledgeReranker := usecase.NewKnowledgeReranker(engine)
+	retrievalWeights := NewRetrievalWeights(appConfig)
+	knowledgeSearchService := usecase.NewKnowledgeSearchService(knowledgeRepoSQLite, knowledgeTokenizer, embeddingServiceAdapter, knowledgeReranker, retrievalWeights)
 	citationBuilder := usecase.NewCitationBuilder(knowledgeRepoSQLite)
 	chatOrchestratorDeps := usecase.ChatOrchestratorDeps{
 		LLMFactory:           llmClientFactory,
@@ -96,7 +95,6 @@ func InitializeApp() (*App, func(), error) {
 		FactRepo:             factRepoSQLite,
 		IntentResolver:       intentResolver,
 		LocalAnswer:          localAnswerService,
-		AccuracyService:      accuracyService,
 		KnowledgeSearch:      knowledgeSearchService,
 		CitationBuilder:      citationBuilder,
 	}
@@ -105,8 +103,6 @@ func InitializeApp() (*App, func(), error) {
 	messageRepoSQLite := repository.NewMessageRepoSQLite(sqlCipherConnector)
 	disclaimerRepoSQLite := repository.NewDisclaimerRepoSQLite(sqlCipherConnector)
 	healthEngine := healthcheck.NewHealthEngine(providerRepoSQLite)
-	llmClient := ai.ProviderFactory(appConfig)
-	titleGenerator := usecase.NewTitleGenerator(llmClient)
 	client := updater.NewDefaultHTTPClient()
 	gitHubUpdater := updater.NewGitHubUpdater(client)
 	installerAdapter := updater.NewInstallerAdapter()
@@ -117,14 +113,17 @@ func InitializeApp() (*App, func(), error) {
 	auditLogRepoSQLite := repository.NewAuditLogRepoSQLite(sqlCipherConnector)
 	dialogueRepoSQLite := repository.NewDialogueRepoSQLite(sqlCipherConnector)
 	embeddingMigrator := usecase.NewEmbeddingMigrator(factRepoSQLite, embeddingRepoSQLite, embeddingServiceAdapter, migrationState)
+	accuracyRepoSQLite := repository.NewAccuracyRepoSQLite(sqlCipherConnector)
+	accuracyService := usecase.NewAccuracyService(accuracyRepoSQLite)
 	knowledgeChunker := usecase.NewDefaultKnowledgeChunker()
 	knowledgeImporter := usecase.NewKnowledgeImporter(knowledgeRepoSQLite, knowledgeChunker, knowledgeTokenizer, embeddingServiceAdapter)
+	knowledgeMaintenance := usecase.NewKnowledgeMaintenance(knowledgeRepoSQLite, knowledgeTokenizer, embeddingServiceAdapter)
 	contextLengthResolver := usecase.NewContextLengthResolver(providerRepoSQLite)
 	hfTokenCounter := ai.NewHFTokenCounter()
 	contextEstimator := usecase.NewContextEstimator(hfTokenCounter, contextLengthResolver)
 	compressionService := usecase.NewCompressionService(contextEstimator, llmClientFactory, providerRepoSQLite, messageRepoSQLite, deidentifyPipeline)
-	wailsApp := NewWailsApp(chatOrchestrator, memoryRetriever, appConfig, conversationRepoSQLite, messageRepoSQLite, disclaimerRepoSQLite, providerRepoSQLite, healthEngine, titleGenerator, service, keyringStore, tokenRefreshService, oAuthDeviceFlowService, factRepoSQLite, auditLogRepoSQLite, dialogueRepoSQLite, embeddingServiceAdapter, embeddingRepoSQLite, embeddingMigrator, migrationState, accuracyService, knowledgeRepoSQLite, knowledgeImporter, contextLengthResolver, contextEstimator, compressionService)
-	app, cleanup, err := NewApp(wailsApp, sqlCipherConnector, deidentifyPipeline, healthEngine)
+	wailsApp := NewWailsApp(chatOrchestrator, memoryRetriever, appConfig, conversationRepoSQLite, messageRepoSQLite, disclaimerRepoSQLite, providerRepoSQLite, healthEngine, service, keyringStore, tokenRefreshService, oAuthDeviceFlowService, factRepoSQLite, auditLogRepoSQLite, dialogueRepoSQLite, embeddingServiceAdapter, embeddingRepoSQLite, embeddingMigrator, migrationState, accuracyService, knowledgeRepoSQLite, knowledgeImporter, knowledgeMaintenance, contextLengthResolver, contextEstimator, compressionService, factRepoSQLite, factRepoSQLite)
+	app, cleanup, err := NewApp(wailsApp, sqlCipherConnector, deidentifyPipeline, healthEngine, engine)
 	if err != nil {
 		return nil, nil, err
 	}

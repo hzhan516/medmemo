@@ -66,6 +66,7 @@ func (a *WailsApp) GetConversationMessages(convID string) ([]MessageResponse, er
 			// 先反序列化到实体结构（兼容旧数据的大驼峰和新数据的蛇形）
 			var cr entity.ConfidenceResult
 			if err := json.Unmarshal([]byte(m.ConfidenceJSON), &cr); err == nil {
+				a.chatOrchestrator.RestoreCitations(ctx, cr.Citations)
 				mr.Confidence = confidenceResultToMap(&cr)
 				// 防御性修复：若 JSON 解析后 overall_score 为 0 但 ConfidenceScore > 0，用 ConfidenceScore 覆盖
 				if cr.OverallScore == 0 && m.ConfidenceScore > 0 {
@@ -169,6 +170,7 @@ func (a *WailsApp) SetDataRetentionDays(days int) error {
 // SetDesensitizationLevel 设置脱敏级别并持久化到配置文件。
 // 仅接受标准小写值 standard / strict / off；非法值将返回错误，不会写入配置。
 func (a *WailsApp) SetDesensitizationLevel(level string) error {
+	defer a.voidApprovals()
 	lvl, ok := models.CanonicalizeDesensitizationLevel(level)
 	if !ok {
 		return fmt.Errorf("invalid desensitization level: %s (must be standard, strict, or off)", level)
@@ -194,6 +196,8 @@ func (a *WailsApp) DeleteConversation(convID string) error {
 	if a.convRepo == nil {
 		return fmt.Errorf("conversation repository not initialized")
 	}
+	a.cancelTitle(models.ConversationID(convID))
+	a.CancelSendApproval(convID)
 	if err := a.convRepo.Delete(ctx, models.ConversationID(convID)); err != nil {
 		return fmt.Errorf("failed to delete conversation %s: %w", convID, err)
 	}
@@ -222,6 +226,8 @@ func (a *WailsApp) HardDeleteConversation(convID string) error {
 	if a.convRepo == nil {
 		return fmt.Errorf("conversation repository not initialized")
 	}
+	a.cancelTitle(models.ConversationID(convID))
+	a.CancelSendApproval(convID)
 	if err := a.convRepo.HardDelete(ctx, models.ConversationID(convID)); err != nil {
 		return fmt.Errorf("failed to hard delete conversation %s: %w", convID, err)
 	}

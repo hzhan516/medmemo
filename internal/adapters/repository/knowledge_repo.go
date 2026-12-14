@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/hzhan516/medmemo/internal/domain/entity"
@@ -153,7 +154,7 @@ func (r *KnowledgeRepoSQLite) FindDocumentByChecksum(ctx context.Context, checks
 // CountChunks 返回片段总数。
 func (r *KnowledgeRepoSQLite) CountChunks(ctx context.Context) (int, error) {
 	var count int
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT chunk_id) FROM knowledge_chunks`).Scan(&count)
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM knowledge_chunks`).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("failed to count chunks: %w", err)
 	}
@@ -193,90 +194,93 @@ func (r *KnowledgeRepoSQLite) GetChunkTokenCount(ctx context.Context, chunkID st
 	return count, nil
 }
 
-// SearchKeyword 基于 BM25-like 评分检索。
-func (r *KnowledgeRepoSQLite) SearchKeyword(ctx context.Context, terms []string, limit int) ([]*repository.KnowledgeSearchResult, error) {
+const (
+	bm25K1 = 1.5
+	bm25B  = 0.75
+)
+
+// SearchKeyword 基于 BM25-like 评分检索；limit <= 0 表示返回全部命中。
+func (r *KnowledgeRepoSQLite) SearchKeyword(ctx context.Context, terms []string, limit int) (results []*repository.KnowledgeSearchResult, err error) {
+	ranking, args, err := r.rankingQuery(ctx, terms, limit)
+	if err != nil || ranking == "" {
+		return nil, err
+	}
+	// 只为排名靠前的片段读取正文；逐词读取全部命中正文在 1 万篇时需要数秒。
+	rows, err := r.db.QueryContext(ctx, `SELECT c.chunk_id, c.document_id, c.chunk_index, c.content, ranked.score
+		FROM (`+ranking+`) AS ranked JOIN knowledge_chunks c ON c.chunk_id = ranked.chunk_id
+		ORDER BY ranked.score DESC, c.chunk_id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to rank keyword matches: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		result := &repository.KnowledgeSearchResult{SourceType: "keyword"}
+		if err := rows.Scan(&result.ChunkID, &result.DocumentID, &result.ChunkIndex, &result.Content, &result.Score); err != nil {
+			return nil, fmt.Errorf("failed to scan keyword match: %w", err)
+		}
+		results = append(results, result)
+	}
+	return results, rows.Err()
+}
+
+// rankingQuery 构造在数据库内完成 BM25 汇总的查询；没有任何词项命中时返回空串。
+func (r *KnowledgeRepoSQLite) rankingQuery(ctx context.Context, terms []string, limit int) (string, []any, error) {
 	if len(terms) == 0 {
-		return nil, nil
+		return "", nil, nil
 	}
-
-	N, err := r.CountChunks(ctx)
+	total, err := r.CountChunks(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to count chunks for keyword search: %w", err)
+		return "", nil, fmt.Errorf("failed to count chunks for keyword search: %w", err)
 	}
-	if N == 0 {
-		return nil, nil
-	}
-	avgChunkLen, err := r.AverageChunkTokenCount(ctx)
+	averageLength, err := r.AverageChunkTokenCount(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get average chunk length for keyword search: %w", err)
+		return "", nil, fmt.Errorf("failed to get average chunk length for keyword search: %w", err)
 	}
-	if avgChunkLen == 0 {
-		avgChunkLen = 1
+	frequencies, err := r.documentFrequencies(ctx, terms)
+	if err != nil || len(frequencies) == 0 {
+		return "", nil, err
 	}
+	var values []string
+	var args []any
+	for term, df := range frequencies {
+		values = append(values, "(?, ?)")
+		args = append(args, term, math.Log((float64(total)-float64(df)+0.5)/(float64(df)+0.5)+1))
+	}
+	if limit <= 0 {
+		limit = -1
+	}
+	args = append(args, bm25K1+1, bm25K1, 1-bm25B, bm25B, max(averageLength, 1), limit)
+	// 拼接的只有占位符；CROSS JOIN 固定以检索词驱动词项索引。
+	return `WITH query(term, idf) AS (VALUES ` + strings.Join(values, ",") + `)
+		SELECT t.chunk_id AS chunk_id,
+			SUM(query.idf * t.tf * ? / (t.tf + ? * (? + ? * c.token_count / ?))) AS score
+		FROM query
+		CROSS JOIN knowledge_terms t ON t.term = query.term
+		CROSS JOIN knowledge_chunks c INDEXED BY idx_knowledge_chunks_length ON c.chunk_id = t.chunk_id
+		GROUP BY t.chunk_id ORDER BY score DESC, t.chunk_id LIMIT ?`, args, nil
+}
 
-	const k1 = 1.5
-	const b = 0.75
-
-	scores := make(map[string]*repository.KnowledgeSearchResult)
-	for _, term := range terms {
-		df, err := r.CountTermDF(ctx, term)
-		if err != nil {
-			return nil, fmt.Errorf("failed to count document frequency for term %s: %w", term, err)
-		}
-		if df == 0 {
-			continue
-		}
-		idf := math.Log((float64(N)-float64(df)+0.5)/(float64(df)+0.5) + 1)
-
-		rows, err := r.db.QueryContext(ctx, `
-			SELECT t.chunk_id, t.document_id, c.content, c.token_count, t.tf
-			FROM knowledge_terms t
-			JOIN knowledge_chunks c ON t.chunk_id = c.chunk_id
-			WHERE t.term = ?
-		`, term)
-		if err != nil {
-			return nil, fmt.Errorf("failed to query term %s: %w", term, err)
-		}
-		if err := func() error {
-			defer func() { _ = rows.Close() }()
-			for rows.Next() {
-				var chunkID, documentID, content string
-				var tokenCount, tf int
-				if err := rows.Scan(&chunkID, &documentID, &content, &tokenCount, &tf); err != nil {
-					return fmt.Errorf("failed to scan term row: %w", err)
-				}
-				tfWeight := (float64(tf) * (k1 + 1)) / (float64(tf) + k1*(1-b+b*float64(tokenCount)/avgChunkLen))
-				score := idf * tfWeight
-				if res, ok := scores[chunkID]; ok {
-					res.Score += score
-				} else {
-					scores[chunkID] = &repository.KnowledgeSearchResult{
-						ChunkID:    chunkID,
-						DocumentID: documentID,
-						Content:    content,
-						Score:      score,
-						SourceType: "keyword",
-					}
-				}
-			}
-			if err := rows.Err(); err != nil {
-				return fmt.Errorf("failed to iterate term rows: %w", err)
-			}
-			return nil
-		}(); err != nil {
-			return nil, err
-		}
+func (r *KnowledgeRepoSQLite) documentFrequencies(ctx context.Context, terms []string) (frequencies map[string]int, err error) {
+	args := make([]any, len(terms))
+	for i, term := range terms {
+		args[i] = term
 	}
-
-	result := make([]*repository.KnowledgeSearchResult, 0, len(scores))
-	for _, v := range scores {
-		result = append(result, v)
+	rows, err := r.db.QueryContext(ctx, `SELECT term, COUNT(*) FROM knowledge_terms WHERE term IN (`+
+		strings.TrimSuffix(strings.Repeat("?,", len(terms)), ",")+`) GROUP BY term`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to count document frequencies: %w", err)
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i].Score > result[j].Score })
-	if limit > 0 && limit < len(result) {
-		result = result[:limit]
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	frequencies = map[string]int{}
+	for rows.Next() {
+		var term string
+		var count int
+		if err := rows.Scan(&term, &count); err != nil {
+			return nil, fmt.Errorf("failed to scan document frequency: %w", err)
+		}
+		frequencies[term] = count
 	}
-	return result, nil
+	return frequencies, rows.Err()
 }
 
 // SaveEmbedding 保存片段向量。
@@ -316,16 +320,18 @@ func (r *KnowledgeRepoSQLite) searchVectorSQL(ctx context.Context, embedding []f
 	}
 
 	limitClause := ""
-	args := []any{queryBlob}
+	// 换模型后旧向量维度不同，参与运算会使整个查询报错
+	args := []any{queryBlob, len(embedding)}
 	if limit > 0 {
 		limitClause = "LIMIT ?"
 		args = append(args, limit)
 	}
 
 	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`
-		SELECT e.chunk_id, c.document_id, c.content, vec_cosine(?, e.embedding) AS score
+		SELECT e.chunk_id, c.document_id, c.chunk_index, c.content, vec_cosine(?, e.embedding) AS score
 		FROM knowledge_embeddings e
 		JOIN knowledge_chunks c ON e.chunk_id = c.chunk_id
+		WHERE e.dimension = ?
 		ORDER BY score DESC
 		%s
 	`, limitClause), args...)
@@ -340,7 +346,7 @@ func (r *KnowledgeRepoSQLite) searchVectorSQL(ctx context.Context, embedding []f
 // searchVectorGo 在 sqlite-vec 不可用时用 Go 计算余弦相似度，避免功能完全退化。
 func (r *KnowledgeRepoSQLite) searchVectorGo(ctx context.Context, embedding []float32, limit int) ([]*repository.KnowledgeSearchResult, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT e.chunk_id, c.document_id, c.content, e.embedding
+		SELECT e.chunk_id, c.document_id, c.chunk_index, c.content, e.embedding
 		FROM knowledge_embeddings e
 		JOIN knowledge_chunks c ON e.chunk_id = c.chunk_id
 	`)
@@ -352,8 +358,9 @@ func (r *KnowledgeRepoSQLite) searchVectorGo(ctx context.Context, embedding []fl
 	var results []*repository.KnowledgeSearchResult
 	for rows.Next() {
 		var chunkID, documentID, content string
+		var chunkIndex int
 		var embeddingBytes []byte
-		if err := rows.Scan(&chunkID, &documentID, &content, &embeddingBytes); err != nil {
+		if err := rows.Scan(&chunkID, &documentID, &chunkIndex, &content, &embeddingBytes); err != nil {
 			return nil, fmt.Errorf("failed to scan embedding row: %w", err)
 		}
 		vec, err := vector.DecodeEmbedding(embeddingBytes)
@@ -366,6 +373,7 @@ func (r *KnowledgeRepoSQLite) searchVectorGo(ctx context.Context, embedding []fl
 		}
 		results = append(results, &repository.KnowledgeSearchResult{
 			ChunkID:    chunkID,
+			ChunkIndex: chunkIndex,
 			DocumentID: documentID,
 			Content:    content,
 			Score:      score,
@@ -388,12 +396,14 @@ func (r *KnowledgeRepoSQLite) scanVectorResults(rows *sql.Rows) ([]*repository.K
 	var results []*repository.KnowledgeSearchResult
 	for rows.Next() {
 		var chunkID, documentID, content string
+		var chunkIndex int
 		var score float64
-		if err := rows.Scan(&chunkID, &documentID, &content, &score); err != nil {
+		if err := rows.Scan(&chunkID, &documentID, &chunkIndex, &content, &score); err != nil {
 			return nil, fmt.Errorf("failed to scan vector result: %w", err)
 		}
 		results = append(results, &repository.KnowledgeSearchResult{
 			ChunkID:    chunkID,
+			ChunkIndex: chunkIndex,
 			DocumentID: documentID,
 			Content:    content,
 			Score:      score,
@@ -442,13 +452,14 @@ func (r *KnowledgeRepoSQLite) SaveTerms(ctx context.Context, chunkID, documentID
 	return nil
 }
 
-// SaveImportJob 保存导入任务。
+// SaveImportJob 保存导入任务及其进度。
 func (r *KnowledgeRepoSQLite) SaveImportJob(ctx context.Context, job *entity.KnowledgeImportJob) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT OR REPLACE INTO knowledge_import_jobs
-		(job_id, status, total, processed, error_message, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-	`, job.JobID, string(job.Status), job.Total, job.Processed, job.ErrorMessage, job.CreatedAt.UnixMilli(), job.UpdatedAt.UnixMilli())
+		(`+importJobColumns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, job.JobID, string(job.Status), job.Total, job.Processed, job.ErrorMessage,
+		job.CreatedAt.UnixMilli(), job.UpdatedAt.UnixMilli(), job.FilePath, job.Checksum, job.DocumentID)
 	if err != nil {
 		return fmt.Errorf("failed to save knowledge import job: %w", err)
 	}
@@ -457,19 +468,60 @@ func (r *KnowledgeRepoSQLite) SaveImportJob(ctx context.Context, job *entity.Kno
 
 // GetImportJob 按 ID 查询导入任务。
 func (r *KnowledgeRepoSQLite) GetImportJob(ctx context.Context, id string) (*entity.KnowledgeImportJob, error) {
-	row := r.db.QueryRowContext(ctx, `
-		SELECT job_id, status, total, processed, error_message, created_at, updated_at
-		FROM knowledge_import_jobs
-		WHERE job_id = ?
-	`, id)
+	row := r.db.QueryRowContext(ctx, `SELECT `+importJobColumns+` FROM knowledge_import_jobs WHERE job_id = ?`, id)
+	job, err := scanImportJob(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("knowledge import job %s not found: %w", id, entity.ErrNotFound)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get knowledge import job: %w", err)
+	}
+	return job, nil
+}
+
+// ListImportJobs 返回最近的导入任务。
+func (r *KnowledgeRepoSQLite) ListImportJobs(ctx context.Context, limit int) ([]*entity.KnowledgeImportJob, error) {
+	return r.queryImportJobs(ctx,
+		`SELECT `+importJobColumns+` FROM knowledge_import_jobs ORDER BY created_at DESC, job_id LIMIT ?`, limit)
+}
+
+// ListPendingImportJobs 返回待处理任务，含上次运行中断的任务。
+func (r *KnowledgeRepoSQLite) ListPendingImportJobs(ctx context.Context) ([]*entity.KnowledgeImportJob, error) {
+	return r.queryImportJobs(ctx,
+		`SELECT `+importJobColumns+` FROM knowledge_import_jobs WHERE status = ? ORDER BY created_at, job_id`,
+		string(entity.KnowledgeImportPending))
+}
+
+const importJobColumns = `job_id, status, total, processed, error_message, created_at, updated_at, file_path, checksum, document_id`
+
+func (r *KnowledgeRepoSQLite) queryImportJobs(ctx context.Context, query string, args ...any) ([]*entity.KnowledgeImportJob, error) {
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list knowledge import jobs: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var jobs []*entity.KnowledgeImportJob
+	for rows.Next() {
+		job, err := scanImportJob(rows)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan knowledge import job: %w", err)
+		}
+		jobs = append(jobs, job)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read knowledge import jobs: %w", err)
+	}
+	return jobs, nil
+}
+
+func scanImportJob(row interface{ Scan(dest ...any) error }) (*entity.KnowledgeImportJob, error) {
 	var job entity.KnowledgeImportJob
 	var status string
 	var createdAt, updatedAt int64
-	if err := row.Scan(&job.JobID, &status, &job.Total, &job.Processed, &job.ErrorMessage, &createdAt, &updatedAt); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("knowledge import job %s not found: %w", id, entity.ErrNotFound)
-		}
-		return nil, fmt.Errorf("failed to get knowledge import job: %w", err)
+	if err := row.Scan(&job.JobID, &status, &job.Total, &job.Processed, &job.ErrorMessage,
+		&createdAt, &updatedAt, &job.FilePath, &job.Checksum, &job.DocumentID); err != nil {
+		return nil, err
 	}
 	job.Status = entity.KnowledgeImportStatus(status)
 	job.CreatedAt = time.UnixMilli(createdAt)
@@ -494,3 +546,107 @@ func (r *KnowledgeRepoSQLite) scanDocument(scanner interface {
 
 // Compile-time interface check.
 var _ repository.KnowledgeRepository = (*KnowledgeRepoSQLite)(nil)
+
+// ListChunksMissingEmbedding 返回缺少指定模型版本向量的片段。
+func (r *KnowledgeRepoSQLite) ListChunksMissingEmbedding(ctx context.Context, modelVersion string, limit int) (chunks []*entity.KnowledgeChunk, err error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT c.chunk_id, c.document_id, c.chunk_index, c.content
+		FROM knowledge_chunks c
+		LEFT JOIN knowledge_embeddings e ON e.chunk_id = c.chunk_id AND e.model_version = ?
+		WHERE e.chunk_id IS NULL
+		ORDER BY c.document_id, c.chunk_index
+		LIMIT ?
+	`, modelVersion, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query chunks without vectors: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var c entity.KnowledgeChunk
+		if err := rows.Scan(&c.ChunkID, &c.DocumentID, &c.ChunkIndex, &c.Content); err != nil {
+			return nil, fmt.Errorf("failed to scan chunk: %w", err)
+		}
+		chunks = append(chunks, &c)
+	}
+	return chunks, rows.Err()
+}
+
+// MarkVectorsRestored 将“仅关键词可检索”的导入任务改回已索引。
+func (r *KnowledgeRepoSQLite) MarkVectorsRestored(ctx context.Context) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE knowledge_import_jobs SET status = ?, updated_at = ? WHERE status = ?`,
+		string(entity.KnowledgeImportIndexed), time.Now().UnixMilli(), string(entity.KnowledgeImportVectorUnavailable)); err != nil {
+		return fmt.Errorf("failed to restore import status: %w", err)
+	}
+	return nil
+}
+
+// MatchChunks 返回满足布尔条件的片段，按 rankTerms 的 BM25 分数排序。
+// 按正文子串匹配，短语和单个汉字都能命中。
+// ponytail: 单字和英文词仍扫描全部正文；成为瓶颈时为它们另建索引。
+func (r *KnowledgeRepoSQLite) MatchChunks(ctx context.Context, query entity.KnowledgeQuery, rankTerms []string, limit int) (results []*repository.KnowledgeSearchResult, err error) {
+	condition, conditionArgs := matchCondition(query)
+	if condition == "" {
+		return nil, nil
+	}
+	ranking, rankingArgs, err := r.rankingQuery(ctx, rankTerms, 0)
+	if err != nil {
+		return nil, err
+	}
+	if ranking == "" {
+		ranking = `SELECT '' AS chunk_id, 0.0 AS score`
+	}
+	if limit <= 0 {
+		limit = -1
+	}
+	args := append(append(rankingArgs, conditionArgs...), limit)
+	// 拼接的只有固定条件片段，检索词全部走参数。先选出前几名再读正文。
+	rows, err := r.db.QueryContext(ctx, `SELECT c.chunk_id, c.document_id, c.chunk_index, c.content, top.score
+		FROM (SELECT k.chunk_id, COALESCE(ranked.score, 0) AS score
+			FROM knowledge_chunks k LEFT JOIN (`+ranking+`) AS ranked ON ranked.chunk_id = k.chunk_id
+			WHERE `+condition+` ORDER BY score DESC, k.chunk_id LIMIT ?) AS top
+		JOIN knowledge_chunks c ON c.chunk_id = top.chunk_id
+		ORDER BY top.score DESC, c.chunk_id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to match chunks: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		result := &repository.KnowledgeSearchResult{SourceType: "keyword"}
+		if err := rows.Scan(&result.ChunkID, &result.DocumentID, &result.ChunkIndex, &result.Content, &result.Score); err != nil {
+			return nil, fmt.Errorf("failed to scan match: %w", err)
+		}
+		results = append(results, result)
+	}
+	return results, rows.Err()
+}
+
+func matchCondition(query entity.KnowledgeQuery) (string, []any) {
+	var alternatives []string
+	var args []any
+	for _, clause := range query {
+		var conditions []string
+		for _, term := range clause.Must {
+			condition, termArgs := termCondition(term)
+			conditions, args = append(conditions, condition), append(args, termArgs...)
+		}
+		for _, term := range clause.MustNot {
+			condition, termArgs := termCondition(term)
+			conditions, args = append(conditions, "NOT "+condition), append(args, termArgs...)
+		}
+		alternatives = append(alternatives, "("+strings.Join(conditions, " AND ")+")")
+	}
+	return strings.Join(alternatives, " OR "), args
+}
+
+func termCondition(term entity.KnowledgeTerm) (string, []any) {
+	const indexed = "k.chunk_id IN (SELECT chunk_id FROM knowledge_terms WHERE term = ?)"
+	var conditions []string
+	var args []any
+	for _, gram := range term.Grams {
+		conditions, args = append(conditions, indexed), append(args, gram)
+	}
+	if !term.Exact {
+		conditions, args = append(conditions, "instr(lower(k.content), ?) > 0"), append(args, term.Text)
+	}
+	return "(" + strings.Join(conditions, " AND ") + ")", args
+}

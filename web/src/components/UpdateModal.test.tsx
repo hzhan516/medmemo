@@ -58,13 +58,175 @@ describe('UpdateModal', () => {
     expect(onApply).not.toHaveBeenCalled()
   })
 
-  it('macOS 授权失败时显示手动安装提示', () => {
-    renderModal({
-      downloadPath: '/tmp/MedMemo.dmg',
-      error: 'manual install required: open /Users/alice/Downloads/MedMemo.dmg',
+  it('macOS 授权失败时显示手动安装提示', async () => {
+    vi.resetModules()
+    const originalPlatform = navigator.platform
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true })
+
+    try {
+      const { UpdateModal: MacUpdateModal } = await import('./UpdateModal')
+      render(
+        <MacUpdateModal
+          info={baseInfo}
+          isDownloading={false}
+          isRestarting={false}
+          downloadProgress={null}
+          downloadPath="/tmp/MedMemo.dmg"
+          error="manual install required: open /Users/alice/Downloads/MedMemo.dmg"
+          onDownload={vi.fn()}
+          onApply={vi.fn()}
+          onSkip={vi.fn()}
+          onDismiss={vi.fn()}
+          onOpenDownloadPage={vi.fn()}
+        />
+      )
+
+      expect(screen.getByText(/macOS 自动替换需要管理员授权/)).toBeInTheDocument()
+      expect(screen.getByText(/手动将 MedMemo.app 拖拽到 Applications/)).toBeInTheDocument()
+    } finally {
+      Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true })
+    }
+  })
+
+  it('Linux 包管理安装失败时显示命令行手动安装提示', async () => {
+    vi.resetModules()
+    const originalPlatform = navigator.platform
+    Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64', configurable: true })
+
+    try {
+      const { UpdateModal: LinuxUpdateModal } = await import('./UpdateModal')
+      render(
+        <LinuxUpdateModal
+          info={baseInfo}
+          isDownloading={false}
+          isRestarting={false}
+          downloadProgress={null}
+          downloadPath=""
+          error='manual install required: sudo dpkg -i "/tmp/MedMemo.deb"'
+          onDownload={vi.fn()}
+          onApply={vi.fn()}
+          onSkip={vi.fn()}
+          onDismiss={vi.fn()}
+          onOpenDownloadPage={vi.fn()}
+        />
+      )
+
+      expect(screen.getByText(/Linux 包管理安装需要手动执行/)).toBeInTheDocument()
+      expect(screen.getByText(/sudo dpkg -i/)).toBeInTheDocument()
+      expect(screen.getByText(/"\/tmp\/MedMemo.deb"/)).toBeInTheDocument()
+    } finally {
+      Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true })
+    }
+  })
+
+  it('macOS 下“前往下载”按钮打开 release tag 页面', async () => {
+    vi.resetModules()
+    const originalPlatform = navigator.platform
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true })
+
+    try {
+      const { UpdateModal: MacUpdateModal } = await import('./UpdateModal')
+      const onOpenDownloadPage = vi.fn()
+      const onDismiss = vi.fn()
+
+      render(
+        <MacUpdateModal
+          info={baseInfo}
+          isDownloading={false}
+          isRestarting={false}
+          downloadProgress={null}
+          downloadPath=""
+          error=""
+          onDownload={vi.fn()}
+          onApply={vi.fn()}
+          onSkip={vi.fn()}
+          onDismiss={onDismiss}
+          onOpenDownloadPage={onOpenDownloadPage}
+        />
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: '前往下载' }))
+      expect(onOpenDownloadPage).toHaveBeenCalledWith(
+        `https://github.com/hzhan516/medmemo/releases/tag/${baseInfo.version}`
+      )
+      expect(onDismiss).toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true })
+    }
+  })
+
+  it('Linux unknown 安装方式引导前往 Release 页面', async () => {
+    vi.resetModules()
+    const originalPlatform = navigator.platform
+    Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64', configurable: true })
+
+    try {
+      const { UpdateModal: LinuxUpdateModal } = await import('./UpdateModal')
+      const onOpenDownloadPage = vi.fn()
+
+      render(
+        <LinuxUpdateModal
+          info={baseInfo}
+          isDownloading={false}
+          isRestarting={false}
+          downloadProgress={null}
+          downloadPath=""
+          error="manual install required:"
+          onDownload={vi.fn()}
+          onApply={vi.fn()}
+          onSkip={vi.fn()}
+          onDismiss={vi.fn()}
+          onOpenDownloadPage={onOpenDownloadPage}
+        />
+      )
+
+      expect(screen.getByText(/无法确定当前 Linux 安装包类型/)).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: '前往 Release 页面' }))
+      expect(onOpenDownloadPage).toHaveBeenCalledWith(
+        `https://github.com/hzhan516/medmemo/releases/tag/${baseInfo.version}`
+      )
+    } finally {
+      Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true })
+    }
+  })
+
+  it('Linux 手动安装命令支持一键复制', async () => {
+    vi.resetModules()
+    const originalPlatform = navigator.platform
+    const originalClipboard = navigator.clipboard
+    Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64', configurable: true })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
     })
 
-    expect(screen.getByText(/macOS 自动替换需要管理员授权/)).toBeInTheDocument()
-    expect(screen.getByText(/手动将 MedMemo.app 拖拽到 Applications/)).toBeInTheDocument()
+    try {
+      const { UpdateModal: LinuxUpdateModal } = await import('./UpdateModal')
+      render(
+        <LinuxUpdateModal
+          info={baseInfo}
+          isDownloading={false}
+          isRestarting={false}
+          downloadProgress={null}
+          downloadPath=""
+          error='manual install required: sudo dpkg -i "/tmp/MedMemo.deb"'
+          onDownload={vi.fn()}
+          onApply={vi.fn()}
+          onSkip={vi.fn()}
+          onDismiss={vi.fn()}
+          onOpenDownloadPage={vi.fn()}
+        />
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: '复制' }))
+      expect(writeText).toHaveBeenCalledWith('sudo dpkg -i "/tmp/MedMemo.deb"')
+    } finally {
+      Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true })
+      Object.defineProperty(navigator, 'clipboard', {
+        value: originalClipboard,
+        configurable: true,
+      })
+    }
   })
 })

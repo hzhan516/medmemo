@@ -41,6 +41,13 @@ type MemoryRetriever struct {
 	mu                 sync.RWMutex
 }
 
+const (
+	// 按 bge-small-zh 标定（2026-12 评测）：0.60 会丢掉相似度排第一的正确记忆，0.45 起无关记忆明显增多。
+	minRecallConfidence = 0.5
+	// ponytail: 只扫描最近 1000 条已审批事实；超过后需要按类别查询。
+	maxScannedFacts = 1000
+)
+
 // NewMemoryRetriever 构造函数，供 Wire 注入。
 func NewMemoryRetriever(
 	embeddingSvc port.EmbeddingService,
@@ -61,7 +68,7 @@ func NewMemoryRetriever(
 		migrationState:     migrationState,
 		intentResolver:     intentResolver,
 		expansionSvc:       expansionSvc,
-		minConfidence:      0.6,
+		minConfidence:      minRecallConfidence,
 		tokenBudget:        500,
 		enabled:            true,
 		sessionAccessTimes: make(map[string]time.Time),
@@ -197,6 +204,7 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer recoverModule("intent recall")
 		start := time.Now()
 		candidates, ps := m.recallByIntent(ctx, req)
 		ps.Latency = time.Since(start)
@@ -208,6 +216,7 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer recoverModule("keyword recall")
 		start := time.Now()
 		candidates, ps := m.recallByKeyword(ctx, req)
 		ps.Latency = time.Since(start)
@@ -219,6 +228,7 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer recoverModule("vector recall")
 		start := time.Now()
 		candidates, ps := m.recallByVector(ctx, req)
 		ps.Latency = time.Since(start)
@@ -230,6 +240,7 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer recoverModule("recent recall")
 		start := time.Now()
 		candidates, ps := m.recallRecentSameIntent(ctx, req)
 		ps.Latency = time.Since(start)
@@ -242,6 +253,7 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer recoverModule("session gap recall")
 			start := time.Now()
 			candidates, ps := m.recallBySessionGap(ctx, sessionID)
 			ps.Latency = time.Since(start)
@@ -276,24 +288,61 @@ func (m *MemoryRetriever) retrieveWithDiagnostics(ctx context.Context, query, se
 
 	// 7. Token 预算截断（使用配置化的 tokenBudget 而非硬编码）
 	diag.SelectedMemories, diag.RejectedCandidates = applyTokenBudgetToCandidates(diag.MergedCandidates, limit, m.tokenBudget)
+	diag.SelectedMemories = m.withAllergies(ctx, diag.SelectedMemories)
 	diag.TotalApprovedFacts = len(diag.MergedCandidates)
 	diag.TotalRejected = len(diag.RejectedCandidates)
 
 	// 8. 诊断日志
 	logDiagnostics(diag)
 
-	// 9. 转换为 HealthMemory
+	// 9. 转换为 HealthMemory，并过滤敏感事实（合规红线：敏感事实不注入提示词）
 	var memories []*entity.HealthMemory
 	for _, c := range diag.SelectedMemories {
+		if c.IsSensitive {
+			r := c
+			r.RejectReason = "sensitive fact excluded"
+			diag.RejectedCandidates = append(diag.RejectedCandidates, r)
+			continue
+		}
 		memories = append(memories, &entity.HealthMemory{
-			ID:         models.MemoryID(c.FactID),
-			Content:    c.Content,
-			Confidence: c.Confidence,
-			CreatedAt:  c.CreatedAt,
+			ID:          models.MemoryID(c.FactID),
+			Content:     c.Content,
+			Confidence:  c.Confidence,
+			IsSensitive: c.IsSensitive,
+			CreatedAt:   c.CreatedAt,
 		})
 	}
+	diag.TotalRejected = len(diag.RejectedCandidates)
 
 	return diag, memories, nil
+}
+
+// withAllergies 追加全部已审批的过敏记录：漏掉过敏史有安全风险，不能取决于问法是否相似。
+// 不占检索名额和 token 预算。
+func (m *MemoryRetriever) withAllergies(ctx context.Context, selected []RetrievalCandidate) []RetrievalCandidate {
+	facts, err := m.factRepo.ListByStatus(ctx, entity.FactStatusApproved, 0, maxScannedFacts)
+	if err != nil {
+		fmt.Printf("[MemoryRetriever] allergy records unavailable: %v\n", err)
+		return selected
+	}
+	included := make(map[string]bool, len(selected))
+	for _, c := range selected {
+		included[c.FactID] = true
+	}
+	for _, f := range facts {
+		if f.Status != entity.FactStatusApproved || !f.IsAllergy() || included[f.FactID] {
+			continue
+		}
+		selected = append(selected, RetrievalCandidate{
+			FactID:      f.FactID,
+			Content:     fmt.Sprintf("%s %s %s", f.Subject, f.Predicate, f.Object),
+			CreatedAt:   f.CreatedAt,
+			Confidence:  f.Confidence,
+			IsSensitive: f.IsSensitive,
+			Reasons:     []string{"allergy record, always included"},
+		})
+	}
+	return selected
 }
 
 // recallByIntent 意图召回路径：通过 IntentResolver 的 predicates 查询 approved facts。
@@ -319,6 +368,7 @@ func (m *MemoryRetriever) recallByIntent(ctx context.Context, req *RetrievalRequ
 			Snippet:      truncateSnippet(content, 50),
 			CreatedAt:    f.CreatedAt,
 			Confidence:   f.Confidence,
+			IsSensitive:  f.IsSensitive,
 			MatchedPaths: []RetrievalPath{PathIntent},
 			IntentLevel:  intentConfidenceToLevel(req.Intent.Confidence),
 			RecencyScore: m.decayScorer.ScoreFromCreatedAt(1.0, f.CreatedAt, now),
@@ -399,6 +449,7 @@ func (m *MemoryRetriever) recallByKeyword(ctx context.Context, req *RetrievalReq
 				Snippet:      truncateSnippet(content, 50),
 				CreatedAt:    f.CreatedAt,
 				Confidence:   f.Confidence,
+				IsSensitive:  f.IsSensitive,
 				MatchedPaths: []RetrievalPath{PathKeyword},
 				KeywordScore: score,
 				RecencyScore: m.decayScorer.ScoreFromCreatedAt(1.0, f.CreatedAt, now),
@@ -457,12 +508,9 @@ func (m *MemoryRetriever) recallByVector(ctx context.Context, req *RetrievalRequ
 	}
 
 	var scoredEmbeddings []*entity.ScoredEmbedding
-	if m.migrationState != nil && m.migrationState.IsComplete() {
-		scoredEmbeddings, err = m.embeddingRepo.SearchSimilarFiltered(
-			ctx, queryVector, searchLimit, m.embeddingSvc.ModelVersion())
-	} else {
-		scoredEmbeddings, err = m.embeddingRepo.SearchSimilar(ctx, queryVector, searchLimit)
-	}
+	// 不同模型的向量不可比较，未重建完的旧向量不参与检索
+	scoredEmbeddings, err = m.embeddingRepo.SearchSimilarFiltered(
+		ctx, queryVector, searchLimit, m.embeddingSvc.ModelVersion())
 	if err != nil {
 		return nil, PathStatus{Path: PathVector, Status: "failure", Reason: fmt.Sprintf("vector search failed: %v", err)}
 	}
@@ -498,6 +546,7 @@ func (m *MemoryRetriever) recallByVector(ctx context.Context, req *RetrievalRequ
 			Snippet:          truncateSnippet(content, 50),
 			CreatedAt:        fact.CreatedAt,
 			Confidence:       weightedConf,
+			IsSensitive:      fact.IsSensitive,
 			MatchedPaths:     []RetrievalPath{PathVector},
 			VectorSimilarity: se.Similarity,
 			RecencyScore:     decayScore,
@@ -542,6 +591,7 @@ func (m *MemoryRetriever) recallRecentSameIntent(ctx context.Context, req *Retri
 			Snippet:      truncateSnippet(content, 50),
 			CreatedAt:    f.CreatedAt,
 			Confidence:   f.Confidence,
+			IsSensitive:  f.IsSensitive,
 			MatchedPaths: []RetrievalPath{PathRecent},
 			IntentLevel:  intentConfidenceToLevel(req.Intent.Confidence),
 			RecencyScore: m.decayScorer.ScoreFromCreatedAt(1.0, f.CreatedAt, now),
@@ -576,6 +626,7 @@ func (m *MemoryRetriever) recallBySessionGap(ctx context.Context, sessionID stri
 			Snippet:      truncateSnippet(content, 50),
 			CreatedAt:    f.CreatedAt,
 			Confidence:   f.Confidence,
+			IsSensitive:  f.IsSensitive,
 			MatchedPaths: []RetrievalPath{PathSessionGap},
 			RecencyScore: m.decayScorer.ScoreFromCreatedAt(1.0, f.CreatedAt, now),
 			Reasons:      []string{fmt.Sprintf("session gap recall: %s", sessionID)},
@@ -839,12 +890,9 @@ func (m *MemoryRetriever) semanticSearch(ctx context.Context, queryVector []floa
 	}
 	var scoredEmbeddings []*entity.ScoredEmbedding
 	var err error
-	if m.migrationState != nil && m.migrationState.IsComplete() {
-		scoredEmbeddings, err = m.embeddingRepo.SearchSimilarFiltered(
-			ctx, queryVector, searchLimit, m.embeddingSvc.ModelVersion())
-	} else {
-		scoredEmbeddings, err = m.embeddingRepo.SearchSimilar(ctx, queryVector, searchLimit)
-	}
+	// 不同模型的向量不可比较，未重建完的旧向量不参与检索
+	scoredEmbeddings, err = m.embeddingRepo.SearchSimilarFiltered(
+		ctx, queryVector, searchLimit, m.embeddingSvc.ModelVersion())
 	if err != nil {
 		return nil, fmt.Errorf("failed to search similar embeddings: %w", err)
 	}
@@ -982,13 +1030,22 @@ func (m *MemoryRetriever) ArchiveConversation(ctx context.Context, convID models
 }
 
 // FormatMemoriesForInjection 将记忆列表格式化为系统提示注入文本。
+// 敏感事实会被跳过（纵深防御，即使调用方绕过检索收敛点也不应泄漏）。
 func FormatMemoriesForInjection(memories []*entity.HealthMemory) string {
 	if len(memories) == 0 {
 		return ""
 	}
 	var parts []string
-	for i, m := range memories {
-		parts = append(parts, fmt.Sprintf("%d. %s (可信度: %.0f%%)", i+1, m.Content, m.Confidence*100))
+	idx := 1
+	for _, m := range memories {
+		if m.IsSensitive {
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%d. %s (可信度: %.0f%%)", idx, m.Content, m.Confidence*100))
+		idx++
+	}
+	if len(parts) == 0 {
+		return ""
 	}
 	return "[相关记忆]\n" + strings.Join(parts, "\n")
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ type MemoryItem struct {
 	Object      string  `json:"object"`
 	Confidence  float64 `json:"confidence"`
 	Status      string  `json:"status"`
+	FactType    string  `json:"fact_type"`
 	IsSensitive bool    `json:"is_sensitive"`
 	CreatedAt   int64   `json:"created_at"`
 }
@@ -29,16 +31,36 @@ type MemoryStats struct {
 	Approved int64 `json:"approved"`
 	Rejected int64 `json:"rejected"`
 	Pending  int64 `json:"pending"`
+	Failed   int64 `json:"failed"` // 提取失败、不再自动重试的消息数
+}
+
+// maskSensitiveText 对敏感文本做展示层打码：长度大于 7 个 rune 时保留前 3、后 4，
+// 中间用 **** 替代；否则整体替换为 ****。仅影响展示，不修改存储。
+func maskSensitiveText(text string) string {
+	runes := []rune(text)
+	if len(runes) <= 7 {
+		return "****"
+	}
+	return string(runes[:3]) + "****" + string(runes[len(runes)-4:])
 }
 
 func factToMemoryItem(f *entity.ExtractedFact) MemoryItem {
+	subject := f.Subject
+	predicate := f.Predicate
+	object := f.Object
+	if f.IsSensitive {
+		subject = maskSensitiveText(subject)
+		predicate = maskSensitiveText(predicate)
+		object = maskSensitiveText(object)
+	}
 	return MemoryItem{
 		FactID:      f.FactID,
-		Subject:     f.Subject,
-		Predicate:   f.Predicate,
-		Object:      f.Object,
+		Subject:     subject,
+		Predicate:   predicate,
+		Object:      object,
 		Confidence:  f.Confidence,
 		Status:      string(f.Status),
+		FactType:    string(f.FactType),
 		IsSensitive: f.IsSensitive,
 		CreatedAt:   f.CreatedAt.UnixMilli(),
 	}
@@ -62,14 +84,15 @@ func (a *WailsApp) requireAuth() error {
 	return nil
 }
 
-// GetMemories 分页获取已审批的记忆列表。
+// GetMemories 按创建时间倒序分页获取记忆，包含已审批、待审核与已拒绝。
 func (a *WailsApp) GetMemories(limit int, offset int) ([]MemoryItem, error) {
 	if err := a.requireAuth(); err != nil {
 		return nil, err
 	}
-	if limit <= 0 || limit > 100 {
+	if limit <= 0 {
 		limit = 20
 	}
+	limit = min(limit, maxMemoryPage)
 	if offset < 0 {
 		offset = 0
 	}
@@ -81,7 +104,7 @@ func (a *WailsApp) GetMemories(limit int, offset int) ([]MemoryItem, error) {
 		return nil, fmt.Errorf("fact repository not initialized")
 	}
 
-	facts, err := a.factRepo.ListByStatus(ctx, entity.FactStatusApproved, offset, limit)
+	facts, err := a.listAllFacts(ctx, offset, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list memories: %w", err)
 	}
@@ -91,6 +114,27 @@ func (a *WailsApp) GetMemories(limit int, offset int) ([]MemoryItem, error) {
 		items = append(items, factToMemoryItem(f))
 	}
 	return items, nil
+}
+
+// maxMemoryPage 与前端按状态筛选时一次读取的条数一致。
+const maxMemoryPage = 1000
+
+// listAllFacts 合并三种状态后分页。
+// ponytail: 每页读取各状态的前 offset+limit 条；数据量过大时改为仓储层单条 SQL 分页。
+func (a *WailsApp) listAllFacts(ctx context.Context, offset, limit int) ([]*entity.ExtractedFact, error) {
+	var all []*entity.ExtractedFact
+	for _, status := range []entity.FactStatus{entity.FactStatusApproved, entity.FactStatusPending, entity.FactStatusRejected} {
+		facts, err := a.factRepo.ListByStatus(ctx, status, 0, offset+limit)
+		if err != nil {
+			return nil, fmt.Errorf("failed to list %s facts: %w", status, err)
+		}
+		all = append(all, facts...)
+	}
+	slices.SortStableFunc(all, func(x, y *entity.ExtractedFact) int { return y.CreatedAt.Compare(x.CreatedAt) })
+	if offset >= len(all) {
+		return nil, nil
+	}
+	return all[offset:min(offset+limit, len(all))], nil
 }
 
 // GetMemoryByID 按 ID 获取单条记忆详情。
@@ -112,8 +156,9 @@ func (a *WailsApp) GetMemoryByID(factID string) (MemoryItem, error) {
 	return factToMemoryItem(f), nil
 }
 
-// DeleteMemory 删除指定记忆（级联删除关联嵌入）。
+// DeleteMemory 把记忆移入回收站；它立即退出所有读取与召回路径。
 func (a *WailsApp) DeleteMemory(factID string) error {
+	defer a.voidApprovals()
 	if err := a.requireAuth(); err != nil {
 		return fmt.Errorf("requireAuth failed: %w", err)
 	}
@@ -124,7 +169,7 @@ func (a *WailsApp) DeleteMemory(factID string) error {
 		return fmt.Errorf("fact repository not initialized")
 	}
 
-	if err := a.factRepo.Delete(ctx, factID); err != nil {
+	if err := a.discardFact(ctx, factID); err != nil {
 		return fmt.Errorf("failed to delete memory: %w", err)
 	}
 
@@ -194,6 +239,7 @@ func (a *WailsApp) GetPendingReviews(limit int, offset int) ([]MemoryItem, error
 
 // ApproveFact 审核通过指定事实。
 func (a *WailsApp) ApproveFact(factID string) error {
+	defer a.voidApprovals()
 	if err := a.requireAuth(); err != nil {
 		return fmt.Errorf("requireAuth failed: %w", err)
 	}
@@ -235,6 +281,7 @@ func (a *WailsApp) ApproveFact(factID string) error {
 
 // RejectFact 审核拒绝指定事实。
 func (a *WailsApp) RejectFact(factID string) error {
+	defer a.voidApprovals()
 	if err := a.requireAuth(); err != nil {
 		return fmt.Errorf("requireAuth failed: %w", err)
 	}
@@ -280,7 +327,14 @@ func (a *WailsApp) GetMemoryStats() (MemoryStats, error) {
 	if err != nil {
 		return MemoryStats{}, fmt.Errorf("failed to get memory stats: %w", err)
 	}
+	var failed int
+	if a.extractionRepo != nil {
+		if failed, err = a.extractionRepo.CountExtractionJobs(ctx, true); err != nil {
+			return MemoryStats{}, fmt.Errorf("failed to count failed extractions: %w", err)
+		}
+	}
 	return MemoryStats{
+		Failed:   int64(failed),
 		Total:    total,
 		Approved: approved,
 		Rejected: rejected,
@@ -318,6 +372,7 @@ func (a *WailsApp) GetMemoriesBySession(sessionID string) ([]MemoryItem, error) 
 
 // SetMemoryInjectionEnabled 设置记忆注入全局开关。
 func (a *WailsApp) SetMemoryInjectionEnabled(enabled bool) error {
+	defer a.voidApprovals()
 	if err := a.requireAuth(); err != nil {
 		return fmt.Errorf("requireAuth failed: %w", err)
 	}
@@ -330,6 +385,7 @@ func (a *WailsApp) SetMemoryInjectionEnabled(enabled bool) error {
 
 // SetSessionMemoryInjection 设置指定会话的记忆注入开关。
 func (a *WailsApp) SetSessionMemoryInjection(sessionID string, enabled bool) error {
+	defer a.voidApprovals()
 	if err := a.requireAuth(); err != nil {
 		return fmt.Errorf("requireAuth failed: %w", err)
 	}

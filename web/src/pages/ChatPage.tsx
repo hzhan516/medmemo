@@ -1,5 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { ChatContainer } from '@/components/chat/ChatContainer'
+import { FactConfirmCard } from '@/components/chat/FactConfirmCard'
+import { SendConfirmCard } from '@/components/chat/SendConfirmCard'
 import { ChatInput, type ChatInputHandle } from '@/components/chat/ChatInput'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { Header } from '@/components/layout/Header'
@@ -10,6 +12,7 @@ import { useConversation } from '@/hooks/useConversation'
 import { useChatStore } from '@/stores/chatStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useProviderStore } from '@/stores/providerStore'
+import { displayTitle } from '@/lib/conversationUtils'
 import { Undo2 } from 'lucide-react'
 
 /**
@@ -31,6 +34,12 @@ export function ChatPage() {
     handleAcknowledgeWarning,
     reportComplianceFeedback,
     error,
+    pendingFacts,
+    resolveFact,
+    cancelFactConfirmation,
+    pendingSend,
+    approveSend,
+    cancelSend,
   } = useConversation()
 
   const lastDeleted = useChatStore((s) => s.lastDeleted)
@@ -178,7 +187,7 @@ export function ChatPage() {
         {/* 撤销删除提示 */}
         {showUndo && lastDeleted && (
           <div className="shrink-0 px-4 py-2 bg-accent/50 text-accent-foreground text-xs flex items-center justify-center gap-2">
-            <span>会话 "{lastDeleted.title}" 已移至回收站</span>
+            <span>会话 "{displayTitle(lastDeleted.title)}" 已移至回收站</span>
             <button
               onClick={handleUndo}
               className="flex items-center gap-1 font-medium hover:underline"
@@ -189,10 +198,31 @@ export function ChatPage() {
           </div>
         )}
 
+        {pendingFacts.length > 0 && (
+          <FactConfirmCard
+            key={pendingFacts[0].fact_id}
+            fact={pendingFacts[0]}
+            remaining={pendingFacts.length}
+            onResolve={resolveFact}
+            onCancel={cancelFactConfirmation}
+          />
+        )}
+
+        {pendingSend && (
+          <SendConfirmCard
+            key={pendingSend.token}
+            send={pendingSend}
+            onSend={approveSend}
+            onCancel={cancelSend}
+          />
+        )}
+
         <ChatInput
           ref={chatInputRef}
           onSend={sendMessage}
-          onStop={stopGeneration}
+          onStop={
+            pendingSend ? cancelSend : pendingFacts.length > 0 ? cancelFactConfirmation : stopGeneration
+          }
           onNewConversation={handleNewConversation}
           isLoading={isStreaming}
           blockedByEmergency={inputBlockedByEmergency}

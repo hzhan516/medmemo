@@ -43,6 +43,9 @@ interface SettingsState {
   setUpdateChannel: (channel: UpdateChannel) => void
   setDesensitizationLevel: (level: DesensitizationLevel) => Promise<void>
   syncDesensitizationLevelFromBackend: () => Promise<void>
+  /** 用户是否在当前版本的高危弹窗里确认过关闭脱敏 */
+  rawSendAcknowledged: boolean
+  acknowledgeRawSend: () => void
   setDataRetentionDays: (days: number) => void
   setActiveProviderId: (id: string | null) => void
   setActiveModelId: (id: string | null) => void
@@ -63,6 +66,7 @@ export const useSettingsStore = create<SettingsState>()(
       autoCheckUpdate: true,
       updateChannel: 'stable',
       desensitizationLevel: 'standard',
+      rawSendAcknowledged: false,
       dataRetentionDays: 30,
       activeProviderId: null,
       activeModelId: null,
@@ -108,6 +112,7 @@ export const useSettingsStore = create<SettingsState>()(
           console.error('[settings] 回读后端脱敏级别失败:', err)
         }
       },
+      acknowledgeRawSend: () => set({ rawSendAcknowledged: true }),
       setDataRetentionDays: (days) => {
         set({ dataRetentionDays: days })
         // 同步到后端配置文件，确保清理逻辑使用同一数值
@@ -139,6 +144,7 @@ export const useSettingsStore = create<SettingsState>()(
         autoCheckUpdate: state.autoCheckUpdate,
         updateChannel: state.updateChannel,
         desensitizationLevel: state.desensitizationLevel,
+        rawSendAcknowledged: state.rawSendAcknowledged,
         dataRetentionDays: state.dataRetentionDays,
         activeProviderId: state.activeProviderId,
         activeModelId: state.activeModelId,

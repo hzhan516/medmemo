@@ -8,7 +8,7 @@
 
 ## Our Promise
 
-**Your health data never leaves your device unless you explicitly choose to use a cloud AI model — and even then, sensitive information is automatically removed first.**
+**Your health data never leaves your device unless you explicitly choose to use a cloud AI model — and even then, sensitive information is removed first, unless you set the desensitization level to Off.**
 
 MedMemo does not:
 - Collect usage analytics or telemetry
@@ -46,7 +46,7 @@ When you use a cloud AI provider (Kimi, OpenAI, Alibaba):
 ```
 Your input
   → L1 Rule Engine (regex patterns: IDs, phones, emails)
-    → L2 NER Model (names, organizations, diseases)
+    → L2 NER Model (names, locations, organizations)
       → Safe outbound text
         → Safe text sent to cloud API
 ```
@@ -108,7 +108,9 @@ MedMemo integrates with the following external services **only when you configur
 | Alibaba (Qwen) | Desensitized text | [alibabacloud.com](https://www.alibabacloud.com) |
 | GitHub Releases | Version check only | [github.com/privacy](https://github.com/privacy) |
 
-> **Ollama (local models)**: No data is sent anywhere. Everything runs on your machine.
+> If you set the desensitization level to **Off**, the providers above receive your text as typed.
+>
+> **Ollama (local models)**: Requests go to the Ollama address you configured. A cloud model or a remote address sends them off your machine.
 
 ---
 
@@ -145,7 +147,7 @@ When the privacy policy is updated, you will be prompted to review and re-accept
 For privacy-related questions or concerns:
 
 - Open a GitHub issue (general questions): [github.com/hzhan516/medmemo/issues](https://github.com/hzhan516/medmemo/issues)
-- Email (security/privacy): doyle_zhang@outlook.com
+- Email (security/privacy): [doyle_zhang@outlook.com](mailto:doyle_zhang@outlook.com)
 
 ---
 

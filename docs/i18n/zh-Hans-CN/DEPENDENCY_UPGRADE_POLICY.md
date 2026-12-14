@@ -8,7 +8,7 @@
 
 ## 目的
 
-MedMemo 依赖于经过精心筛选的技术栈，其中包含多个高替换成本组件（例如 ONNX Runtime 绑定、Wails 桌面框架）。Dependabot 自动发起的 Major 版本升级曾多次引入破坏性变更，导致 CI 失败、跨平台构建不稳定，或违反 `AGENTS.md` 中记录的合规相关技术栈锁定。
+MedMemo 依赖于经过精心筛选的技术栈，其中包含多个高替换成本组件（例如 ONNX Runtime 绑定、Wails 桌面框架）。自动发起的 Major 版本升级曾多次引入破坏性变更，导致 CI 失败、跨平台构建不稳定，或违反 `AGENTS.md` 中记录的合规相关技术栈锁定。
 
 本策略确立以下内容：
 - 哪些依赖被**锁定**及其原因。
@@ -54,15 +54,15 @@ MedMemo 依赖于经过精心筛选的技术栈，其中包含多个高替换成
 
 ---
 
-## 自动更新策略
+## 更新策略
 
-| 更新类型 | 策略 | 工具 |
+| 更新类型 | 策略 | 方式 |
 |---------|------|------|
-| **Patch**（如 `1.0.0` → `1.0.1`） | ✅ CI 通过后自动合并 | Dependabot |
-| **Minor**（如 `1.0.0` → `1.1.0`） | ✅ CI 通过后审查并合并 | Dependabot |
-| **Major**（如 `1.0.0` → `2.0.0`） | ❌ **已阻断**，由 `dependabot.yml` 的 `ignore` 规则拦截 | 仅允许手动 Feature 分支 |
+| **Patch**（如 `1.0.0` → `1.0.1`） | ✅ CI 通过后合并 | 手动提交 PR |
+| **Minor**（如 `1.0.0` → `1.1.0`） | ✅ CI 通过后审查并合并 | 手动提交 PR |
+| **Major**（如 `1.0.0` → `2.0.0`） | ❌ 不作为常规更新 | 仅允许手动 Feature 分支 |
 
-> **注意**：Go 的语义化版本与 npm 不同。对于 `v0.x` 的 Go 模块，`v0.y` 的升级被 Dependabot 视为 *Minor*，而 `v0.x` → `v1.0.0` 才是 *Major*。上述 `ignore` 规则仅针对 `semver-major`；`hugot` 的 Patch 升级（如 `v0.7.4` → `v0.7.5`）仍然允许，但涉及 ORT 版本变更时应进行手动验证。
+> **注意**：依赖不由机器人更新；已知漏洞由 npm audit 和 `govulncheck` 任务报告。Go 的语义化版本与 npm 不同：`v0.x` 的 Go 模块升到 `v0.y` 算 *Minor*，`v0.x` → `v1.0.0` 才是 *Major*。`hugot` 的 Patch 升级（如 `v0.7.4` → `v0.7.5`）涉及 ORT 版本变更时仍需手动验证。
 
 ---
 
@@ -131,10 +131,9 @@ wails build -platform linux/amd64
 
 ## 升级后检查清单
 
-- [ ] 如果版本锁定发生变化，更新 `AGENTS.md` 技术栈表格。
+- [ ] 如果锁定的 Major 版本发生变化，更新 `AGENTS.md` 的 Dependency locks 章节。
 - [ ] 如果有新依赖加入锁定清单，更新 `docs/DEPENDENCY_UPGRADE_POLICY.md`。
 - [ ] 中文翻译已在 `docs/i18n/zh-Hans-CN/DEPENDENCY_UPGRADE_POLICY.md` 中同步。
-- [ ] 如果需要新的 `ignore` 规则，更新 `.github/dependabot.yml`。
 - [ ] 所有 CI 检查（Build、Lint、Unit Test、Integration Test、E2E Test、Cross-Platform Build）通过。
 - [ ] ONNX 推理已验证（如适用）。
 - [ ] Wails 跨平台构建已验证（如前端工具链发生变更）。
@@ -143,8 +142,6 @@ wails build -platform linux/amd64
 
 ## 相关文档
 
-- [`AGENTS.md`](../../../AGENTS.md) — 完整的开发标准和技术栈版本锁定。
-- [`.github/dependabot.yml`](../../../.github/dependabot.yml) — 包含 `ignore` 规则的 Dependabot 配置。
 - [`docs/DEVELOPMENT.md`](../../DEVELOPMENT.md) — Clean Architecture 和编码规范。
 
 ---

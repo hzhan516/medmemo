@@ -40,60 +40,6 @@ var localDefaultModels = map[models.ProviderType]string{
 	models.ProviderLocal:  "llama3.1-8b",
 }
 
-// defaultRequestTimeout ProviderFactory 默认请求超时（非流式场景）。
-const defaultRequestTimeout = 30 * time.Second
-
-// ProviderFactory 根据配置创建对应的 LLMClient 适配器。
-//
-// 路由规则：
-//   - ProviderOllama  → LocalAdapter
-//   - ProviderLocal   → OpenAIAdapter
-//   - 云端 Provider   → OpenAIAdapter
-func ProviderFactory(cfg *models.AppConfig) port.LLMClient {
-	// Ollama 本地模型路由
-	if cfg.ProviderType == models.ProviderOllama {
-		endpoint := cfg.APIEndpoint
-		if endpoint == "" {
-			endpoint = localEndpoints[models.ProviderOllama]
-		}
-		model := cfg.DefaultModel
-		if model == "" {
-			model = localDefaultModels[models.ProviderOllama]
-		}
-		return NewLocalAdapter(endpoint, model, 0, defaultRequestTimeout)
-	}
-
-	// 通用本地端点路由
-	if cfg.ProviderType == models.ProviderLocal {
-		endpoint := cfg.APIEndpoint
-		if endpoint == "" {
-			endpoint = localEndpoints[models.ProviderLocal]
-		}
-		model := cfg.DefaultModel
-		if model == "" {
-			model = localDefaultModels[models.ProviderLocal]
-		}
-		return NewOpenAIAdapter("", endpoint, model, 0, defaultRequestTimeout)
-	}
-
-	// 云端模型路由
-	baseURL := cfg.APIEndpoint
-	if baseURL == "" {
-		if u, ok := defaultEndpoints[cfg.ProviderType]; ok {
-			baseURL = u
-		} else {
-			baseURL = defaultEndpoints[models.ProviderKimi]
-		}
-	}
-
-	model := cfg.DefaultModel
-	if model == "" {
-		model = "kimi-lite"
-	}
-
-	return NewOpenAIAdapter("", baseURL, model, 0, defaultRequestTimeout)
-}
-
 // llmClientFactory 实现 port.LLMClientFactory，根据 ProviderConfig 动态创建 adapter。
 type llmClientFactory struct{}
 
@@ -124,6 +70,10 @@ func (f *llmClientFactory) CreateClient(cfg *models.ProviderConfig) (port.LLMCli
 	}
 
 	providerType := inferProviderTypeFromHost(cfg.APIHost)
+	if cfg.APIHost == "" && cfg.Type != "" {
+		// 地址留空时按声明类型选默认端点，否则本地类型会落到默认云端。
+		providerType = cfg.Type
+	}
 	switch providerType {
 	case models.ProviderOllama:
 		return createOllamaClient(cfg), nil
@@ -187,7 +137,6 @@ func resolveModel(modelID string, models []models.ProviderModel, defaultModel st
 
 // ProviderSet 供 Wire 使用的 ProviderSet。
 var ProviderSet = wire.NewSet(
-	ProviderFactory,
 	NewLLMClientFactory,
 	NewHFTokenCounter,
 )

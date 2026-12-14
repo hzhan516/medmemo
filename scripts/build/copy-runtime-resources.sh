@@ -13,9 +13,13 @@ if [ -d resources/rules ]; then
   cp -R resources/rules "$RESOURCE_ROOT/"
 fi
 
-if [ -d resources/models ]; then
-  cp -R resources/models "$RESOURCE_ROOT/"
+# 缺少 NER 模型时脱敏会静默退化为纯规则，因此打包必须失败。
+if [ ! -f resources/models/distilbert-ner/model.onnx ]; then
+  echo "Error: NER model missing; run scripts/build/download-model.sh first" >&2
+  exit 1
 fi
+mkdir -p "$RESOURCE_ROOT/models"
+cp -R resources/models/distilbert-ner "$RESOURCE_ROOT/models/"
 
 if [ -d "resources/lib/${PLATFORM}" ]; then
   mkdir -p "$RESOURCE_ROOT/lib/${PLATFORM}"
@@ -32,9 +36,16 @@ if [ -d "resources/lib/${PLATFORM}" ]; then
       ;;
   esac
   if [ -e "${libs[0]}" ]; then
-    cp "${libs[@]}" "$RESOURCE_ROOT/lib/${PLATFORM}/"
+    # -P keeps the version symlinks from turning into extra copies of the library
+    cp -P "${libs[@]}" "$RESOURCE_ROOT/lib/${PLATFORM}/"
   fi
 fi
+
+# Old-release readers for the protected rollback. A package without them would
+# advertise a rollback it cannot perform, so a failure stops the build.
+bash "$(dirname "$0")/build-readback.sh" "$RESOURCE_ROOT/readback/${PLATFORM}"
+
+"$(dirname "$0")/copy-user-docs.sh" "$TARGET_DIR/manual"
 
 if [ "$PLATFORM" = "darwin" ]; then
   darwin_lib="$RESOURCE_ROOT/lib/darwin/libonnxruntime.dylib"

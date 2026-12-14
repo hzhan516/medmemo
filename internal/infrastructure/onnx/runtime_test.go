@@ -246,7 +246,7 @@ func TestIsNERAvailable(t *testing.T) {
 
 		engine.nerAvailable = true
 		engine.pipeline = &pipelines.TokenClassificationPipeline{}
-		engine.embeddingAvailable = false
+		engine.embeddingAvailable.Store(false)
 		engine.embeddingPipeline = nil
 		assert.True(t, engine.IsAvailable())
 		assert.True(t, engine.IsNERAvailable())
@@ -259,7 +259,7 @@ func TestIsNERAvailable(t *testing.T) {
 		defer func() { assert.NoError(t, engine.Close()) }()
 
 		engine.nerAvailable = false
-		engine.embeddingAvailable = false
+		engine.embeddingAvailable.Store(false)
 		engine.pipeline = nil
 		engine.embeddingPipeline = nil
 		assert.False(t, engine.IsAvailable())
@@ -276,7 +276,7 @@ func TestIsEmbeddingAvailable(t *testing.T) {
 		defer func() { assert.NoError(t, engine.Close()) }()
 
 		engine.embeddingPipeline = &pipelines.FeatureExtractionPipeline{}
-		engine.embeddingAvailable = true
+		engine.embeddingAvailable.Store(true)
 		assert.True(t, engine.IsEmbeddingAvailable())
 	})
 
@@ -285,7 +285,7 @@ func TestIsEmbeddingAvailable(t *testing.T) {
 		require.NoError(t, err)
 		defer func() { assert.NoError(t, engine.Close()) }()
 
-		engine.embeddingAvailable = true
+		engine.embeddingAvailable.Store(true)
 		engine.embeddingPipeline = &pipelines.FeatureExtractionPipeline{}
 		engine.nerAvailable = false
 		engine.pipeline = nil
@@ -389,7 +389,7 @@ func TestWorkerLoop_ContextCancellation_Embedding(t *testing.T) {
 	require.NoError(t, err)
 
 	mockWorker := &mockEmbeddingWorker{delay: 50 * time.Millisecond}
-	engine.embeddingAvailable = true
+	engine.embeddingAvailable.Store(true)
 	engine.embeddingWorkers = []*EmbeddingWorker{}
 
 	engine.embeddingTaskCh = make(chan embeddingTask, 16)
@@ -470,7 +470,7 @@ func TestEmbed_ContextCancellation_ReturnsError(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { assert.NoError(t, engine.Close()) }()
 
-	engine.embeddingAvailable = true
+	engine.embeddingAvailable.Store(true)
 	engine.embeddingWorkers = nil
 
 	ctx, cancel := context.WithCancel(context.Background())

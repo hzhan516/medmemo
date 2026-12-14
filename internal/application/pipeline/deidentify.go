@@ -5,6 +5,7 @@ package pipeline
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"sort"
 
@@ -36,6 +37,9 @@ type Output struct {
 	Text     string
 	Metadata map[string]any
 }
+
+// ErrNERUnavailable 表示命名实体识别未能执行，文本内容无法验证。
+var ErrNERUnavailable = errors.New("ner detector unavailable")
 
 // NewDeidentifyPipeline 创建流水线，顺序注入各阶段。
 func NewDeidentifyPipeline(stages ...DeidentifyStage) *DeidentifyPipeline {
@@ -73,11 +77,19 @@ func (p *DeidentifyPipeline) Execute(ctx context.Context, raw string, level mode
 		// Output 不携带 Level，用传入的 level 重建 Input 以贯穿后续阶段。
 		input = Input{Text: output.Text, Metadata: output.Metadata, Level: level}
 	}
+	localRestore := make(map[string]string)
+	for _, e := range allEntities {
+		if e.Placeholder != "" {
+			localRestore[e.Placeholder] = e.Text
+		}
+	}
+
 	return models.DeidentifyResult{
 		OriginalText: raw,
 		SafeText:     input.Text,
 		Entities:     allEntities,
 		Placeholder:  allPlaceholders,
+		LocalRestore: localRestore,
 	}, nil
 }
 
@@ -137,9 +149,9 @@ func (s *L2NERStage) detectorForLevel(level models.DesensitizationLevel) port.NE
 func (s *L2NERStage) Process(ctx context.Context, input Input) (Output, error) {
 	detector := s.detectorForLevel(input.Level)
 
-	// 1. 可用性检查：NER 不可用时降级透传，不阻断流水线
+	// 1. 没检测过不等于没有敏感信息，由出网方决定拦截或降级。
 	if detector == nil || !detector.IsAvailable() {
-		return passthroughOutput(input), nil
+		return Output{}, ErrNERUnavailable
 	}
 
 	// 2. 获取原始文本（L1 存入 Metadata）
@@ -151,8 +163,7 @@ func (s *L2NERStage) Process(ctx context.Context, input Input) (Output, error) {
 	// 3. 在原始文本上执行 NER 推理，避免 L1 占位符干扰模型上下文
 	entities, err := detector.Predict(ctx, originalText)
 	if err != nil {
-		// 降级：推理失败时不阻断流水线，直接透传 L1 结果
-		return passthroughOutput(input), nil
+		return Output{}, fmt.Errorf("ner inference failed: %w", err)
 	}
 	if len(entities) == 0 {
 		return passthroughOutput(input), nil
@@ -186,6 +197,7 @@ func (s *L2NERStage) Process(ctx context.Context, input Input) (Output, error) {
 		if e.StartPos < 0 || e.EndPos > len(text) || e.StartPos >= e.EndPos {
 			continue
 		}
+		entities[i].Placeholder = placeholder
 		text = text[:e.StartPos] + placeholder + text[e.EndPos:]
 	}
 

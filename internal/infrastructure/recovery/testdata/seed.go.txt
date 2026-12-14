@@ -1,0 +1,65 @@
+// Command seed writes synthetic records through an old release's own code.
+// It is built like the reader and used only by tests.
+package main
+
+import (
+	"context"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/hzhan516/medmemo/internal/adapters/repository"
+	"github.com/hzhan516/medmemo/internal/domain/entity"
+	"github.com/hzhan516/medmemo/internal/infrastructure/database"
+	"github.com/hzhan516/medmemo/pkg/models"
+)
+
+type keyStore []byte
+
+func (k keyStore) Get(string) ([]byte, error) { return k, nil }
+func (keyStore) Set(string, []byte) error     { return nil }
+func (keyStore) Delete(string) error          { return nil }
+
+func seed(ctx context.Context, dataDir string, key []byte) error {
+	connector, err := database.NewSQLCipherConnector(dataDir, keyStore(key))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = connector.Close() }()
+	if err := connector.Migrate(ctx); err != nil {
+		return err
+	}
+	conversation := entity.NewConversation(models.ProviderOllama)
+	conversation.Title = "旧版合成会话"
+	if err := repository.NewConversationRepoSQLite(connector).Save(ctx, conversation); err != nil {
+		return err
+	}
+	messages := repository.NewMessageRepoSQLite(connector)
+	for i, content := range []string{"合成问题：睡眠不好", "合成回答：注意作息"} {
+		message := &entity.Message{ID: fmt.Sprintf("old-%d", i), Role: models.RoleUser, Content: content, Timestamp: time.Now()}
+		if err := messages.Save(ctx, conversation.ID, message); err != nil {
+			return err
+		}
+	}
+	return repository.NewFactRepoSQLite(connector).Save(ctx, &entity.ExtractedFact{
+		FactID: "old-fact", Subject: "用户", Predicate: "体重", Object: "65公斤",
+		Confidence: 0.9, Status: "approved", CreatedAt: time.Now(),
+	})
+}
+
+func main() {
+	text, err := io.ReadAll(os.Stdin)
+	if err == nil {
+		var key []byte
+		if key, err = hex.DecodeString(strings.TrimSpace(string(text))); err == nil {
+			err = seed(context.Background(), os.Args[1], key)
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

@@ -1,8 +1,4 @@
-.PHONY: all dev build test lint wire clean install-tools
-
-# 强制使用项目要求的 Go 工具链，避免本地旧版本导致解析 go.mod 失败
-GOTOOLCHAIN ?= go1.26.4
-export GOTOOLCHAIN
+.PHONY: all dev build test lint wire clean install-tools docs docs-check licenses fmt
 
 # 版本号从 wails.json 读取（单一来源，使用 JSON 解析器而非 grep/sed）
 VERSION ?= $(shell go run scripts/read-version.go wails.json)
@@ -18,6 +14,10 @@ BUILD_TAGS := ORT
 ifeq ($(UNAME_S),Linux)
 	BUILD_TAGS := webkit2_41,ORT
 endif
+
+# SQLCipher 默认按整秒做锁忙等待，busy_timeout 内只能重试几次，并发写会报 database is locked。
+export CGO_CFLAGS ?= -O2 -g
+override CGO_CFLAGS += -DHAVE_USLEEP=1
 
 # 默认目标
 all: build
@@ -38,7 +38,10 @@ build:
 # CGO 库路径（用于测试，go test 时 ${SRCDIR} 解析为临时目录，需显式指定）
 CGO_LDFLAGS_LINUX := -L$(shell pwd)/resources/lib/linux
 CGO_LDFLAGS_DARWIN := -L$(shell pwd)/resources/lib/darwin
-CGO_LDFLAGS_WINDOWS := -L$(shell pwd)/resources/lib/windows -LC:/msys64/mingw64/lib -ldl
+# 注意：ortgenai 自带 `-ldl`，因此 Windows 构建仍会链接 libdl。本地 Windows 构建除设置以下
+# 库路径外，还需删除 /c/msys64/mingw64/lib/libdl.dll.a（与 /c/msys64/mingw64/bin/libdl.dll），
+# 强制 `-ldl` 解析到静态 libdl.a，避免最终 MedMemo.exe 带上不存在的 libdl.dll 运行时依赖。
+CGO_LDFLAGS_WINDOWS := -L$(shell pwd)/resources/lib/windows -LC:/msys64/mingw64/lib
 
 # 运行测试（含 ORT 后端）
 test:
@@ -47,6 +50,14 @@ test:
 # 运行集成测试
 test-integration:
 	CGO_LDFLAGS="$(CGO_LDFLAGS_LINUX)" go test -race -tags=integration,ORT ./...
+
+# 用旧标签自身的代码写入并读回，验证受保护回退（需要本地有 v1.1.3 与 v1.1.10-rc.13 标签）
+test-readback:
+	@work=$$(mktemp -d) && trap 'rm -rf "$$work"' EXIT && \
+	bash scripts/build/build-readback.sh "$$work/readers" && \
+	bash scripts/build/build-readback.sh "$$work/seeders" internal/infrastructure/recovery/testdata/seed.go.txt && \
+	MEDMEMO_READBACK_DIR="$$work/readers" MEDMEMO_SEED_DIR="$$work/seeders" MEDMEMO_SMALL_FS="$${MEDMEMO_SMALL_FS:?mount a tiny filesystem and set MEDMEMO_SMALL_FS}" \
+	CGO_LDFLAGS="$(CGO_LDFLAGS_LINUX)" go test -tags=readback,ORT,webkit2_41 -v ./internal/infrastructure/recovery/
 
 # 运行 E2E 测试
 test-e2e:
@@ -71,10 +82,29 @@ install-tools:
 	$(GOLANGCI_LINT) version
 	go install github.com/vektra/mockery/v2@latest
 
-# 下载模型资源（开发环境）
+# 下载模型 / 运行时资源（开发环境）
 download-resources:
-	python scripts/download_models.py --output resources/models
-	python scripts/download_dicts.py --output resources/dict
+	./scripts/build/download-onnx.sh
+	./scripts/build/download-tokenizers.sh
+	./scripts/build/download-model.sh
+
+# 从源码生成 API 文档到 docs/api/_generated/
+# 修改 pkg/models、internal/application/port 或 wails_app_*.go 后须运行此目标并提交生成物
+docs:
+	go run scripts/api-docs/generate-api-docs.go
+
+# 文档一致性校验（CI 文档守卫的本地入口）
+docs-check:
+	./scripts/check-doc-links.sh
+	node scripts/check-doc-mirrors.js
+	node scripts/check-terminology.js
+	node scripts/check-version-consistency.js
+
+# 生成第三方许可证清单（中英文）
+licenses:
+	./scripts/licenses/generate-go-licenses.sh
+	node scripts/licenses/generate-node-licenses.js
+	node scripts/licenses/merge-licenses.js
 
 # 格式化代码
 fmt:

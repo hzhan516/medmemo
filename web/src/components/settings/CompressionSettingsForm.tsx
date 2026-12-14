@@ -46,7 +46,7 @@ export function CompressionSettingsForm({
       {value.useModel && (
         <div className="pl-6 space-y-3 text-sm">
           <p className="text-muted-foreground">
-            选择用于生成摘要的模型。本地模型（Ollama）数据不出设备；云端模型会先脱敏再发送，仅上传占位符。
+            选择用于生成摘要的模型。本地与云端模型都按设置中的脱敏级别处理；级别为关闭时发送原文。
             未选择或不可用时自动使用内置的无模型摘要。
           </p>
 

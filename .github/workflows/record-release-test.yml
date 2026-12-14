@@ -1,0 +1,100 @@
+name: Record Release Test Evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Test platform identifier'
+        required: true
+        type: choice
+        options:
+          - windows-11
+          - fedora-rpm-appimage
+          - debian-deb-container
+          - macos-intel-quickemu
+          - macos-arm-ci
+      release_id:
+        description: 'GitHub release database ID'
+        required: true
+        type: string
+      tag:
+        description: 'Release tag (e.g., v1.1.10)'
+        required: true
+        type: string
+      approved_main_sha:
+        description: 'Approved-Main-SHA'
+        required: true
+        type: string
+      checksums_file_sha256:
+        description: 'SHA256 of checksums.txt'
+        required: true
+        type: string
+      report_json:
+        description: 'Tester report (platform, tester, environment, testedAt, steps, testedAssets with sha256)'
+        required: true
+        type: string
+
+env:
+  GOPROXY: https://proxy.golang.org,https://goproxy.cn,direct
+
+permissions:
+  # Draft releases are only visible to tokens with push access.
+  contents: write
+
+concurrency:
+  group: record-release-test-${{ inputs.tag }}-${{ inputs.platform }}
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: Record ${{ inputs.platform }} evidence
+    runs-on: ubuntu-latest
+    env:
+      PLATFORM: ${{ inputs.platform }}
+      TAG: ${{ inputs.tag }}
+      RELEASE_ID: ${{ inputs.release_id }}
+      APPROVED_MAIN_SHA: ${{ inputs.approved_main_sha }}
+    steps:
+      - name: Assert dispatch from the approved main commit
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ] || [ "$GITHUB_SHA" != "$APPROVED_MAIN_SHA" ]; then
+            echo "ERROR: dispatch from main at Approved-Main-SHA"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Download the draft assets by release ID
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$RELEASE_ID" =~ ^[0-9]+$ ]] || { echo "ERROR: bad tag or release ID"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            | jq -e --arg tag "$TAG" '.tag_name == $tag and .draft == true and .prerelease == false' > /dev/null
+          ./scripts/build/release-api.sh download "$GITHUB_REPOSITORY" "$RELEASE_ID" evidence-assets
+          ./scripts/build/verify-release-assets.sh evidence-assets "$TAG"
+          if [ "$(sha256sum evidence-assets/checksums.txt | awk '{print $1}')" != "$CHECKSUMS_SHA256" ]; then
+            echo "ERROR: checksums.txt hash mismatch"
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHECKSUMS_SHA256: ${{ inputs.checksums_file_sha256 }}
+
+      - name: Generate evidence JSON from the tester report
+        run: |
+          set -euo pipefail
+          export APPROVED_TREE=$(git rev-parse "$GITHUB_SHA^{tree}")
+          RUN_ID=$GITHUB_RUN_ID ACTOR=$GITHUB_ACTOR \
+            ./scripts/build/make-release-evidence.sh evidence-assets evidence.json
+          jq . evidence.json
+        env:
+          REPORT_JSON: ${{ inputs.report_json }}
+
+      - name: Upload evidence artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-evidence-${{ inputs.tag }}-${{ inputs.platform }}
+          path: evidence.json
+          retention-days: 90

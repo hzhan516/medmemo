@@ -1,0 +1,127 @@
+name: Finalize Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to finalize (e.g., v1.1.10)'
+        required: true
+        type: string
+      release_id:
+        description: 'GitHub release database ID'
+        required: true
+        type: string
+      approved_main_sha:
+        description: 'Approved-Main-SHA'
+        required: true
+        type: string
+      rehearsal_run_id:
+        description: 'Rehearsal-Run-ID'
+        required: true
+        type: string
+      checksums_file_sha256:
+        description: 'SHA256 of checksums.txt'
+        required: true
+        type: string
+      windows_11_evidence_run_id:
+        description: 'Windows 11 evidence run ID'
+        required: true
+        type: string
+      fedora_rpm_appimage_evidence_run_id:
+        description: 'Fedora RPM/AppImage evidence run ID'
+        required: true
+        type: string
+      debian_deb_container_evidence_run_id:
+        description: 'Debian DEB container evidence run ID'
+        required: true
+        type: string
+      macos_intel_quickemu_evidence_run_id:
+        description: 'macOS Intel Quickemu evidence run ID'
+        required: true
+        type: string
+      macos_arm_ci_evidence_run_id:
+        description: 'macOS ARM CI evidence run ID'
+        required: true
+        type: string
+
+env:
+  GOPROXY: https://proxy.golang.org,https://goproxy.cn,direct
+
+permissions:
+  contents: write
+  actions: read
+  checks: read
+  issues: read
+
+concurrency:
+  group: stable-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  finalize:
+    name: Finalize ${{ inputs.tag }}
+    runs-on: ubuntu-latest
+    environment: production-release
+    env:
+      # Inputs reach shell code only through variables, never by interpolation.
+      TAG: ${{ inputs.tag }}
+      RELEASE_ID: ${{ inputs.release_id }}
+      APPROVED_SHA: ${{ inputs.approved_main_sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Assert main branch and frozen SHA
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ] || [ "$GITHUB_SHA" != "$APPROVED_SHA" ]; then
+            echo "ERROR: dispatch from main at Approved-Main-SHA (ref=$GITHUB_REF sha=$GITHUB_SHA)"
+            exit 1
+          fi
+          MAIN_SHA=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [ "$MAIN_SHA" != "$APPROVED_SHA" ]; then
+            echo "ERROR: refs/heads/main has moved away from Approved-Main-SHA"
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify evidence, assets, tag, checks and repository settings
+        run: |
+          set -euo pipefail
+          ./scripts/build/verify-release-evidence.sh \
+            "$TAG" "$RELEASE_ID" "$APPROVED_SHA" "$REHEARSAL_RUN_ID" "$CHECKSUMS_SHA256" "$EVIDENCE_RUN_IDS" \
+            | tee proof.txt
+        env:
+          # Reading the immutable-releases setting needs administration:read,
+          # which the default token lacks; without it verification fails closed.
+          GH_TOKEN: ${{ secrets.RELEASE_ADMIN_TOKEN || secrets.GITHUB_TOKEN }}
+          REHEARSAL_RUN_ID: ${{ inputs.rehearsal_run_id }}
+          CHECKSUMS_SHA256: ${{ inputs.checksums_file_sha256 }}
+          EVIDENCE_RUN_IDS: >-
+            ${{ inputs.windows_11_evidence_run_id }},${{ inputs.fedora_rpm_appimage_evidence_run_id }},${{ inputs.debian_deb_container_evidence_run_id }},${{ inputs.macos_intel_quickemu_evidence_run_id }},${{ inputs.macos_arm_ci_evidence_run_id }}
+
+      - name: Render and publish
+        run: |
+          set -euo pipefail
+          grep -E '^(Rehearsal-Run-ID|Approved-Main-SHA|Approved-Tree|Required-Checks|P0-P1-Open|Checksums-File-SHA256|Evidence-Runs): ' proof.txt \
+            | ./scripts/build/render-release-body.sh "$GITHUB_REPOSITORY" "$TAG" > final-body.md
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            -F body=@final-body.md -F draft=false -F prerelease=false -f make_latest=true > /dev/null
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify published state
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" | jq -e --arg tag "$TAG" \
+            '.tag_name == $tag and .name == "MedMemo " + $tag and .draft == false and .prerelease == false and .immutable == true'
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.id')
+          if [ "$latest" != "$RELEASE_ID" ]; then
+            echo "ERROR: latest release is $latest, not $RELEASE_ID"
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

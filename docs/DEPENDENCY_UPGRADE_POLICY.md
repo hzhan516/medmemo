@@ -8,7 +8,7 @@
 
 ## Purpose
 
-MedMemo relies on a carefully selected technology stack with high-replacement-cost components (e.g., ONNX Runtime bindings, Wails desktop framework). Automated major-version upgrades from Dependabot have repeatedly introduced breaking changes that break CI, destabilize cross-platform builds, or violate compliance-related stack locks documented in `AGENTS.md`.
+MedMemo relies on a carefully selected technology stack with high-replacement-cost components (e.g., ONNX Runtime bindings, Wails desktop framework). Automated major-version upgrades have repeatedly introduced breaking changes that break CI, destabilize cross-platform builds, or violate compliance-related stack locks documented in `AGENTS.md`.
 
 This policy establishes:
 - Which dependencies are **locked** and why.
@@ -54,15 +54,15 @@ This policy establishes:
 
 ---
 
-## Auto-Update Policy
+## Update Policy
 
-| Update Type | Policy | Tool |
+| Update Type | Policy | How |
 |-------------|--------|------|
-| **Patch** (e.g., `1.0.0` → `1.0.1`) | ✅ Auto-merge after CI passes | Dependabot |
-| **Minor** (e.g., `1.0.0` → `1.1.0`) | ✅ Review and merge if CI passes | Dependabot |
-| **Major** (e.g., `1.0.0` → `2.0.0`) | ❌ **Blocked** by `dependabot.yml` `ignore` rules | Manual feature branch only |
+| **Patch** (e.g., `1.0.0` → `1.0.1`) | ✅ Merge after CI passes | Manual pull request |
+| **Minor** (e.g., `1.0.0` → `1.1.0`) | ✅ Review and merge if CI passes | Manual pull request |
+| **Major** (e.g., `1.0.0` → `2.0.0`) | ❌ Not as a routine update | Manual feature branch only |
 
-> **Note**: Go semantic versioning differs from npm. For Go modules at `v0.x`, a bump to `v0.y` is treated as *minor* by Dependabot, while `v0.x` → `v1.0.0` is *major*. The `ignore` rules above target `semver-major` only; `hugot` patch bumps (e.g., `v0.7.4` → `v0.7.5`) are still allowed but should be manually validated for ORT version changes.
+> **Note**: Dependencies are not updated by a bot; the npm audit and `govulncheck` jobs report known vulnerabilities. Go semantic versioning differs from npm: for Go modules at `v0.x`, a bump to `v0.y` counts as *minor*, while `v0.x` → `v1.0.0` is *major*. `hugot` patch bumps (e.g., `v0.7.4` → `v0.7.5`) still need manual validation for ORT version changes.
 
 ---
 
@@ -131,10 +131,9 @@ wails build -platform linux/amd64
 
 ## Post-Upgrade Checklist
 
-- [ ] `AGENTS.md` technology stack table updated if version lock changed.
+- [ ] `AGENTS.md` § Dependency locks updated if a locked major version changed.
 - [ ] `docs/DEPENDENCY_UPGRADE_POLICY.md` updated if new dependencies are added to the locked list.
 - [ ] Chinese translation synchronized in `docs/i18n/zh-Hans-CN/DEPENDENCY_UPGRADE_POLICY.md`.
-- [ ] `.github/dependabot.yml` updated if new `ignore` rules are needed.
 - [ ] All CI checks (Build, Lint, Unit Test, Integration Test, E2E Test, Cross-Platform Build) pass.
 - [ ] ONNX inference validated (if applicable).
 - [ ] Wails cross-platform build validated (if frontend toolchain changed).
@@ -143,8 +142,6 @@ wails build -platform linux/amd64
 
 ## Related Documents
 
-- [`AGENTS.md`](../AGENTS.md) — Full development standards and stack version locks.
-- [`.github/dependabot.yml`](../.github/dependabot.yml) — Dependabot configuration with `ignore` rules.
 - [`docs/DEVELOPMENT.md`](./DEVELOPMENT.md) — Clean Architecture and coding conventions.
 
 ---

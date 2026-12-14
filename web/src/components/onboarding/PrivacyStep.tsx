@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Shield, ShieldCheck, ShieldOff } from 'lucide-react'
+import { OptionalModels } from '@/components/models/OptionalModels'
+import { RawSendWarningDialog } from '@/components/settings/RawSendWarningDialog'
 
 interface PrivacyStepProps {
   initialLevel: string
@@ -26,7 +28,7 @@ const levels: { value: DesensitizationLevel; label: string; desc: string; icon: 
   {
     value: 'off',
     label: '关闭',
-    desc: '不进行脱敏处理，数据以明文传输。请确认您了解相关风险',
+    desc: '不做任何脱敏，原文发送给所选模型（含云端）',
     icon: ShieldOff,
   },
 ]
@@ -46,6 +48,7 @@ const retentionOptions = [
 export function PrivacyStep({ initialLevel, initialRetention, onNext, onBack }: PrivacyStepProps) {
   const [level, setLevel] = useState<DesensitizationLevel>(initialLevel as DesensitizationLevel)
   const [retention, setRetention] = useState<number>(initialRetention)
+  const [confirmingOff, setConfirmingOff] = useState(false)
 
   return (
     <div className="flex flex-col space-y-5">
@@ -61,7 +64,10 @@ export function PrivacyStep({ initialLevel, initialRetention, onNext, onBack }: 
           {levels.map((l) => (
             <button
               key={l.value}
-              onClick={() => setLevel(l.value)}
+              onClick={() => {
+                if (l.value === 'off' && level !== 'off') setConfirmingOff(true)
+                else setLevel(l.value)
+              }}
               className={`w-full flex items-start gap-3 p-3 rounded-lg border text-left transition-all ${
                 level === l.value
                   ? 'border-primary bg-primary/5'
@@ -77,6 +83,9 @@ export function PrivacyStep({ initialLevel, initialRetention, onNext, onBack }: 
                 <div className="flex items-center justify-between">
                   <span className={`text-sm font-medium ${level === l.value ? 'text-primary' : 'text-foreground'}`}>
                     {l.label}
+                    {l.value === 'off' && (
+                      <span className="ml-2 rounded bg-destructive px-1.5 py-0.5 text-xs text-destructive-foreground">高危</span>
+                    )}
                   </span>
                   {level === l.value && (
                     <svg className="w-4 h-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -84,12 +93,21 @@ export function PrivacyStep({ initialLevel, initialRetention, onNext, onBack }: 
                     </svg>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{l.desc}</p>
+                <p className={`text-xs mt-0.5 leading-relaxed ${l.value === 'off' ? 'text-destructive' : 'text-muted-foreground'}`}>{l.desc}</p>
               </div>
             </button>
           ))}
         </div>
       </div>
+
+      <RawSendWarningDialog
+        open={confirmingOff}
+        onCancel={() => setConfirmingOff(false)}
+        onConfirm={() => {
+          setConfirmingOff(false)
+          setLevel('off')
+        }}
+      />
 
       {/* 数据留存期限 */}
       <div className="space-y-2">
@@ -112,6 +130,12 @@ export function PrivacyStep({ initialLevel, initialRetention, onNext, onBack }: 
         <p className="text-xs text-muted-foreground">
           超过期限的历史对话将自动清理。设置为"永久保留"则不会自动删除。
         </p>
+      </div>
+
+      {/* 可选模型：默认关闭，勾选即在后台下载，之后可在设置中更改 */}
+      <div className="space-y-2">
+        <label className="text-sm font-medium text-foreground">本地增强模型（可选）</label>
+        <OptionalModels />
       </div>
 
       {/* 导航按钮 */}

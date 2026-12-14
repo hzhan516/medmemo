@@ -1,0 +1,93 @@
+// Command medmemo-readback is compiled inside an unmodified checkout of an old
+// release and reads a staged database copy through that release's own
+// connector and repositories. The key arrives as hex on stdin.
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/hzhan516/medmemo/internal/adapters/repository"
+	"github.com/hzhan516/medmemo/internal/domain/entity"
+	"github.com/hzhan516/medmemo/internal/infrastructure/database"
+)
+
+const pageSize = 1 << 30
+
+type keyStore []byte
+
+func (k keyStore) Get(string) ([]byte, error) { return k, nil }
+func (keyStore) Set(string, []byte) error     { return fmt.Errorf("read-only") }
+func (keyStore) Delete(string) error          { return fmt.Errorf("read-only") }
+
+func digest(kind string, fields ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(fields, "\x1f")))
+	return kind + ":" + hex.EncodeToString(sum[:])
+}
+
+func read(ctx context.Context, dataDir string, key []byte) ([]string, error) {
+	connector, err := database.NewSQLCipherConnector(dataDir, keyStore(key))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = connector.Close() }()
+	records := []string{}
+	conversations, err := repository.NewConversationRepoSQLite(connector).ListRecent(ctx, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	messages := repository.NewMessageRepoSQLite(connector)
+	for _, c := range conversations {
+		records = append(records, digest("c", fmt.Sprint(c.ID), c.Title))
+		page, _, err := messages.ListByConversation(ctx, c.ID, "", pageSize)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range page {
+			records = append(records, digest("m", fmt.Sprint(m.ID), fmt.Sprint(c.ID), fmt.Sprint(m.Role), m.Content))
+		}
+	}
+	facts := repository.NewFactRepoSQLite(connector)
+	for _, status := range []entity.FactStatus{"pending", "approved", "rejected"} {
+		page, err := facts.ListByStatus(ctx, status, 0, pageSize)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range page {
+			records = append(records, digest("f", fmt.Sprint(f.FactID), f.Subject, f.Predicate, f.Object, fmt.Sprint(f.Status)))
+		}
+	}
+	return records, nil
+}
+
+func run() error {
+	if len(os.Args) != 2 {
+		return fmt.Errorf("usage: medmemo-readback <data dir>")
+	}
+	text, err := io.ReadAll(io.LimitReader(os.Stdin, 128))
+	if err != nil {
+		return err
+	}
+	key, err := hex.DecodeString(strings.TrimSpace(string(text)))
+	if err != nil || len(key) != 32 {
+		return fmt.Errorf("invalid key")
+	}
+	records, err := read(context.Background(), os.Args[1], key)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"records": records})
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "read-back failed")
+		os.Exit(1)
+	}
+}

@@ -32,6 +32,8 @@ import (
 type RuleEngine struct {
 	rules []compiledRule
 	ac    *AhoCorasick
+	// loadErr 非空时拒绝处理：空规则会把一切当成“无敏感内容”放行
+	loadErr error
 }
 
 // matchInfo 记录一次 regexp 匹配的结果。
@@ -43,12 +45,11 @@ type matchInfo struct {
 }
 
 // NewRuleEngine 初始化规则脱敏引擎，加载外置规则并构建 AC 自动机。
-// 规则加载失败时降级返回空引擎（所有文本直接放行，不阻断业务）。
+// 规则加载失败时引擎仍可构造，但 Process 一律报错，由调用方决定拦截。
 func NewRuleEngine() *RuleEngine {
 	rules, err := loadDefaultRules()
 	if err != nil {
-		// 降级：规则加载失败时返回空规则引擎，确保调用方不 panic
-		return &RuleEngine{rules: []compiledRule{}}
+		return &RuleEngine{loadErr: err}
 	}
 
 	var keywords []string
@@ -66,6 +67,9 @@ func NewRuleEngine() *RuleEngine {
 // Process 执行规则匹配与替换。
 // 流程：AC 预筛选 → 数字扫描 → regexp 精确匹配 → 去重 → 从后向前替换。
 func (e *RuleEngine) Process(text string) (models.DeidentifyResult, error) {
+	if e.loadErr != nil {
+		return models.DeidentifyResult{}, fmt.Errorf("redaction rules are not loaded: %w", e.loadErr)
+	}
 	result := models.DeidentifyResult{
 		OriginalText: text,
 		SafeText:     text,

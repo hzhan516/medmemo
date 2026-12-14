@@ -90,15 +90,17 @@ export function ConfidenceBar({
 
       {/* 展开面板 */}
       <div
-        className={`overflow-hidden transition-all duration-200 ease-in-out ${
-          panelOpen ? 'max-h-[300px] opacity-100 mt-1' : 'max-h-0 opacity-0'
+        className={`grid transition-all duration-200 ease-in-out ${
+          panelOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'
         }`}
       >
-        <ConfidencePanel
-          result={{ ...result, level }}
-          onSwitchMode={handleSwitchMode}
-          currentMode={mode}
-        />
+        <div className="overflow-hidden">
+          <ConfidencePanel
+            result={{ ...result, level }}
+            onSwitchMode={handleSwitchMode}
+            currentMode={mode}
+          />
+        </div>
       </div>
 
       {/* 低置信度追问建议 */}

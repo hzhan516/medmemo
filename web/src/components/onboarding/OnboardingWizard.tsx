@@ -67,7 +67,7 @@ export function OnboardingWizard({ onClose }: OnboardingWizardProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-      <div className="w-full max-w-lg mx-4 bg-card rounded-2xl shadow-2xl border border-border p-6 animate-in fade-in zoom-in-95 duration-200">
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto mx-4 bg-card rounded-2xl shadow-2xl border border-border p-6 animate-in fade-in zoom-in-95 duration-200">
         {/* 顶部：步骤指示器 + 跳过按钮 */}
         <div className="flex items-center justify-between mb-2">
           <StepIndicator currentStep={onboarding.currentStep} />

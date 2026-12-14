@@ -181,7 +181,8 @@ func (ci *ComplianceInterceptor) Evaluate(_ context.Context, text string) (*Comp
 			switch r.Level {
 			case "L1":
 				replacement := r.Replacement
-				if replacement == "" {
+				// 带捕获组引用的模板只在行内改写时展开，整段替换时不能原样输出。
+				if replacement == "" || strings.Contains(replacement, "${") {
 					replacement = "我无法提供医疗诊断或治疗建议。如有健康疑虑，请咨询专业医生。"
 				}
 				return &ComplianceResult{

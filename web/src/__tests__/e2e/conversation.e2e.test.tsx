@@ -83,9 +83,11 @@ describe('E2E: 对话流程', () => {
 
     // 验证侧边栏有两个会话
     await waitFor(() => {
-      const convItems = screen.getAllByText(/新对话|模拟生成的标题/)
+      const convItems = screen.getAllByText(/^(新对话|New conversation)$/)
       expect(convItems.length).toBeGreaterThanOrEqual(2)
     })
+    // 侧栏不出现任何正文片段
+    expect(screen.queryByText('第一条消息')).not.toBeInTheDocument()
   })
 
   it('发送消息 → 停止生成 → 验证保留已生成内容 + [用户中断] 标记', async () => {

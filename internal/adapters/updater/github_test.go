@@ -75,18 +75,18 @@ func TestFetchLatest_StableSkipsPrerelease(t *testing.T) {
 	assetName := platformAssetName()
 	body := fmt.Sprintf(`[
 		{
-			"tag_name": "0.1.0-Pre-release-build.20",
-			"name": "Pre-release",
+			"tag_name": "v1.1.10-rc.5",
+			"name": "v1.1.10-rc.5",
 			"body": "beta",
 			"prerelease": true,
 			"published_at": "2026-05-20T00:00:00Z",
 			"assets": [
-				{"name": "%s", "browser_download_url": "https://example.com/pre-release", "size": 100}
+				{"name": "%s", "browser_download_url": "https://example.com/rc5", "size": 100}
 			]
 		},
 		{
-			"tag_name": "0.1.0-build.10",
-			"name": "Stable",
+			"tag_name": "v1.1.10",
+			"name": "v1.1.10",
 			"body": "stable",
 			"prerelease": false,
 			"published_at": "2026-05-19T00:00:00Z",
@@ -101,8 +101,8 @@ func TestFetchLatest_StableSkipsPrerelease(t *testing.T) {
 
 	info, err := g.FetchLatest(context.Background(), models.ChannelStable)
 	require.NoError(t, err)
-	assert.Equal(t, "0.1.0-build.10", info.Version)
-	assert.Equal(t, "Stable", info.Name)
+	assert.Equal(t, "v1.1.10", info.Version)
+	assert.Equal(t, "v1.1.10", info.Name)
 	assert.Equal(t, "https://example.com/stable", info.DownloadURL)
 	assert.False(t, info.Mandatory)
 }
@@ -111,23 +111,23 @@ func TestFetchLatest_BetaIncludesPrerelease(t *testing.T) {
 	assetName := platformAssetName()
 	body := fmt.Sprintf(`[
 		{
-			"tag_name": "0.1.0-Pre-release-build.20",
-			"name": "Pre-release",
+			"tag_name": "v1.1.10-rc.12",
+			"name": "v1.1.10-rc.12",
+			"body": "beta",
+			"prerelease": true,
+			"published_at": "2026-05-21T00:00:00Z",
+			"assets": [
+				{"name": "%s", "browser_download_url": "https://example.com/rc12", "size": 100}
+			]
+		},
+		{
+			"tag_name": "v1.1.10-rc.5",
+			"name": "v1.1.10-rc.5",
 			"body": "beta",
 			"prerelease": true,
 			"published_at": "2026-05-20T00:00:00Z",
 			"assets": [
-				{"name": "%s", "browser_download_url": "https://example.com/pre-release", "size": 100}
-			]
-		},
-		{
-			"tag_name": "0.1.0-build.10",
-			"name": "Stable",
-			"body": "stable",
-			"prerelease": false,
-			"published_at": "2026-05-19T00:00:00Z",
-			"assets": [
-				{"name": "%s", "browser_download_url": "https://example.com/stable", "size": 100}
+				{"name": "%s", "browser_download_url": "https://example.com/rc5", "size": 100}
 			]
 		}
 	]`, assetName, assetName)
@@ -137,8 +137,52 @@ func TestFetchLatest_BetaIncludesPrerelease(t *testing.T) {
 
 	info, err := g.FetchLatest(context.Background(), models.ChannelBeta)
 	require.NoError(t, err)
-	assert.Equal(t, "0.1.0-Pre-release-build.20", info.Version)
-	assert.Equal(t, "https://example.com/pre-release", info.DownloadURL)
+	assert.Equal(t, "v1.1.10-rc.12", info.Version)
+	assert.Equal(t, "https://example.com/rc12", info.DownloadURL)
+}
+
+func TestFetchLatest_SelectsHighestVersionWhenOutOfOrder(t *testing.T) {
+	assetName := platformAssetName()
+	body := fmt.Sprintf(`[
+		{
+			"tag_name": "v1.1.10-rc.1",
+			"name": "v1.1.10-rc.1",
+			"body": "beta",
+			"prerelease": true,
+			"published_at": "2026-05-19T00:00:00Z",
+			"assets": [
+				{"name": "%s", "browser_download_url": "https://example.com/rc1", "size": 100}
+			]
+		},
+		{
+			"tag_name": "v1.1.10-rc.12",
+			"name": "v1.1.10-rc.12",
+			"body": "beta",
+			"prerelease": true,
+			"published_at": "2026-05-21T00:00:00Z",
+			"assets": [
+				{"name": "%s", "browser_download_url": "https://example.com/rc12", "size": 100}
+			]
+		},
+		{
+			"tag_name": "v1.1.10-rc.5",
+			"name": "v1.1.10-rc.5",
+			"body": "beta",
+			"prerelease": true,
+			"published_at": "2026-05-20T00:00:00Z",
+			"assets": [
+				{"name": "%s", "browser_download_url": "https://example.com/rc5", "size": 100}
+			]
+		}
+	]`, assetName, assetName, assetName)
+
+	client := &http.Client{Transport: &mockTransport{statusCode: http.StatusOK, body: body}}
+	g := NewGitHubUpdater(client)
+
+	info, err := g.FetchLatest(context.Background(), models.ChannelBeta)
+	require.NoError(t, err)
+	assert.Equal(t, "v1.1.10-rc.12", info.Version)
+	assert.Equal(t, "https://example.com/rc12", info.DownloadURL)
 }
 
 func TestFetchLatest_StableNoReleaseAvailable(t *testing.T) {
@@ -556,9 +600,10 @@ func TestExtractChecksum(t *testing.T) {
 func TestVerifyChecksum(t *testing.T) {
 	g := &GitHubUpdater{}
 
-	t.Run("empty checksum skips", func(t *testing.T) {
+	t.Run("empty checksum rejected", func(t *testing.T) {
 		err := g.VerifyChecksum("/nonexistent", "")
-		require.NoError(t, err)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "checksum information is missing")
 	})
 
 	t.Run("valid checksum", func(t *testing.T) {
@@ -631,5 +676,52 @@ func TestDownload(t *testing.T) {
 		err := g.Download(context.Background(), server.URL, dest, nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "download path is a directory")
+	})
+}
+
+// TestFetchByTag_EscapesTag 验证 FetchByTag 对特殊字符 tag 进行 URL 转义。
+func TestFetchByTag_EscapesTag(t *testing.T) {
+	// 提供匹配当前平台的 asset，避免 asset 匹配失败干扰 URL 转义验证
+	linuxAsset := `{"name":"MedMemo-x86_64.AppImage","browser_download_url":"https://example.com/app","size":1}`
+
+	t.Run("normal tag", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			assert.Equal(t, "/repos/hzhan516/medmemo/releases/tags/v1.1.10", r.URL.EscapedPath())
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(fmt.Sprintf(`{"tag_name":"v1.1.10","name":"v1.1.10","prerelease":false,"assets":[%s]}`, linuxAsset)))
+		}))
+		defer server.Close()
+
+		g := NewGitHubUpdater(server.Client())
+		g.apiBaseURL = server.URL
+		_, err := g.FetchByTag(context.Background(), "v1.1.10")
+		require.NoError(t, err)
+	})
+
+	t.Run("tag with slash is escaped", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			assert.Equal(t, "/repos/hzhan516/medmemo/releases/tags/v0.0.0-rehearsal.1%2F2", r.URL.EscapedPath())
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(fmt.Sprintf(`{"tag_name":"v0.0.0-rehearsal.1/2","name":"rehearsal","prerelease":true,"assets":[%s]}`, linuxAsset)))
+		}))
+		defer server.Close()
+
+		g := NewGitHubUpdater(server.Client())
+		g.apiBaseURL = server.URL
+		// 路径仍须转义；演练发布本身不可安装。
+		_, err := g.FetchByTag(context.Background(), "v0.0.0-rehearsal.1/2")
+		require.Error(t, err)
+	})
+
+	t.Run("api error", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		defer server.Close()
+
+		g := NewGitHubUpdater(server.Client())
+		g.apiBaseURL = server.URL
+		_, err := g.FetchByTag(context.Background(), "v0.0.0")
+		require.Error(t, err)
 	})
 }

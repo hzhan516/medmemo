@@ -16,6 +16,9 @@ type Updater interface {
 	// channel 为 stable 时过滤掉 prerelease，为 beta 时包含全部。
 	FetchLatest(ctx context.Context, channel models.UpdateChannel) (*entity.UpdateInfo, error)
 
+	// FetchByTag 根据指定 tag 查询 Release 信息，用于下载用户点击的特定版本。
+	FetchByTag(ctx context.Context, tag string) (*entity.UpdateInfo, error)
+
 	// Download 下载指定 URL 的资产到本地路径，并通过 progress 回调推送进度。
 	// progress 参数可为 nil，表示不接收进度通知。
 	Download(ctx context.Context, url, destPath string, progress func(downloaded, total int64)) error
@@ -36,6 +39,10 @@ type Installer interface {
 
 	// CurrentBinaryPath 返回当前运行的二进制文件路径。
 	CurrentBinaryPath() string
+
+	// InstallKind 返回当前安装方式标识，供更新器选择对应资产与安装策略。
+	// Linux 返回 appimage/deb/rpm/unknown；其他平台返回对应平台标识。
+	InstallKind() string
 }
 
 // ProgressReader 为 io.Reader 包装进度回调，用于下载进度追踪。

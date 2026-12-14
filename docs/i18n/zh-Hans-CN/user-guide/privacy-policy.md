@@ -8,7 +8,7 @@
 
 ## 我们的承诺
 
-**你的健康数据绝不会离开你的设备，除非你明确选择使用云端 AI 模型 —— 即便如此，敏感信息也会在发送前自动移除。**
+**你的健康数据绝不会离开你的设备，除非你明确选择使用云端 AI 模型 —— 即便如此，敏感信息也会在发送前移除，除非你把脱敏级别设为“关闭”。**
 
 MedMemo 不会：
 - 收集使用分析或遥测数据
@@ -46,7 +46,7 @@ MedMemo 不会：
 ```
 你的输入
   → L1 规则引擎（正则模式：证件号、手机号、邮箱）
-    → L2 NER 模型（姓名、机构、疾病名）
+    → L2 NER 模型（姓名、地点、机构名）
       → 安全出站文本
         → 安全文本发送至云端 API
 ```
@@ -108,7 +108,9 @@ MedMemo 仅在**你配置后**才集成以下外部服务：
 | 阿里云 (通义千问) | 脱敏后的文本 | [alibabacloud.com](https://www.alibabacloud.com) |
 | GitHub Releases | 仅版本检测 | [github.com/privacy](https://github.com/privacy) |
 
-> **Ollama（本地模型）**：不向任何地方发送数据。所有运算在你的机器上完成。
+> 如果把脱敏级别设为**关闭**，上表中的服务商收到的是原文。
+>
+> **Ollama（本地模型）**：请求发往你配置的 Ollama 地址。使用云端模型或远程地址时，内容会离开本机。
 
 ---
 
@@ -145,7 +147,7 @@ MedMemo 不面向 13 岁以下儿童使用。我们不会故意收集儿童数�
 如有隐私相关问题或疑虑：
 
 - 提交 GitHub Issue（一般问题）：[github.com/hzhan516/medmemo/issues](https://github.com/hzhan516/medmemo/issues)
-- 邮件（安全/隐私）：doyle_zhang@outlook.com
+- 邮件（安全/隐私）：[doyle_zhang@outlook.com](mailto:doyle_zhang@outlook.com)
 
 ---
 

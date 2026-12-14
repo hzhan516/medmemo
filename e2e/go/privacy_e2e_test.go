@@ -138,8 +138,8 @@ func TestE2E_Privacy_APIKeySecretStore(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestE2E_Privacy_DesensitizeFallback 验证脱敏失败时降级透传原始文本。
-func TestE2E_Privacy_DesensitizeFallback(t *testing.T) {
+// TestE2E_Privacy_DesensitizeFailureBlocks 脱敏失败时原文不得发往云端。
+func TestE2E_Privacy_DesensitizeFailureBlocks(t *testing.T) {
 	conn := setupTestDB(t)
 	defer conn.Close()
 
@@ -161,16 +161,12 @@ func TestE2E_Privacy_DesensitizeFallback(t *testing.T) {
 	userMsg := &entity.Message{ID: fmt.Sprintf("msg_%d", time.Now().UnixNano()), Role: models.RoleUser, Content: "原始内容", Timestamp: time.Now()}
 	require.NoError(t, msgRepo.Save(ctx, conv.ID, userMsg))
 
-	resp, err := chatOrch.Execute(ctx, usecase.ChatRequest{
+	_, err = chatOrch.Execute(ctx, usecase.ChatRequest{
 		ConversationID: conv.ID,
 		Messages:       []models.Message{{Role: models.RoleUser, Content: "原始内容"}},
 		Model:          models.ProviderKimi,
 		ProviderID:     "test-kimi",
 	})
-	require.NoError(t, err)
-	assert.Equal(t, "收到", resp.Reply)
-
-	// 脱敏失败时 LLM 应收到原始文本
-	require.Len(t, mockLLM.lastMessages, 1)
-	assert.Equal(t, "原始内容", mockLLM.lastMessages[0].Content)
+	require.ErrorIs(t, err, usecase.ErrRedactionBlocked)
+	assert.Empty(t, mockLLM.lastMessages)
 }

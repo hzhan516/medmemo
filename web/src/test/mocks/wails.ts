@@ -147,43 +147,11 @@ const defaultEstimateContextUsage = async (_req: Record<string, unknown>): Promi
   return { usedTokens: 0, maxTokens: 1, ratio: 0, approximate: false }
 }
 
-const defaultGetEmbeddingStatus = async (): Promise<Record<string, unknown>> => {
-  return {
-    available: false,
-    model_present: false,
-    engine_available: false,
-    runtime_lib_present: false,
-    runtime_lib_path: '',
-    failure_reason: 'embedding model file is missing',
-    model_path: '',
-    model_name: '',
-    download_url: '',
-  }
-}
-
-const defaultGetEmbeddingModelDirPath = async (): Promise<string> => {
-  return '/tmp/medmemo/models/all-MiniLM-L6-v2'
-}
-
-const defaultOpenEmbeddingModelDir = async (): Promise<void> => {}
-
-const defaultSelectKnowledgeFile = async (): Promise<string> => {
-  return '/tmp/mock-knowledge.md'
-}
-
-const defaultImportKnowledgeFile = async (_filePath: string): Promise<{ job_id: string; status: string; total: number; processed: number; error?: string }> => {
-  return { job_id: 'job_mock', status: 'indexed', total: 1, processed: 1 }
-}
-
 const defaultListKnowledgeDocuments = async (): Promise<Array<{ id: string; title: string; source: string; citation: string; url: string; language: string; checksum: string; created_at: string; updated_at: string }>> => {
   return []
 }
 
 const defaultDeleteKnowledgeDocument = async (_id: string): Promise<void> => {}
-
-const defaultGetKnowledgeImportJob = async (_jobID: string): Promise<{ job_id: string; status: string; total: number; processed: number; error?: string }> => {
-  return { job_id: 'job_mock', status: 'indexed', total: 1, processed: 1 }
-}
 
 const defaultGetConversationMessages = async (convID: string): Promise<Array<{ id: string; role: string; content: string; timestamp: string; prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; confidence?: Record<string, unknown> }>> => {
   return (mockMessages[convID] ?? []).map((msg, idx) => ({
@@ -233,12 +201,6 @@ const defaultCheckEmergency = async (text: string): Promise<EmergencyResult> => 
     }
   }
   return { level: 'none', message: '', action: '' }
-}
-
-const defaultGenerateTitle = async (_convId: string, _userMessage: string): Promise<void> => {
-  setTimeout(() => {
-    EventsEmit('chat:title:generated', { conv_id: _convId, title: '模拟生成的标题' })
-  }, 50)
 }
 
 const defaultShowEmergencyDialog = async (_title: string, _message: string): Promise<void> => {}
@@ -468,8 +430,32 @@ export const MockWailsApp = {
   SendMessage: (req: SendMessageRequest) => resolveHandler('SendMessage', defaultSendMessage)(req),
   SendMessageStream: (req: SendMessageRequest) => resolveHandler('SendMessageStream', defaultSendMessageStream)(req),
   StopGeneration: () => resolveHandler('StopGeneration', defaultStopGeneration)(),
+  GetMemoryStats: () =>
+    resolveHandler('GetMemoryStats', async () => ({ total: 0, approved: 0, rejected: 0, pending: 0, failed: 0 }))(),
+  QueryMemories: (query: unknown) =>
+    resolveHandler('QueryMemories', async (_q: unknown) => [])(query),
+  UpdateMemory: (factID: string, edit: unknown) =>
+    resolveHandler('UpdateMemory', async (_i: string, _e: unknown) => ({}))(factID, edit),
+  GetMemoryHistory: (factID: string) =>
+    resolveHandler('GetMemoryHistory', async (_i: string) => [])(factID),
+  GetMemorySources: (factID: string) =>
+    resolveHandler('GetMemorySources', async (_i: string) => [])(factID),
+  GetMemoryTrashDays: () => resolveHandler('GetMemoryTrashDays', async () => 30)(),
+  SetMemoryTrashDays: (days: number) => resolveHandler('SetMemoryTrashDays', async (_d: number) => undefined)(days),
+  GetDeletedMemories: () => resolveHandler('GetDeletedMemories', async () => [])(),
+  RestoreMemory: (factID: string) => resolveHandler('RestoreMemory', async (_i: string) => undefined)(factID),
+  PurgeMemory: (factID: string) => resolveHandler('PurgeMemory', async (_i: string) => undefined)(factID),
+  GetMemories: (limit: number, offset: number) =>
+    resolveHandler('GetMemories', async (_l: number, _o: number) => [])(limit, offset),
+  GetPendingReviews: (limit: number, offset: number) =>
+    resolveHandler('GetPendingReviews', async (_l: number, _o: number) => [])(limit, offset),
+  RetryFailedExtractions: () => resolveHandler('RetryFailedExtractions', async (): Promise<void> => {})(),
+  ResolveFactConfirmation: (req: unknown) =>
+    resolveHandler('ResolveFactConfirmation', async (_req: unknown): Promise<void> => {})(req),
   GetConversations: () => resolveHandler('GetConversations', defaultGetConversations)(),
   GetDeletedConversations: () => resolveHandler('GetDeletedConversations', defaultGetDeletedConversations)(),
+  SetDesensitizationLevel: (level: string) => resolveHandler('SetDesensitizationLevel', async (_level: string): Promise<void> => {})(level),
+  GetDesensitizationLevel: () => resolveHandler('GetDesensitizationLevel', async (): Promise<string> => 'standard')(),
   SetDataRetentionDays: (days: number) => resolveHandler('SetDataRetentionDays', defaultSetDataRetentionDays)(days),
   GetCompressionSettings: () => resolveHandler('GetCompressionSettings', defaultGetCompressionSettings)(),
   SetCompressionSettings: (settings: Record<string, unknown>) => resolveHandler('SetCompressionSettings', defaultSetCompressionSettings)(settings),
@@ -480,7 +466,11 @@ export const MockWailsApp = {
   CreateConversation: () => resolveHandler('CreateConversation', defaultCreateConversation)(),
   GetModels: () => resolveHandler('GetModels', defaultGetModels)(),
   CheckEmergency: (text: string) => resolveHandler('CheckEmergency', defaultCheckEmergency)(text),
-  GenerateTitle: (convId: string, msg: string) => resolveHandler('GenerateTitle', defaultGenerateTitle)(convId, msg),
+  RenameConversation: (convId: string, title: string) =>
+    resolveHandler('RenameConversation', async (_c: string, _t: string): Promise<void> => {})(convId, title),
+  EnterRecovery: () => resolveHandler('EnterRecovery', async (): Promise<void> => {})(),
+  CancelSendApproval: (convId: string) =>
+    resolveHandler('CancelSendApproval', async (_c: string): Promise<void> => {})(convId),
   ShowEmergencyDialog: (title: string, message: string) => resolveHandler('ShowEmergencyDialog', defaultShowEmergencyDialog)(title, message),
   GetDisclaimerStatus: () => resolveHandler('GetDisclaimerStatus', defaultGetDisclaimerStatus)(),
   AcceptDisclaimer: (version: string) => resolveHandler('AcceptDisclaimer', defaultAcceptDisclaimer)(version),
@@ -523,14 +513,23 @@ export const MockWailsApp = {
   DisableAutoRefresh: (id: string) => resolveHandler('DisableAutoRefresh', defaultDisableAutoRefresh)(id),
   EnableAutoRefresh: (id: string) => resolveHandler('EnableAutoRefresh', defaultEnableAutoRefresh)(id),
   GetVersionNotes: () => resolveHandler('GetVersionNotes', defaultGetVersionNotes)(),
-  GetEmbeddingStatus: () => resolveHandler('GetEmbeddingStatus', defaultGetEmbeddingStatus)(),
-  GetEmbeddingModelDirPath: () => resolveHandler('GetEmbeddingModelDirPath', defaultGetEmbeddingModelDirPath)(),
-  OpenEmbeddingModelDir: () => resolveHandler('OpenEmbeddingModelDir', defaultOpenEmbeddingModelDir)(),
-  SelectKnowledgeFile: () => resolveHandler('SelectKnowledgeFile', defaultSelectKnowledgeFile)(),
-  ImportKnowledgeFile: (filePath: string) => resolveHandler('ImportKnowledgeFile', defaultImportKnowledgeFile)(filePath),
+  GetModelDownloadSource: () => resolveHandler('GetModelDownloadSource', async () => 'https://huggingface.co')(),
+  SetModelDownloadSource: (address: string) => resolveHandler('SetModelDownloadSource', async (_address: string): Promise<void> => {})(address),
+  GetOptionalModels: () => resolveHandler('GetOptionalModels', async () => [] as unknown[])(),
+  SetOptionalModelEnabled: (id: string, enabled: boolean) => resolveHandler('SetOptionalModelEnabled', async (_id: string, _enabled: boolean): Promise<void> => {})(id, enabled),
+  SelectKnowledgeFiles: () => resolveHandler('SelectKnowledgeFiles', async () => [])(),
+  QueueKnowledgeImports: (paths: string[]) => resolveHandler('QueueKnowledgeImports', async (_p: string[]) => [])(paths),
+  ListKnowledgeImports: () => resolveHandler('ListKnowledgeImports', async () => [])(),
+  CancelKnowledgeImport: (jobID: string) => resolveHandler('CancelKnowledgeImport', async (_i: string) => undefined)(jobID),
+  CreateKnowledgeSnapshot: (note: string) => resolveHandler('CreateKnowledgeSnapshot', async (_n: string) => undefined)(note),
+  DeleteKnowledgeSnapshot: (id: string) => resolveHandler('DeleteKnowledgeSnapshot', async (_i: string) => undefined)(id),
+  ExportKnowledge: () => resolveHandler('ExportKnowledge', async () => '')(),
+  ListKnowledgeSnapshots: () => resolveHandler('ListKnowledgeSnapshots', async () => [])(),
+  RebuildKnowledgeIndex: () => resolveHandler('RebuildKnowledgeIndex', async () => 0)(),
+  RestoreKnowledgeSnapshot: (id: string) => resolveHandler('RestoreKnowledgeSnapshot', async (_i: string) => undefined)(id),
+  SearchKnowledge: (query: string) => resolveHandler('SearchKnowledge', async (_q: string) => [])(query),
   ListKnowledgeDocuments: () => resolveHandler('ListKnowledgeDocuments', defaultListKnowledgeDocuments)(),
   DeleteKnowledgeDocument: (id: string) => resolveHandler('DeleteKnowledgeDocument', defaultDeleteKnowledgeDocument)(id),
-  GetKnowledgeImportJob: (jobID: string) => resolveHandler('GetKnowledgeImportJob', defaultGetKnowledgeImportJob)(jobID),
 }
 
 // --- 辅助工具函数 ---
