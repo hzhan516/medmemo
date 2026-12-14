@@ -455,6 +455,7 @@ export const MockWailsApp = {
   GetConversations: () => resolveHandler('GetConversations', defaultGetConversations)(),
   GetDeletedConversations: () => resolveHandler('GetDeletedConversations', defaultGetDeletedConversations)(),
   SetDesensitizationLevel: (level: string) => resolveHandler('SetDesensitizationLevel', async (_level: string): Promise<void> => {})(level),
+  GetDesensitizationLevel: () => resolveHandler('GetDesensitizationLevel', async (): Promise<string> => 'standard')(),
   SetDataRetentionDays: (days: number) => resolveHandler('SetDataRetentionDays', defaultSetDataRetentionDays)(days),
   GetCompressionSettings: () => resolveHandler('GetCompressionSettings', defaultGetCompressionSettings)(),
   SetCompressionSettings: (settings: Record<string, unknown>) => resolveHandler('SetCompressionSettings', defaultSetCompressionSettings)(settings),

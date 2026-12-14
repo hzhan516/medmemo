@@ -99,8 +99,9 @@ knowledge. If the current question cannot be checked, the send is blocked.
 
 **Level `off`.** Nothing is masked or withheld: the question, history, memory and knowledge reach the selected
 model as they are, and so do titles, compression summaries and fact extraction. The settings page and the
-setup wizard mark this level as high-risk and ask for confirmation when it is selected. A level set through
-`config.yaml` or `MEDMEMO_DESENSITIZATION_LEVEL` takes effect without that dialog.
+setup wizard mark this level as high-risk and ask for confirmation when it is selected. If the level is already `off` without that
+confirmation (set before the upgrade, or through `config.yaml` or `MEDMEMO_DESENSITIZATION_LEVEL`), the window
+asks once at startup. The dialog blocks the window; it does not pause background tasks already queued.
 
 **Background requests.** Titles, compression summaries and fact extraction each run their own check with
 the same rules. They never degrade, ask, reuse a chat approval or switch models; if the content cannot be

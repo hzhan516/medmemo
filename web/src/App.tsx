@@ -14,6 +14,7 @@ import { UpdateBanner } from '@/components/UpdateBanner'
 import { VersionNotesModal } from '@/components/VersionNotesModal'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { FeedbackModal } from '@/components/FeedbackModal'
+import { RawSendReconfirm } from '@/components/settings/RawSendReconfirm'
 import { useFeedback } from '@/hooks/useFeedback'
 
 // 动态导入：设置页面（含大量表单依赖）和安装向导（仅首次启动使用）
@@ -362,6 +363,8 @@ function App() {
           onDecline={handleDecline}
         />
       )}
+
+      {!disclaimerRequired && <RawSendReconfirm />}
 
       <UpdateModal
         info={updateInfo}

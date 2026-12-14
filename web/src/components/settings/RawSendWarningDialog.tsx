@@ -2,12 +2,13 @@ import { AlertTriangle } from 'lucide-react'
 
 interface Props {
   open: boolean
+  cancelLabel?: string
   onCancel: () => void
   onConfirm: () => void
 }
 
 /** 关闭脱敏前的风险确认 */
-export function RawSendWarningDialog({ open, onCancel, onConfirm }: Props) {
+export function RawSendWarningDialog({ open, cancelLabel = '取消', onCancel, onConfirm }: Props) {
   if (!open) return null
 
   return (
@@ -31,7 +32,7 @@ export function RawSendWarningDialog({ open, onCancel, onConfirm }: Props) {
             onClick={onCancel}
             className="px-4 py-2 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-accent transition-colors"
           >
-            取消
+            {cancelLabel}
           </button>
           <button
             onClick={onConfirm}
