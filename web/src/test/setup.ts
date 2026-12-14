@@ -158,3 +158,8 @@ Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
   configurable: true,
   get() { return getComputedDim(this, 'width') },
 })
+
+// jsdom 没有实现模态对话框
+HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement): void {
+  this.open = true
+}

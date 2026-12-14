@@ -22,7 +22,6 @@ describe('E2E: 老用户补充确认关闭脱敏', () => {
 
     await user.click(await screen.findByRole('button', { name: '我了解风险，仍要关闭' }))
     await waitFor(() => expect(dialog()).not.toBeInTheDocument())
-    expect(save).toHaveBeenCalledWith('off')
     first.unmount()
 
     tlRender(<App />)
@@ -41,15 +40,35 @@ describe('E2E: 老用户补充确认关闭脱敏', () => {
     expect(useSettingsStore.getState().desensitizationLevel).toBe('standard')
   })
 
-  it('保存失败时保留询问', async () => {
+  it('切换到标准失败时保留询问', async () => {
     save.mockRejectedValue(new Error('disk'))
     const user = userEvent.setup()
     tlRender(<App />)
 
-    await user.click(await screen.findByRole('button', { name: '我了解风险，仍要关闭' }))
+    await user.click(await screen.findByRole('button', { name: '改用标准脱敏' }))
 
     await waitFor(() => expect(save).toHaveBeenCalled())
-    expect(dialog()).toBeInTheDocument()
+    await waitFor(() => expect(dialog()).toBeInTheDocument())
     expect(useSettingsStore.getState().rawSendAcknowledged).toBe(false)
+  })
+
+  it('原样写回关闭级别不算确认', async () => {
+    tlRender(<App />)
+    await screen.findByRole('alertdialog')
+
+    // 安装向导点“下一步”就是这样写回原值的
+    await useSettingsStore.getState().setDesensitizationLevel('off')
+
+    expect(useSettingsStore.getState().rawSendAcknowledged).toBe(false)
+    expect(dialog()).toBeInTheDocument()
+  })
+
+  it('以模态方式弹出，背后界面不可操作', async () => {
+    const modal = vi.spyOn(HTMLDialogElement.prototype, 'showModal')
+    tlRender(<App />)
+
+    await screen.findByRole('alertdialog')
+
+    expect(modal).toHaveBeenCalled()
   })
 })

@@ -12,7 +12,8 @@ export function RawSendReconfirm() {
       cancelLabel="改用标准脱敏"
       // 保存失败时 store 已回滚并记录日志，弹窗保持打开即可
       onCancel={() => { void setLevel('standard').catch(() => {}) }}
-      onConfirm={() => { void setLevel('off').catch(() => {}) }}
+      // 级别本来就是关闭，弹窗记录确认即可
+      onConfirm={() => {}}
     />
   )
 }

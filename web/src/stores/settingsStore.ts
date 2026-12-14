@@ -45,6 +45,7 @@ interface SettingsState {
   syncDesensitizationLevelFromBackend: () => Promise<void>
   /** 用户是否在当前版本的高危弹窗里确认过关闭脱敏 */
   rawSendAcknowledged: boolean
+  acknowledgeRawSend: () => void
   setDataRetentionDays: (days: number) => void
   setActiveProviderId: (id: string | null) => void
   setActiveModelId: (id: string | null) => void
@@ -90,13 +91,12 @@ export const useSettingsStore = create<SettingsState>()(
       setDesensitizationLevel: async (level) => {
         // 乐观更新后同步后端；后端保存失败时回滚本地状态并向调用方抛出错误，
         // 确保前后端脱敏级别始终一致（后端为权威源）。
-        // 界面上选择关闭必经高危弹窗，因此写入即视为已确认
-        const { desensitizationLevel: previous, rawSendAcknowledged: acknowledged } = get()
-        set({ desensitizationLevel: level, rawSendAcknowledged: acknowledged || level === 'off' })
+        const previous = get().desensitizationLevel
+        set({ desensitizationLevel: level })
         try {
           await SetDesensitizationLevel(level)
         } catch (err: unknown) {
-          set({ desensitizationLevel: previous, rawSendAcknowledged: acknowledged })
+          set({ desensitizationLevel: previous })
           console.error('[settings] 同步脱敏级别到后端失败，已回滚:', err)
           throw err instanceof Error ? err : new Error(String(err))
         }
@@ -112,6 +112,7 @@ export const useSettingsStore = create<SettingsState>()(
           console.error('[settings] 回读后端脱敏级别失败:', err)
         }
       },
+      acknowledgeRawSend: () => set({ rawSendAcknowledged: true }),
       setDataRetentionDays: (days) => {
         set({ dataRetentionDays: days })
         // 同步到后端配置文件，确保清理逻辑使用同一数值

@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { useSettingsStore } from '@/stores/settingsStore'
 
 interface Props {
   open: boolean
@@ -7,18 +9,31 @@ interface Props {
   onConfirm: () => void
 }
 
-/** 关闭脱敏前的风险确认 */
+/** 关闭脱敏前的风险确认；只有这里的确认按钮会记录“已确认” */
 export function RawSendWarningDialog({ open, cancelLabel = '取消', onCancel, onConfirm }: Props) {
+  const ref = useRef<HTMLDialogElement>(null)
+  // 原生模态框：盖住其他弹层，并让背后界面无法聚焦
+  const show = () => {
+    if (ref.current && !ref.current.open) ref.current.showModal()
+  }
+  useEffect(show, [open])
+
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div
-        className="w-full max-w-sm mx-4 rounded-xl border border-destructive/40 bg-background shadow-xl p-5 space-y-4"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="raw-send-title"
-      >
+    <dialog
+      ref={ref}
+      className="w-full max-w-sm rounded-xl border border-destructive/40 bg-background p-5 shadow-xl backdrop:bg-black/50"
+      role="alertdialog"
+      aria-labelledby="raw-send-title"
+      onCancel={(event) => {
+        event.preventDefault()
+        onCancel()
+      }}
+      // 连按 Escape 时浏览器会强制关闭，未作选择就重新弹出
+      onClose={show}
+    >
+      <div className="space-y-4">
         <h2 id="raw-send-title" className="flex items-center gap-2 text-base font-semibold text-destructive">
           <AlertTriangle className="w-5 h-5 shrink-0" />
           关闭脱敏（高危）
@@ -35,13 +50,16 @@ export function RawSendWarningDialog({ open, cancelLabel = '取消', onCancel, o
             {cancelLabel}
           </button>
           <button
-            onClick={onConfirm}
+            onClick={() => {
+              useSettingsStore.getState().acknowledgeRawSend()
+              onConfirm()
+            }}
             className="px-4 py-2 rounded-lg bg-destructive text-destructive-foreground text-sm font-medium hover:bg-destructive/90 transition-colors"
           >
             我了解风险，仍要关闭
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
