@@ -24,7 +24,7 @@ Release candidates `rc.5` to `rc.13` are included in this entry.
 - The memory console filters by category, sorts by confidence, edits records (keeping earlier versions) and shows the message each new record came from. Deleted records stay in a recycle bin (30 days by default, adjustable), can be restored or erased at once, are never read by the AI meanwhile, and are erased when the period ends.
 - The confidence score no longer includes "history accuracy", which was the share of "helpful" clicks (75% when there were none). The other four parts are rescaled, so scores differ from earlier versions; stored answers keep their old score.
 - Imported documents are treated as unverified user material.
-- Conversation titles are generated locally.
+- Conversation titles are generated once by the model that answered, after the same privacy and wording checks as other output; otherwise the title stays "New conversation". The conversation list no longer shows message text.
 
 ### Fixed
 
