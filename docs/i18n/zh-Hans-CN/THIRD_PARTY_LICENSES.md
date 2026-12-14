@@ -280,7 +280,6 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | comma-separated-tokens | 2.0.3 | MIT | https://github.com/wooorm/comma-separated-tokens |
 | commander | 4.1.1 | MIT | https://github.com/tj/commander.js |
 | cookie | 1.1.1 | MIT | https://github.com/jshttp/cookie |
-| cssesc | 3.0.0 | MIT | https://github.com/mathiasbynens/cssesc |
 | csstype | 3.2.3 | MIT | https://github.com/frenic/csstype |
 | debug | 4.4.3 | MIT | https://github.com/debug-js/debug |
 | decode-named-character-reference | 1.3.0 | MIT | https://github.com/wooorm/decode-named-character-reference |
@@ -370,7 +369,7 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | micromatch | 4.0.8 | MIT | https://github.com/micromatch/micromatch |
 | ms | 2.1.3 | MIT | https://github.com/vercel/ms |
 | mz | 2.7.0 | MIT | https://github.com/normalize/mz |
-| nanoid | 3.3.17 | MIT | https://github.com/ai/nanoid |
+| nanoid | 3.3.20 | MIT | https://github.com/ai/nanoid |
 | normalize-path | 3.0.0 | MIT | https://github.com/jonschlinkert/normalize-path |
 | object-assign | 4.1.1 | MIT | https://github.com/sindresorhus/object-assign |
 | object-hash | 3.0.0 | MIT | https://github.com/puleos/object-hash |
@@ -385,7 +384,7 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | postcss-js | 4.1.0 | MIT | https://github.com/postcss/postcss-js |
 | postcss-load-config | 6.0.1 | MIT | https://github.com/postcss/postcss-load-config |
 | postcss-nested | 6.2.0 | MIT | https://github.com/postcss/postcss-nested |
-| postcss-selector-parser | 6.1.2 | MIT | https://github.com/postcss/postcss-selector-parser |
+| postcss-selector-parser | 6.1.6 | MIT | https://github.com/postcss/postcss-selector-parser |
 | postcss-value-parser | 4.2.0 | MIT | https://github.com/TrySound/postcss-value-parser |
 | postcss | 8.5.25 | MIT | https://github.com/postcss/postcss |
 | prismjs | 1.30.0 | MIT | https://github.com/PrismJS/prism |
@@ -394,8 +393,8 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | react-dom | 18.3.1 | MIT | https://github.com/facebook/react |
 | react-hook-form | 7.81.0 | MIT | https://github.com/react-hook-form/react-hook-form |
 | react-markdown | 10.1.0 | MIT | https://github.com/remarkjs/react-markdown |
-| react-router-dom | 7.18.2 | MIT | https://github.com/remix-run/react-router |
-| react-router | 7.18.2 | MIT | https://github.com/remix-run/react-router |
+| react-router-dom | 7.18.7 | MIT | https://github.com/remix-run/react-router |
+| react-router | 7.18.7 | MIT | https://github.com/remix-run/react-router |
 | react-virtuoso | 4.18.10 | MIT | https://github.com/petyosi/react-virtuoso |
 | react | 18.3.1 | MIT | https://github.com/facebook/react |
 | read-cache | 1.0.0 | MIT | https://github.com/TrySound/read-cache |
@@ -408,8 +407,8 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | reusify | 1.1.0 | MIT | https://github.com/mcollina/reusify |
 | run-parallel | 1.2.0 | MIT | https://github.com/feross/run-parallel |
 | scheduler | 0.23.2 | MIT | https://github.com/facebook/react |
-| set-cookie-parser | 2.7.2 | MIT | https://github.com/nfriedly/set-cookie-parser |
-| source-map-js | 1.2.1 | BSD-3-Clause | https://github.com/7rulnik/source-map-js |
+| set-cookie-parser | 2.7.3 | MIT | https://github.com/nfriedly/set-cookie-parser |
+| source-map-js | 1.3.0 | BSD-3-Clause | https://github.com/7rulnik/source-map-js |
 | space-separated-tokens | 2.0.2 | MIT | https://github.com/wooorm/space-separated-tokens |
 | stringify-entities | 4.0.4 | MIT | https://github.com/wooorm/stringify-entities |
 | style-to-js | 1.1.21 | MIT | https://github.com/remarkablemark/style-to-js |
@@ -434,7 +433,7 @@ MedMemo is licensed under the MIT License. This document lists all third-party d
 | util-deprecate | 1.0.2 | MIT | https://github.com/TooTallNate/util-deprecate |
 | vfile-message | 4.0.3 | MIT | https://github.com/vfile/vfile-message |
 | vfile | 6.0.3 | MIT | https://github.com/vfile/vfile |
-| zod | 4.4.3 | MIT | https://github.com/colinhacks/zod |
+| zod | 4.6.7 | MIT | https://github.com/colinhacks/zod |
 | zustand | 5.0.13 | MIT | https://github.com/pmndrs/zustand |
 | zwitch | 2.0.4 | MIT | https://github.com/wooorm/zwitch |
 
