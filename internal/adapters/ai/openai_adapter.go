@@ -476,3 +476,19 @@ func (a *OpenAIAdapter) CheckAvailability(ctx context.Context) (bool, string) {
 
 	return false, fmt.Sprintf("unexpected status: %d", resp.StatusCode)
 }
+
+// ModelIsRemote 回环上的兼容接口背后可能就是 Ollama。没有 /api/show 说明不是 Ollama
+// （llama.cpp、LM Studio 等），其他失败一律报错，调用方按远程处理。
+func (a *OpenAIAdapter) ModelIsRemote(ctx context.Context) (bool, error) {
+	root := strings.TrimSuffix(strings.TrimRight(a.baseURL, "/"), "/v1")
+	remote, status, err := showModel(ctx, a.client, root, a.model)
+	switch {
+	case err != nil:
+		return false, err
+	case status == http.StatusOK:
+		return remote, nil
+	case status == http.StatusNotFound || status == http.StatusMethodNotAllowed:
+		return false, nil
+	}
+	return false, fmt.Errorf("model query returned status %d", status)
+}

@@ -211,32 +211,41 @@ func (a *LocalAdapter) StreamChat(ctx context.Context, messages []models.Message
 }
 
 // ModelIsRemote 询问 Ollama 该模型是否实际在别处推理：云端模型可以被改成任意本地名称。
-// 问不到时返回错误，调用方按远程处理。请求里只有模型名。
-func (a *LocalAdapter) ModelIsRemote(ctx context.Context) (remote bool, err error) {
-	body, err := json.Marshal(map[string]string{"model": a.model})
-	if err != nil {
-		return false, fmt.Errorf("failed to encode model query: %w", err)
+// 问不到时返回错误，调用方按远程处理。
+func (a *LocalAdapter) ModelIsRemote(ctx context.Context) (bool, error) {
+	remote, status, err := showModel(ctx, a.client, a.endpoint, a.model)
+	if err == nil && status != http.StatusOK {
+		return false, fmt.Errorf("model query returned status %d", status)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.endpoint+"/api/show", bytes.NewReader(body))
+	return remote, err
+}
+
+// showModel 调用 Ollama 的 /api/show。请求里只有模型名。
+func showModel(ctx context.Context, client *http.Client, endpoint, model string) (remote bool, status int, err error) {
+	body, err := json.Marshal(map[string]string{"model": model})
 	if err != nil {
-		return false, fmt.Errorf("failed to create model query: %w", err)
+		return false, 0, fmt.Errorf("failed to encode model query: %w", err)
 	}
-	resp, err := a.client.Do(req)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+"/api/show", bytes.NewReader(body))
 	if err != nil {
-		return false, fmt.Errorf("model query failed: %w", err)
+		return false, 0, fmt.Errorf("failed to create model query: %w", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false, 0, fmt.Errorf("model query failed: %w", err)
 	}
 	defer func() { err = errors.Join(err, resp.Body.Close()) }()
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("model query returned status %d", resp.StatusCode)
+		return false, resp.StatusCode, nil
 	}
 	var shown struct {
 		RemoteHost  string `json:"remote_host"`
 		RemoteModel string `json:"remote_model"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&shown); err != nil {
-		return false, fmt.Errorf("failed to decode model query: %w", err)
+		return false, resp.StatusCode, fmt.Errorf("failed to decode model query: %w", err)
 	}
-	return shown.RemoteHost != "" || shown.RemoteModel != "", nil
+	return shown.RemoteHost != "" || shown.RemoteModel != "", resp.StatusCode, nil
 }
 
 // CheckAvailability 探测 Ollama 服务可用性。
