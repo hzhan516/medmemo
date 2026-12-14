@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hzhan516/medmemo/internal/application/port"
 	"github.com/hzhan516/medmemo/pkg/models"
 )
 
@@ -49,15 +50,23 @@ func NewOpenAIAdapter(apiKey, baseURL, model string, maxTokens int, timeout time
 		model:     model,
 		maxTokens: maxTokens,
 		client: &http.Client{
-			Timeout:   timeout,
-			Transport: transport,
+			Timeout:       timeout,
+			Transport:     transport,
+			CheckRedirect: refuseRedirect,
 		},
 		streamClient: &http.Client{
-			Timeout:   0, // 流式请求不设 timeout，由 context 控制
-			Transport: transport,
+			Timeout:       0, // 流式请求不设 timeout，由 context 控制
+			Transport:     transport,
+			CheckRedirect: refuseRedirect,
 		},
 	}
 }
+
+// refuseRedirect 让 3xx 原样返回：跳转目标未经出站校验，不能跟随。
+func refuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+// Endpoint 返回实际发送目标，供出站校验判断与绑定。
+func (a *OpenAIAdapter) Endpoint() string { return a.baseURL }
 
 func openAICompatibleEndpoint(baseURL, resource string) string {
 	base := strings.TrimRight(baseURL, "/")
@@ -199,7 +208,7 @@ func mapAPIError(statusCode int, apiErr *apiError) error {
 // doWithRetry 执行 HTTP 请求，遇到 429 速率限制时指数退避重试。
 // 最多重试 3 次，退避间隔：2s、4s、8s（最大 60s）。
 // 若响应包含 Retry-After 头则优先使用该值。
-func (a *OpenAIAdapter) doWithRetry(client *http.Client, req *http.Request) (*http.Response, error) {
+func (a *OpenAIAdapter) doWithRetry(client *http.Client, req *http.Request, messages []models.Message) (*http.Response, error) {
 	const maxRetries = 3
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
@@ -219,6 +228,9 @@ func (a *OpenAIAdapter) doWithRetry(client *http.Client, req *http.Request) (*ht
 			case <-req.Context().Done():
 				return nil, fmt.Errorf("retry cancelled: %w", req.Context().Err())
 			}
+		}
+		if err := port.VerifyClearance(req.Context(), a.baseURL, messages, attempt); err != nil {
+			return nil, fmt.Errorf("request not sent: %w", err)
 		}
 		resp, err := client.Do(req)
 		if err != nil {
@@ -285,7 +297,7 @@ func (a *OpenAIAdapter) Chat(ctx context.Context, messages []models.Message) (st
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+a.apiKey)
 
-	resp, err := a.doWithRetry(a.client, req)
+	resp, err := a.doWithRetry(a.client, req, messages)
 	if err != nil {
 		return "", fmt.Errorf("failed to send chat request: %w", err)
 	}
@@ -341,7 +353,7 @@ func (a *OpenAIAdapter) StreamChat(ctx context.Context, messages []models.Messag
 	req.Header.Set("Authorization", "Bearer "+a.apiKey)
 	req.Header.Set("Accept", "text/event-stream")
 
-	resp, err := a.doWithRetry(a.streamClient, req)
+	resp, err := a.doWithRetry(a.streamClient, req, messages)
 	if err != nil {
 		return nil, fmt.Errorf("failed to send stream request: %w", err)
 	}

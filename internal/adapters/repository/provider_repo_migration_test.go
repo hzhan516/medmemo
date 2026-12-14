@@ -101,7 +101,7 @@ func TestProviderRepo_ReadAfterUpgrade_ModelsFallback(t *testing.T) {
 }
 
 // TestProviderRepo_ReadAfterUpgrade_FromPlaintextV13 模拟生产环境从 v1.1.9 (v13)
-// 明文库升级：先构造 v13 明文库并写入旧行，再经 SQLCipher 加密并迁移到 v15，
+// 明文库升级：先构造 v13 明文库并写入旧行，再经 SQLCipher 加密并迁移到当前版本，
 // 验证 schema 版本、旧行数据及新增列的默认值均被正确保留。
 func TestProviderRepo_ReadAfterUpgrade_FromPlaintextV13(t *testing.T) {
 	ctx := context.Background()
@@ -121,7 +121,7 @@ func TestProviderRepo_ReadAfterUpgrade_FromPlaintextV13(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, plainDB.Close())
 
-	// SQLCipher 打开会自动将明文库迁移为加密库，再执行 Migrate 到 v15。
+	// SQLCipher 打开会自动将明文库迁移为加密库，再执行 Migrate 到当前版本。
 	store := newMockSecretStore()
 	conn, err := database.NewSQLCipherConnector(tmpDir, store)
 	require.NoError(t, err)
@@ -136,7 +136,7 @@ func TestProviderRepo_ReadAfterUpgrade_FromPlaintextV13(t *testing.T) {
 
 	var version int
 	require.NoError(t, conn.DB().QueryRowContext(ctx, "PRAGMA user_version").Scan(&version))
-	require.Equal(t, 15, version)
+	require.Equal(t, 23, version)
 
 	// 直接查询底层 DB 验证 provider_type / models 已按默认值补齐。
 	var providerType, modelsJSON string
@@ -156,6 +156,48 @@ func TestProviderRepo_ReadAfterUpgrade_FromPlaintextV13(t *testing.T) {
 // 完整迁移历史由 database 包测试覆盖，此处不重复全部知识库表。
 const v13SchemaFixture = `
 PRAGMA user_version = 13;
+
+-- 后续迁移给知识库表加索引，fixture 需要包含它们。
+CREATE TABLE IF NOT EXISTS knowledge_chunks (
+	chunk_id TEXT PRIMARY KEY,
+	token_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS knowledge_terms (
+	term TEXT NOT NULL,
+	chunk_id TEXT NOT NULL,
+	tf INTEGER NOT NULL DEFAULT 0
+);
+
+-- 后续迁移给导入任务表加列，fixture 需要包含它。
+CREATE TABLE IF NOT EXISTS knowledge_import_jobs (
+	job_id TEXT PRIMARY KEY,
+	status TEXT NOT NULL,
+	error_message TEXT NOT NULL DEFAULT ''
+);
+
+-- 后续迁移会重建审计表，fixture 需要包含它。
+CREATE TABLE IF NOT EXISTS audit_logs (
+	id TEXT PRIMARY KEY,
+	action TEXT NOT NULL,
+	target_type TEXT NOT NULL DEFAULT 'fact',
+	target_id TEXT NOT NULL,
+	old_value TEXT,
+	new_value TEXT,
+	actor TEXT NOT NULL DEFAULT 'user',
+	timestamp INTEGER NOT NULL
+);
+
+-- 后续迁移给会话表加触发器，fixture 需要包含它。
+CREATE TABLE IF NOT EXISTS conversations (
+	id TEXT PRIMARY KEY,
+	deleted_at INTEGER
+);
+
+-- 后续迁移会修改事实表，fixture 需要包含它。
+CREATE TABLE IF NOT EXISTS extracted_facts (
+	fact_id TEXT PRIMARY KEY,
+	created_at INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS providers (
 	id TEXT PRIMARY KEY,

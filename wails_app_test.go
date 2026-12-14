@@ -111,42 +111,6 @@ func TestStreamTimeout_DefaultsWhenProviderMissing(t *testing.T) {
 	assert.Equal(t, 5*time.Minute, app.streamTimeout("missing"))
 }
 
-func TestGetEmbeddingStatus_ModelPresentEngineUnavailable(t *testing.T) {
-	app, _ := newEmbeddingStatusTestApp(t, false, "embedding warmup failed", true)
-
-	status, err := app.GetEmbeddingStatus()
-	require.NoError(t, err)
-	assert.False(t, status.Available)
-	assert.True(t, status.ModelPresent)
-	assert.False(t, status.EngineAvailable)
-	assert.True(t, status.RuntimeLibPresent)
-	assert.Equal(t, "embedding warmup failed", status.FailureReason)
-}
-
-func TestGetEmbeddingStatus_RuntimeLibMissing(t *testing.T) {
-	app, runtimePath := newEmbeddingStatusTestApp(t, false, "session init failed", false)
-
-	status, err := app.GetEmbeddingStatus()
-	require.NoError(t, err)
-	assert.False(t, status.Available)
-	assert.True(t, status.ModelPresent)
-	assert.False(t, status.RuntimeLibPresent)
-	assert.Equal(t, runtimePath, status.RuntimeLibPath)
-	assert.Contains(t, status.FailureReason, "ONNX Runtime library not found")
-}
-
-func TestGetEmbeddingStatus_EngineAvailable(t *testing.T) {
-	app, _ := newEmbeddingStatusTestApp(t, true, "", true)
-
-	status, err := app.GetEmbeddingStatus()
-	require.NoError(t, err)
-	assert.True(t, status.Available)
-	assert.True(t, status.ModelPresent)
-	assert.True(t, status.EngineAvailable)
-	assert.True(t, status.RuntimeLibPresent)
-	assert.Empty(t, status.FailureReason)
-}
-
 // TestCheckEmergency_Delegation 验证 wails_app.go 的 CheckEmergency 正确委托到 application 层。
 func TestCheckEmergency_Delegation(t *testing.T) {
 	app := &WailsApp{}
@@ -165,66 +129,6 @@ func TestCheckEmergency_Delegation(t *testing.T) {
 	result, err = app.CheckEmergency("普通感冒吃什么好")
 	require.NoError(t, err)
 	assert.Equal(t, "none", result.Level)
-}
-
-func newEmbeddingStatusTestApp(t *testing.T, available bool, failureReason string, runtimePresent bool) (*WailsApp, string) {
-	t.Helper()
-	tmpDir := t.TempDir()
-	modelDir := filepath.Join(tmpDir, "models", "all-MiniLM-L6-v2")
-	require.NoError(t, os.MkdirAll(modelDir, 0755))
-	require.NoError(t, os.WriteFile(filepath.Join(modelDir, "model.onnx"), []byte("test"), 0644))
-	require.NoError(t, os.WriteFile(filepath.Join(modelDir, "tokenizer.json"), []byte("{}"), 0644))
-
-	runtimePath := filepath.Join(tmpDir, "libonnxruntime.dylib")
-	if runtimePresent {
-		require.NoError(t, os.WriteFile(runtimePath, []byte("test"), 0644))
-	}
-
-	app := &WailsApp{
-		ctx: context.Background(),
-		config: &models.AppConfig{
-			DataDir: tmpDir,
-		},
-		embeddingSvc: &mockEmbeddingStatusService{
-			available:     available,
-			failureReason: failureReason,
-			runtimePath:   runtimePath,
-		},
-	}
-	return app, runtimePath
-}
-
-type mockEmbeddingStatusService struct {
-	available     bool
-	failureReason string
-	runtimePath   string
-}
-
-func (m *mockEmbeddingStatusService) Embed(_ context.Context, _ []string) ([][]float32, error) {
-	if !m.available {
-		return nil, assert.AnError
-	}
-	return make([][]float32, 0), nil
-}
-
-func (m *mockEmbeddingStatusService) EmbedSingle(_ context.Context, _ string) ([]float32, error) {
-	if !m.available {
-		return nil, assert.AnError
-	}
-	return []float32{1}, nil
-}
-
-func (m *mockEmbeddingStatusService) ModelVersion() string { return "test-model" }
-func (m *mockEmbeddingStatusService) IsAvailable() bool {
-	return m.available
-}
-
-func (m *mockEmbeddingStatusService) FailureReason() string {
-	return m.failureReason
-}
-
-func (m *mockEmbeddingStatusService) RuntimeLibPath() string {
-	return m.runtimePath
 }
 
 // TestEvaluateEmergency_Integration 直接测试 application 层紧急检测引擎。
@@ -318,34 +222,6 @@ func TestSaveUserMessage_NonUserRole(t *testing.T) {
 	app := &WailsApp{ctx: t.Context(), msgRepo: mock}
 	app.saveUserMessage(t.Context(), "conv-1", models.Message{Role: models.RoleAssistant, Content: "hello"})
 	assert.Empty(t, mock.saved)
-}
-
-// TestExtractFactsAsync_Timeout 验证 extractFactsAsync 在 60s 超时后正确退出。
-func TestExtractFactsAsync_Timeout(t *testing.T) {
-	app := &WailsApp{ctx: t.Context()}
-
-	// 空 providerID 应快速返回，不需要等待 60s
-	done := make(chan struct{})
-	go func() {
-		app.extractFactsAsync("user content", "ai reply", "", models.DesensitizationStandard)
-		close(done)
-	}()
-
-	select {
-	case <-done:
-		// 空 providerID 应快速返回，不需要等待 60s
-	case <-time.After(2 * time.Second):
-		t.Fatal("extractFactsAsync 在空 providerID 时应快速返回")
-	}
-}
-
-// TestExtractFactsAsync_ObservableError 验证 extractFactsAsync 错误是可观测的。
-func TestExtractFactsAsync_ObservableError(t *testing.T) {
-	app := &WailsApp{ctx: t.Context()}
-
-	// 空 providerID 不应 panic，且应快速返回
-	app.extractFactsAsync("test", "reply", "", models.DesensitizationStandard)
-	// 无 panic 即通过
 }
 
 // ========== WailsApp Mock Types (for binding tests) ==========
@@ -476,7 +352,9 @@ func TestWailsApp_SendMessage_RequestMapping(t *testing.T) {
 	comp := wailsNewTestComplianceChecker(t, wailsMustEmptyRulesPath(t))
 	factory := &wailsMockLLMClientFactory{client: mock}
 	store := newMockProviderStore()
+	require.NoError(t, store.Create(t.Context(), &models.ProviderConfig{ID: "test-provider", APIHost: "https://api.example.com"}))
 	orch := usecase.NewChatOrchestrator(usecase.ChatOrchestratorDeps{
+		DeidPipeline:         wailsPassthroughDeidentifier{},
 		LLMFactory:           factory,
 		ProviderStore:        store,
 		Compliance:           comp,
@@ -513,6 +391,7 @@ func TestWailsApp_SendMessage_ErrorPropagation(t *testing.T) {
 	factory := &wailsMockLLMClientFactory{client: mock}
 	store := newMockProviderStore()
 	orch := usecase.NewChatOrchestrator(usecase.ChatOrchestratorDeps{
+		DeidPipeline:         wailsPassthroughDeidentifier{},
 		LLMFactory:           factory,
 		ProviderStore:        store,
 		Compliance:           comp,
@@ -788,4 +667,11 @@ func TestSkipUpdateVersion_NilService(t *testing.T) {
 	err := app.SkipUpdateVersion("v1.0.0")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "updater service not initialized")
+}
+
+// wailsPassthroughDeidentifier 表示检测成功且没有命中。
+type wailsPassthroughDeidentifier struct{}
+
+func (wailsPassthroughDeidentifier) Execute(_ context.Context, raw string, _ models.DesensitizationLevel) (models.DeidentifyResult, error) {
+	return models.DeidentifyResult{SafeText: raw}, nil
 }

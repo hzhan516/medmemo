@@ -6,6 +6,8 @@ on:
 
 env:
   GOPROXY: https://proxy.golang.org,https://goproxy.cn,direct
+  # SQLCipher 默认按整秒做锁忙等待，需开启 usleep，否则并发写报 database is locked。
+  CGO_CFLAGS: "-O2 -g -DHAVE_USLEEP=1"
 
 permissions:
   contents: write
@@ -87,13 +89,13 @@ jobs:
         run: cd web && npm ci
 
       - name: Download Go modules
-        run: GOTOOLCHAIN=go1.26.4 go mod download all
+        run: go mod download all
 
       - name: Generate licenses
         run: make licenses
 
       - name: Verify no license drift
-        run: git diff --exit-code THIRD_PARTY_LICENSES.md
+        run: git diff --exit-code THIRD_PARTY_LICENSES.md docs/i18n/zh-Hans-CN/THIRD_PARTY_LICENSES.md
 
   version:
     name: Generate Version
@@ -107,42 +109,15 @@ jobs:
       - name: Generate version
         id: version
         run: |
+          set -euo pipefail
           BASE_VERSION=$(jq -r '.info.productVersion' wails.json)
-          REF="${GITHUB_REF_NAME}"
-
-          if [[ "$REF" != release/* ]]; then
-            echo "ERROR: Unsupported ref for RC workflow: $REF"
+          if [[ "$GITHUB_REF_NAME" != "release/v$BASE_VERSION" ]]; then
+            echo "ERROR: branch $GITHUB_REF_NAME does not match wails.json productVersion $BASE_VERSION"
             exit 1
           fi
-
-          BRANCH_VER=$(echo "$REF" | sed 's|release/v||')
-          if [[ "$BRANCH_VER" != "$BASE_VERSION" ]]; then
-            echo "ERROR: Branch version ($BRANCH_VER) != wails.json productVersion ($BASE_VERSION)"
-            exit 1
-          fi
-
-          # 统一使用 vX.Y.Z-rc.N 作为预发布 tag，避免 -Pre-release 重名和无限叠加 build 号。
-          # 从远程读取该版本已有的 rc tag 并取最大 build 号自增，避免 release/** 被重复合并时
-          # 因本地（浅克隆）看不到 tag 而始终生成 rc.1、进而 push 已存在 tag 导致 CI 冲突失败。
-          ESC_VERSION=$(echo "$BASE_VERSION" | sed 's/\./\\./g')
-          MAX_N=$(git ls-remote --tags origin "v${BASE_VERSION}-rc.*" \
-            | awk '{print $2}' | sed 's|refs/tags/||; s|\^{}$||' \
-            | grep -E "^v${ESC_VERSION}-rc\.[0-9]+$" \
-            | sed 's/.*-rc\.//' | sort -n | tail -1)
-          N=$(( ${MAX_N:-0} + 1 ))
-          VERSION="v${BASE_VERSION}-rc.${N}"
-
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Generated version: $VERSION"
-
-      - name: Create RC tag
-        run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag "$VERSION"
-          git push origin "$VERSION"
-          echo "Created and pushed tag $VERSION."
+          VERSION=$(./scripts/build/rc-tag.sh next "$BASE_VERSION" "$GITHUB_SHA")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Allocated version: $VERSION (tag is pushed only after all builds pass)"
 
   build:
     name: Build ${{ matrix.platform }}
@@ -158,7 +133,7 @@ jobs:
           - os: macos-15-intel
             platform: darwin-amd64
             arch: x86_64
-          - os: macos-14
+          - os: macos-15
             platform: darwin-arm64
             arch: arm64
     runs-on: ${{ matrix.os }}
@@ -310,28 +285,34 @@ jobs:
         run: |
           set -euo pipefail
           cd release-assets
-          sha256sum * > checksums.txt
-          cd ..
-          echo "Generated checksums.txt:"
-          cat release-assets/checksums.txt
+          sha256sum -- * > checksums.txt
+          cat checksums.txt
 
       - name: Verify release asset whitelist
         run: ./scripts/build/verify-release-assets.sh release-assets "$VERSION"
-
-      - name: Create Draft GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          name: MedMemo ${{ needs.version.outputs.version }}
-          tag_name: ${{ needs.version.outputs.version }}
-          prerelease: true
-          draft: true
-          files: release-assets/*
-          generate_release_notes: true
-          fail_on_unmatched_files: false
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
 
-      - name: Publish GitHub Release as Pre-release
-        run: gh release edit "${{ needs.version.outputs.version }}" --draft=false --prerelease=true
+      - name: Publish RC tag
+        run: ./scripts/build/rc-tag.sh publish "$VERSION" "$GITHUB_SHA"
         env:
+          VERSION: ${{ needs.version.outputs.version }}
+
+      - name: Create the RC pre-release
+        run: |
+          set -euo pipefail
+          # A release already bound to this tag is never overwritten: a partial
+          # earlier run needs a maintainer decision.
+          rc=0
+          existing=$(./scripts/build/release-api.sh release-id "$GITHUB_REPOSITORY" "$VERSION") || rc=$?
+          if [ "$rc" -ne 3 ]; then
+            echo "ERROR: a release for $VERSION already exists or cannot be queried (rc=$rc id=$existing)"
+            exit 1
+          fi
+          gh release create "$VERSION" release-assets/* --verify-tag --draft --prerelease \
+            --title "MedMemo $VERSION" --generate-notes
+          id=$(./scripts/build/release-api.sh release-id "$GITHUB_REPOSITORY" "$VERSION")
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -F prerelease=true -f make_latest=false > /dev/null
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

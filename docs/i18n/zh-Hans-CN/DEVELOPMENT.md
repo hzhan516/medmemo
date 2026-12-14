@@ -243,6 +243,10 @@ defer cancel()
 
 ---
 
+## 必需的 C 编译参数
+
+直接运行 `go build` 或 `go test` 时需设置 `CGO_CFLAGS="-O2 -g -DHAVE_USLEEP=1"`（`make` 与 CI 已设置）。缺少该参数时 SQLCipher 按整秒等待锁，并发写入会报 `database is locked`，`TestSQLCipherConnector_ConcurrentWritersWaitInsteadOfFailing` 会失败。
+
 ## Make 构建目标
 
 | 目标 | 用途 | 常用参数 |
@@ -255,6 +259,7 @@ defer cancel()
 | `make test` | 运行带 race detector 与覆盖率的单元测试 | — |
 | `make test-integration` | 运行集成测试 | — |
 | `make test-e2e` | 运行端到端测试 | — |
+| `make test-readback` | 用旧版本代码写入并读回数据以测试回退；需要本地有 `v1.1.3` 与 `v1.1.10-rc.13` 标签 | `MEDMEMO_SMALL_FS=<很小的文件系统>` |
 | `make coverage` | 从 `coverage.out` 生成 `coverage.html` | — |
 | `make lint` | 全项目运行 `golangci-lint` | — |
 | `make fmt` | 格式化 Go 代码并自动修复前端 lint | — |
@@ -270,3 +275,34 @@ defer cancel()
 ---
 
 *最后更新：2026-07-14*
+
+## 发布流水线与测试证据
+
+| 标签 | 工作流 | 结果 |
+|------|--------|------|
+| `vX.Y.Z-rc.N` | `build-and-release.yml`（推送到 `release/**`） | 公开的预发布版。测试、许可检查和四个平台构建全部成功后才推送标签。 |
+| `v0.0.0-rehearsal.N` | `release.yml` | 仅保留预发布草稿，用于演练正式流程。 |
+| `vX.Y.Z` | `release.yml`，再执行 `finalize-release.yml` | 维护者批准 `production-release` 环境前一直是草稿。 |
+
+`record-release-test.yml` 每个平台记录一次测试。`report_json` 输入由实际执行测试的人填写；工作流会把摘要与草稿资产核对，绝不预设结果：
+
+```json
+{
+  "platform": "windows-11",
+  "tester": "姓名或代号",
+  "environment": { "os": "Windows 11", "version": "24H2", "level": "physical" },
+  "testedAt": "2026-12-20T10:00:00Z",
+  "steps": [
+    { "name": "install", "result": "PASS" },
+    { "name": "launch", "result": "PASS" },
+    { "name": "upgrade", "result": "PASS" },
+    { "name": "rollback", "result": "PASS" },
+    { "name": "restart", "result": "PASS" }
+  ],
+  "testedAssets": [{ "name": "MedMemoSetup.exe", "sha256": "<摘要>" }]
+}
+```
+
+`level` 取 `physical`、`vm`、`container`、`ci` 之一。`finalize-release.yml` 还要求已启用不可变发布（读取该设置需要具有 `administration:read` 的 `RELEASE_ADMIN_TOKEN` secret），且不存在未带 `frozen` 标签的开放 `P0`/`P1` issue。
+
+公开前后可用 `scripts/build/verify_release_display.py --help` 核对发布页面并逐个下载资产（不安装）。`scripts/cleanup-releases.sh` 只输出盘点清单，不具备删除能力。

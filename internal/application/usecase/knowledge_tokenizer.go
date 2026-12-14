@@ -21,6 +21,12 @@ func NewKnowledgeTokenizer() *KnowledgeTokenizer {
 			"不": true, "人": true, "都": true, "一": true, "一个": true, "上": true, "也": true, "很": true,
 			"到": true, "说": true, "要": true, "去": true, "你": true, "会": true, "着": true, "没有": true,
 			"看": true, "好": true, "自己": true, "这": true,
+			// 疑问词与虚词：在二元、三元切分下会匹配到大量无关资料。
+			"什么": true, "怎么": true, "怎么办": true, "么办": true, "怎么样": true, "如何": true,
+			"应该": true, "可以": true, "需要": true, "注意": true, "能不": true, "不能": true, "能不能": true,
+			"时候": true, "有时": true, "有时候": true, "现在": true, "最近": true, "一下": true, "一点": true, "有点": true,
+			"或者": true, "还是": true, "因为": true, "所以": true, "但是": true, "如果": true,
+			"这个": true, "那个": true, "这样": true, "那样": true, "我们": true, "你们": true, "知道": true,
 		},
 	}
 }
@@ -61,6 +67,33 @@ func (t *KnowledgeTokenizer) Tokenize(s string) map[string]int {
 		}
 	}
 	return freq
+}
+
+// genericQueryWords 在各主题资料中都会出现，不能代表提问的主题。
+var genericQueryWords = map[string]bool{
+	"缓解": true, "办法": true, "情况": true, "问题": true, "难受": true, "舒服": true, "困难": true,
+	"偏高": true, "偏低": true, "平时": true, "日常": true, "怎样": true, "哪些": true,
+	"是不是": true, "有没有": true, "要不要": true,
+}
+
+// QueryTerms 返回用于排序检索的词项：有具体词时忽略泛化词。只用于查询侧，索引保留全部词项。
+func (t *KnowledgeTokenizer) QueryTerms(query string) []string {
+	all := tokenizeToSlice(t, query)
+	// 跨词切出的片段不算具体词，所以先从原文里去掉泛化词再判断。
+	rest := query
+	for word := range genericQueryWords {
+		rest = strings.ReplaceAll(rest, word, " ")
+	}
+	if len(t.Tokenize(rest)) == 0 {
+		return all
+	}
+	specific := make([]string, 0, len(all))
+	for _, term := range all {
+		if !genericQueryWords[term] {
+			specific = append(specific, term)
+		}
+	}
+	return specific
 }
 
 func (t *KnowledgeTokenizer) isStopword(s string) bool {

@@ -8,11 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 	"github.com/hzhan516/medmemo/internal/infrastructure/database"
 	"github.com/hzhan516/medmemo/pkg/models"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // mockSecretStore 是 secret.Store 的内存实现，用于测试。
@@ -32,7 +35,7 @@ func (m *mockSecretStore) Set(key string, value []byte) error {
 func (m *mockSecretStore) Get(key string) ([]byte, error) {
 	v, ok := m.data[key]
 	if !ok {
-		return nil, fmt.Errorf("secret not found: %s", key)
+		return nil, fmt.Errorf("%w: %s", secret.ErrNotFound, key)
 	}
 	return v, nil
 }
@@ -45,7 +48,7 @@ func (m *mockSecretStore) Delete(key string) error {
 func setupProviderRepo(t *testing.T) (*ProviderRepoSQLite, func()) {
 	t.Helper()
 	tmpDir := t.TempDir()
-	conn, err := database.NewSQLiteConnector(tmpDir)
+	conn, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 
@@ -335,7 +338,7 @@ func TestProviderRepo_ConcurrentReadWrite(t *testing.T) {
 // TestProviderRepo_Persistence 验证数据在连接重建后仍然完整。
 func TestProviderRepo_Persistence(t *testing.T) {
 	tmpDir := t.TempDir()
-	conn, err := database.NewSQLiteConnector(tmpDir)
+	conn, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	ctx := context.Background()
 	require.NoError(t, conn.Migrate(ctx))
@@ -349,7 +352,7 @@ func TestProviderRepo_Persistence(t *testing.T) {
 	require.NoError(t, conn.Close())
 
 	// 重建连接和 repo（复用同一个 secret store，确保主密钥一致）
-	conn2, err := database.NewSQLiteConnector(tmpDir)
+	conn2, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	require.NoError(t, conn2.Migrate(ctx))
 	repo2, err := NewProviderRepoSQLite(conn2, store)
@@ -382,7 +385,7 @@ func TestGetOrCreateMasterKey_InvalidLength(t *testing.T) {
 	store := newMockSecretStore()
 	store.data[providerMasterKeyName] = []byte("short")
 
-	_, err := getOrCreateMasterKey(store)
+	_, err := getOrCreateMasterKey(store, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid length")
 }
@@ -398,7 +401,7 @@ func TestIsUniqueConstraintError(t *testing.T) {
 // TestProviderRepo_Create_ExecError 验证数据库关闭后 Create 返回错误。
 func TestProviderRepo_Create_ExecError(t *testing.T) {
 	tmpDir := t.TempDir()
-	conn, err := database.NewSQLiteConnector(tmpDir)
+	conn, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	ctx := context.Background()
 	require.NoError(t, conn.Migrate(ctx))
@@ -417,7 +420,7 @@ func TestProviderRepo_Create_ExecError(t *testing.T) {
 // TestProviderRepo_Update_ExecError 验证数据库关闭后 Update 返回错误。
 func TestProviderRepo_Update_ExecError(t *testing.T) {
 	tmpDir := t.TempDir()
-	conn, err := database.NewSQLiteConnector(tmpDir)
+	conn, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	ctx := context.Background()
 	require.NoError(t, conn.Migrate(ctx))
@@ -438,7 +441,7 @@ func TestProviderRepo_Update_ExecError(t *testing.T) {
 // TestProviderRepo_Delete_ExecError 验证数据库关闭后 Delete 返回错误。
 func TestProviderRepo_Delete_ExecError(t *testing.T) {
 	tmpDir := t.TempDir()
-	conn, err := database.NewSQLiteConnector(tmpDir)
+	conn, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	ctx := context.Background()
 	require.NoError(t, conn.Migrate(ctx))
@@ -466,7 +469,7 @@ func (f *failingSecretStore) Delete(_ string) error        { return nil }
 // TestNewProviderRepoSQLite_KeyError 验证主密钥初始化失败时返回错误。
 func TestNewProviderRepoSQLite_KeyError(t *testing.T) {
 	tmpDir := t.TempDir()
-	conn, err := database.NewSQLiteConnector(tmpDir)
+	conn, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	defer func() { _ = conn.Close() }()
 
@@ -478,7 +481,7 @@ func TestNewProviderRepoSQLite_KeyError(t *testing.T) {
 // TestProviderRepo_List_QueryError 验证数据库关闭后 List 返回错误。
 func TestProviderRepo_List_QueryError(t *testing.T) {
 	tmpDir := t.TempDir()
-	conn, err := database.NewSQLiteConnector(tmpDir)
+	conn, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	ctx := context.Background()
 	require.NoError(t, conn.Migrate(ctx))
@@ -496,7 +499,7 @@ func TestProviderRepo_List_QueryError(t *testing.T) {
 // TestProviderRepo_MasterKey_Cached 验证主密钥在 repo 生命周期内复用。
 func TestProviderRepo_MasterKey_Cached(t *testing.T) {
 	tmpDir := t.TempDir()
-	conn, err := database.NewSQLiteConnector(tmpDir)
+	conn, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	ctx := context.Background()
 	require.NoError(t, conn.Migrate(ctx))

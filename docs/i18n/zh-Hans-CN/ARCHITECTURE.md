@@ -84,7 +84,7 @@ flowchart TB
               → LLMClient (OpenAI/Kimi/Ollama)
                 → 流式响应分句缓冲
                   → 合规检测 (L1~L4)
-                    → 输出还原 (P2占位符回填)
+                    → 本机还原（占位符换回原文，仅在设备上）
                       → Wails Events 推送前端
                         → 前端打字机效果渲染
 ```

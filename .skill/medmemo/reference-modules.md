@@ -125,13 +125,13 @@ type CompressionService interface {
 
 **Provider**：`GetModels`, `CreateProvider`, `UpdateProvider`, `DeleteProvider`, `ListProviders`, `CheckProviderHealth`, `GetProviderHealthStatus`
 
-**Embedding**：`GetEmbeddingStatus`, `GetEmbeddingModelDirPath`, `OpenEmbeddingModelDir`
+**Embedding**：`GetOptionalModels`, `SetOptionalModelEnabled`, `GetModelDownloadSource`, `SetModelDownloadSource`
 
 **Ollama**：`DetectOllama`, `StartOllamaServer`, `PullOllamaModel`, `EnsureOllamaAndSmolLM2`, `CreateOllamaProvider`
 
 **记忆**：`GetMemories`, `GetMemoryByID`, `DeleteMemory`, `SearchMemories`, `GetPendingReviews`, `ApproveFact`, `RejectFact`, `GetMemoryStats`, `GetMemoriesBySession`, `SetMemoryInjectionEnabled`, `SetSessionMemoryInjection`
 
-**知识库**：`SelectKnowledgeFile`, `ImportKnowledgeFile`, `ListKnowledgeDocuments`, `DeleteKnowledgeDocument`, `GetKnowledgeImportJob`
+**知识库**：`SelectKnowledgeFile`, `ImportKnowledgeFile`, `ListKnowledgeDocuments`, `DeleteKnowledgeDocument`, `ExportKnowledge`, `CreateKnowledgeSnapshot`, `ListKnowledgeSnapshots`, `RestoreKnowledgeSnapshot`, `DeleteKnowledgeSnapshot`, `RebuildKnowledgeIndex`, `SearchKnowledge`, `GetKnowledgeImportJob`
 
 **更新**：`CheckUpdate`, `DownloadUpdate`, `ApplyUpdate`, `GetUpdateSettings`, `SetUpdateSettings`, `SkipUpdateVersion`, `OpenDownloadURL`
 

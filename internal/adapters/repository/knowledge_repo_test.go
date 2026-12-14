@@ -114,7 +114,7 @@ func TestKnowledgeRepoSQLite_SearchVector(t *testing.T) {
 	chunk := &entity.KnowledgeChunk{
 		ChunkID:    "chunk_vector_1",
 		DocumentID: "doc_vector",
-		ChunkIndex: 0,
+		ChunkIndex: 3,
 		Content:    "向量检索测试片段",
 	}
 	require.NoError(t, repo.SaveChunks(ctx, []*entity.KnowledgeChunk{chunk}))
@@ -134,6 +134,7 @@ func TestKnowledgeRepoSQLite_SearchVector(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, results, 1)
 	assert.Equal(t, chunk.ChunkID, results[0].ChunkID)
+	assert.Equal(t, chunk.ChunkIndex, results[0].ChunkIndex)
 	assert.Equal(t, chunk.Content, results[0].Content)
 	assert.Greater(t, results[0].Score, 0.99)
 }

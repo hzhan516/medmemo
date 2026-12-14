@@ -1,9 +1,5 @@
 .PHONY: all dev build test lint wire clean install-tools docs docs-check licenses fmt
 
-# 强制使用项目要求的 Go 工具链，避免本地旧版本导致解析 go.mod 失败
-GOTOOLCHAIN ?= go1.26.4
-export GOTOOLCHAIN
-
 # 版本号从 wails.json 读取（单一来源，使用 JSON 解析器而非 grep/sed）
 VERSION ?= $(shell go run scripts/read-version.go wails.json)
 LDFLAGS := -ldflags "-s -w -X main.version=v$(VERSION)"
@@ -18,6 +14,10 @@ BUILD_TAGS := ORT
 ifeq ($(UNAME_S),Linux)
 	BUILD_TAGS := webkit2_41,ORT
 endif
+
+# SQLCipher 默认按整秒做锁忙等待，busy_timeout 内只能重试几次，并发写会报 database is locked。
+export CGO_CFLAGS ?= -O2 -g
+override CGO_CFLAGS += -DHAVE_USLEEP=1
 
 # 默认目标
 all: build
@@ -50,6 +50,14 @@ test:
 # 运行集成测试
 test-integration:
 	CGO_LDFLAGS="$(CGO_LDFLAGS_LINUX)" go test -race -tags=integration,ORT ./...
+
+# 用旧标签自身的代码写入并读回，验证受保护回退（需要本地有 v1.1.3 与 v1.1.10-rc.13 标签）
+test-readback:
+	@work=$$(mktemp -d) && trap 'rm -rf "$$work"' EXIT && \
+	bash scripts/build/build-readback.sh "$$work/readers" && \
+	bash scripts/build/build-readback.sh "$$work/seeders" internal/infrastructure/recovery/testdata/seed.go.txt && \
+	MEDMEMO_READBACK_DIR="$$work/readers" MEDMEMO_SEED_DIR="$$work/seeders" MEDMEMO_SMALL_FS="$${MEDMEMO_SMALL_FS:?mount a tiny filesystem and set MEDMEMO_SMALL_FS}" \
+	CGO_LDFLAGS="$(CGO_LDFLAGS_LINUX)" go test -tags=readback,ORT,webkit2_41 -v ./internal/infrastructure/recovery/
 
 # 运行 E2E 测试
 test-e2e:

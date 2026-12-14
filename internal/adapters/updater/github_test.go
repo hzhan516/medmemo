@@ -708,8 +708,9 @@ func TestFetchByTag_EscapesTag(t *testing.T) {
 
 		g := NewGitHubUpdater(server.Client())
 		g.apiBaseURL = server.URL
+		// 路径仍须转义；演练发布本身不可安装。
 		_, err := g.FetchByTag(context.Background(), "v0.0.0-rehearsal.1/2")
-		require.NoError(t, err)
+		require.Error(t, err)
 	})
 
 	t.Run("api error", func(t *testing.T) {

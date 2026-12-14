@@ -243,7 +243,8 @@ func TestLoader_loadDefaults(t *testing.T) {
 	assert.Equal(t, defaultDesensitizationLevel, raw.DesensitizationLevel)
 	require.NotNil(t, raw.DataRetentionDays)
 	assert.Equal(t, defaultDataRetentionDays, *raw.DataRetentionDays)
-	assert.Empty(t, raw.EmbeddingModelDownloadURL)
+	assert.False(t, raw.SemanticSearchEnabled, "optional models are opt-in")
+	assert.False(t, raw.RerankEnabled, "optional models are opt-in")
 }
 
 func TestLoader_DefaultChannel(t *testing.T) {

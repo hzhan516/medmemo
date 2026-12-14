@@ -4,9 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hzhan516/medmemo/internal/infrastructure/database"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/hzhan516/medmemo/internal/infrastructure/database"
+	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
 )
 
 // mockSecretStore 实现 secret.Store 接口，用于测试。
@@ -18,7 +20,7 @@ func (m *accuracyMockSecretStore) Get(key string) ([]byte, error) {
 	if v, ok := m.data[key]; ok {
 		return v, nil
 	}
-	return nil, assert.AnError
+	return nil, secret.ErrNotFound
 }
 
 func (m *accuracyMockSecretStore) Set(key string, value []byte) error {
@@ -47,14 +49,14 @@ func newTestAccuracyRepo(t *testing.T) (*AccuracyRepoSQLite, func()) {
 	return repo, func() { _ = conn.Close() }
 }
 
-func TestAccuracyRepoSQLite_GetAccuracy_EmptyReturnsDefault(t *testing.T) {
+func TestAccuracyRepoSQLite_GetAccuracy_EmptyHasNoSamples(t *testing.T) {
 	repo, cleanup := newTestAccuracyRepo(t)
 	defer cleanup()
 
 	ctx := context.Background()
-	acc, err := repo.GetAccuracy(ctx, "symptom_analysis")
+	_, samples, err := repo.GetAccuracy(ctx, "symptom_analysis")
 	require.NoError(t, err)
-	assert.InDelta(t, 0.75, acc, 0.0001)
+	assert.Zero(t, samples)
 }
 
 func TestAccuracyRepoSQLite_RecordFeedback_RecomputesStats(t *testing.T) {
@@ -66,7 +68,7 @@ func TestAccuracyRepoSQLite_RecordFeedback_RecomputesStats(t *testing.T) {
 	require.NoError(t, repo.RecordFeedback(ctx, "msg-2", "symptom_analysis", "helpful"))
 	require.NoError(t, repo.RecordFeedback(ctx, "msg-3", "symptom_analysis", "inaccurate"))
 
-	acc, err := repo.GetAccuracy(ctx, "symptom_analysis")
+	acc, _, err := repo.GetAccuracy(ctx, "symptom_analysis")
 	require.NoError(t, err)
 	assert.InDelta(t, 2.0/3.0, acc, 0.0001)
 }
@@ -79,7 +81,7 @@ func TestAccuracyRepoSQLite_RecordFeedback_IdempotentUpdate(t *testing.T) {
 	require.NoError(t, repo.RecordFeedback(ctx, "msg-1", "symptom_analysis", "helpful"))
 	require.NoError(t, repo.RecordFeedback(ctx, "msg-1", "symptom_analysis", "inaccurate"))
 
-	acc, err := repo.GetAccuracy(ctx, "symptom_analysis")
+	acc, _, err := repo.GetAccuracy(ctx, "symptom_analysis")
 	require.NoError(t, err)
 	assert.InDelta(t, 0.0, acc, 0.0001)
 }
@@ -105,7 +107,7 @@ func TestAccuracyRepoSQLite_RestartPersistence(t *testing.T) {
 	repo2 := NewAccuracyRepoSQLite(conn2)
 	defer func() { _ = conn2.Close() }()
 
-	acc, err := repo2.GetAccuracy(ctx, "health_info")
+	acc, _, err := repo2.GetAccuracy(ctx, "health_info")
 	require.NoError(t, err)
 	assert.InDelta(t, 1.0, acc, 0.0001)
 }

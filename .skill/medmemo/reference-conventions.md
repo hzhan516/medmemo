@@ -66,7 +66,7 @@
 
 ## 隐性规则
 
-- 本地模型（Ollama/Local）对话不走脱敏
+- 脱敏只看级别，本地模型没有豁免；仅 `off` 发送原文
 - 云端必须经过 `DeidentifyPipeline`，响应还原 P2 占位符
 - 流式通过 Wails Events 推送（`chat:stream:chunk` 等）
 - 版本运行时：`wails.json` embed → `main.version`；发布 `-ldflags -X main.version=...`

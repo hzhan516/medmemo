@@ -31,7 +31,7 @@ type ProviderRepoSQLite struct {
 // NewProviderRepoSQLite 创建 Provider 配置仓库。
 // 从 secret.Store 获取或生成 32 字节 AES 主密钥，用于加解密 api_key 字段。
 func NewProviderRepoSQLite(connector database.DBConnector, store secret.Store) (*ProviderRepoSQLite, error) {
-	key, err := getOrCreateMasterKey(store)
+	key, err := getOrCreateMasterKey(store, connector.DB())
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize provider master key: %w", err)
 	}
@@ -249,14 +249,42 @@ func validateProvider(p *models.ProviderConfig) error {
 	return nil
 }
 
+// hasStoredSecrets 全新安装时表还不存在（仓库先于迁移构造）。
+func hasStoredSecrets(db *sql.DB) (bool, error) {
+	if db == nil {
+		return false, nil
+	}
+	var count int
+	err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'providers'").Scan(&count)
+	if err == nil && count > 0 {
+		err = db.QueryRow("SELECT count(*) FROM providers WHERE length(api_key) > 0").Scan(&count)
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to check stored provider secrets: %w", err)
+	}
+	return count > 0, nil
+}
+
 // getOrCreateMasterKey 从 secret.Store 获取或生成 32 字节 AES 主密钥。
-func getOrCreateMasterKey(store secret.Store) ([]byte, error) {
+func getOrCreateMasterKey(store secret.Store, db *sql.DB) ([]byte, error) {
 	key, err := store.Get(providerMasterKeyName)
 	if err == nil {
 		if len(key) == 32 {
 			return key, nil
 		}
 		return nil, fmt.Errorf("provider master key has invalid length %d, expected 32", len(key))
+	}
+
+	if !errors.Is(err, secret.ErrNotFound) {
+		return nil, fmt.Errorf("provider master key could not be read: %w", err)
+	}
+	// 库里已有用旧密钥加密的内容时，换新密钥等于永久丢掉它们
+	stored, err := hasStoredSecrets(db)
+	if err != nil {
+		return nil, err
+	}
+	if stored {
+		return nil, fmt.Errorf("provider master key is missing while encrypted provider secrets exist")
 	}
 
 	key = make([]byte, 32)

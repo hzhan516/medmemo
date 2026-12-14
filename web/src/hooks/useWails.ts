@@ -41,6 +41,13 @@ export function useWails() {
     []
   )
 
+  const resolveFactConfirmation = useCallback(
+    async (req: main.ResolveFactRequest): Promise<void> => {
+      return await WailsApp.ResolveFactConfirmation(req)
+    },
+    []
+  )
+
   const stopGeneration = useCallback(async (): Promise<void> => {
     return await WailsApp.StopGeneration()
   }, [])
@@ -51,6 +58,10 @@ export function useWails() {
 
   const getDeletedConversations = useCallback(async (): Promise<ConversationSummary[]> => {
     return await WailsApp.GetDeletedConversations()
+  }, [])
+
+  const enterRecovery = useCallback(async (): Promise<void> => {
+    return await WailsApp.EnterRecovery()
   }, [])
 
   const setDataRetentionDays = useCallback(async (days: number): Promise<void> => {
@@ -85,8 +96,12 @@ export function useWails() {
     return await WailsApp.CheckEmergency(text)
   }, [])
 
-  const generateTitle = useCallback(async (convId: string, userMessage: string): Promise<void> => {
-    return await WailsApp.GenerateTitle(convId, userMessage)
+  const renameConversation = useCallback(async (convId: string, title: string): Promise<void> => {
+    return await WailsApp.RenameConversation(convId, title)
+  }, [])
+
+  const cancelSendApproval = useCallback(async (convId: string): Promise<void> => {
+    return await WailsApp.CancelSendApproval(convId)
   }, [])
 
   const getDisclaimerStatus = useCallback(async (): Promise<DisclaimerStatus> => {
@@ -202,6 +217,42 @@ export function useWails() {
     return await WailsApp.GetMemories(limit, offset)
   }, [])
 
+  const queryMemories = useCallback(async (query: main.MemoryQuery): Promise<main.MemoryItem[]> => {
+    return await WailsApp.QueryMemories(query)
+  }, [])
+
+  const updateMemory = useCallback(async (factID: string, edit: main.MemoryEdit): Promise<main.MemoryItem> => {
+    return await WailsApp.UpdateMemory(factID, edit)
+  }, [])
+
+  const getMemoryHistory = useCallback(async (factID: string): Promise<main.MemoryVersion[]> => {
+    return await WailsApp.GetMemoryHistory(factID)
+  }, [])
+
+  const getMemorySources = useCallback(async (factID: string): Promise<main.MemorySource[]> => {
+    return await WailsApp.GetMemorySources(factID)
+  }, [])
+
+  const getMemoryTrashDays = useCallback(async (): Promise<number> => {
+    return await WailsApp.GetMemoryTrashDays()
+  }, [])
+
+  const setMemoryTrashDays = useCallback(async (days: number): Promise<void> => {
+    return await WailsApp.SetMemoryTrashDays(days)
+  }, [])
+
+  const getDeletedMemories = useCallback(async (): Promise<main.MemoryItem[]> => {
+    return await WailsApp.GetDeletedMemories()
+  }, [])
+
+  const restoreMemory = useCallback(async (factID: string): Promise<void> => {
+    return await WailsApp.RestoreMemory(factID)
+  }, [])
+
+  const purgeMemory = useCallback(async (factID: string): Promise<void> => {
+    return await WailsApp.PurgeMemory(factID)
+  }, [])
+
   const getMemoryByID = useCallback(async (factID: string): Promise<main.MemoryItem> => {
     return await WailsApp.GetMemoryByID(factID)
   }, [])
@@ -226,6 +277,10 @@ export function useWails() {
     return await WailsApp.RejectFact(factID)
   }, [])
 
+  const retryFailedExtractions = useCallback(async (): Promise<void> => {
+    return await WailsApp.RetryFailedExtractions()
+  }, [])
+
   const getMemoryStats = useCallback(async (): Promise<main.MemoryStats> => {
     return await WailsApp.GetMemoryStats()
   }, [])
@@ -242,24 +297,64 @@ export function useWails() {
     return await WailsApp.SetSessionMemoryInjection(sessionID, enabled)
   }, [])
 
-  const getEmbeddingStatus = useCallback(async (): Promise<main.EmbeddingStatusResponse> => {
-    return await WailsApp.GetEmbeddingStatus()
+  const getOptionalModels = useCallback(async (): Promise<main.OptionalModelStatus[]> => {
+    return await WailsApp.GetOptionalModels()
   }, [])
 
-  const getEmbeddingModelDirPath = useCallback(async (): Promise<string> => {
-    return await WailsApp.GetEmbeddingModelDirPath()
+  const setOptionalModelEnabled = useCallback(async (id: string, enabled: boolean): Promise<void> => {
+    return await WailsApp.SetOptionalModelEnabled(id, enabled)
   }, [])
 
-  const openEmbeddingModelDir = useCallback(async (): Promise<void> => {
-    return await WailsApp.OpenEmbeddingModelDir()
+  const getModelDownloadSource = useCallback(async (): Promise<string> => {
+    return await WailsApp.GetModelDownloadSource()
   }, [])
 
-  const selectKnowledgeFile = useCallback(async (): Promise<string> => {
-    return await WailsApp.SelectKnowledgeFile()
+  const setModelDownloadSource = useCallback(async (address: string): Promise<void> => {
+    return await WailsApp.SetModelDownloadSource(address)
   }, [])
 
-  const importKnowledgeFile = useCallback(async (filePath: string): Promise<ImportKnowledgeResponse> => {
-    return await WailsApp.ImportKnowledgeFile(filePath)
+  const createKnowledgeSnapshot = useCallback(async (note: string): Promise<main.KnowledgeSnapshotDTO> => {
+    return await WailsApp.CreateKnowledgeSnapshot(note)
+  }, [])
+
+  const deleteKnowledgeSnapshot = useCallback(async (id: string): Promise<void> => {
+    return await WailsApp.DeleteKnowledgeSnapshot(id)
+  }, [])
+
+  const exportKnowledge = useCallback(async (): Promise<string> => {
+    return await WailsApp.ExportKnowledge()
+  }, [])
+
+  const listKnowledgeSnapshots = useCallback(async (): Promise<Array<main.KnowledgeSnapshotDTO>> => {
+    return await WailsApp.ListKnowledgeSnapshots()
+  }, [])
+
+  const rebuildKnowledgeIndex = useCallback(async (): Promise<number> => {
+    return await WailsApp.RebuildKnowledgeIndex()
+  }, [])
+
+  const restoreKnowledgeSnapshot = useCallback(async (id: string): Promise<void> => {
+    return await WailsApp.RestoreKnowledgeSnapshot(id)
+  }, [])
+
+  const searchKnowledge = useCallback(async (query: string): Promise<main.KnowledgeHitDTO[]> => {
+    return await WailsApp.SearchKnowledge(query)
+  }, [])
+
+  const selectKnowledgeFiles = useCallback(async (): Promise<string[]> => {
+    return await WailsApp.SelectKnowledgeFiles()
+  }, [])
+
+  const queueKnowledgeImports = useCallback(async (paths: string[]): Promise<ImportKnowledgeResponse[]> => {
+    return await WailsApp.QueueKnowledgeImports(paths)
+  }, [])
+
+  const listKnowledgeImports = useCallback(async (): Promise<ImportKnowledgeResponse[]> => {
+    return await WailsApp.ListKnowledgeImports()
+  }, [])
+
+  const cancelKnowledgeImport = useCallback(async (jobID: string): Promise<void> => {
+    return await WailsApp.CancelKnowledgeImport(jobID)
   }, [])
 
   const listKnowledgeDocuments = useCallback(async (): Promise<KnowledgeDocumentDTO[]> => {
@@ -270,17 +365,15 @@ export function useWails() {
     return await WailsApp.DeleteKnowledgeDocument(id)
   }, [])
 
-  const getKnowledgeImportJob = useCallback(async (jobID: string): Promise<ImportKnowledgeResponse> => {
-    return await WailsApp.GetKnowledgeImportJob(jobID)
-  }, [])
-
   return {
     sendMessage,
     sendMessageStream,
+    resolveFactConfirmation,
     stopGeneration,
     getConversations,
     getDeletedConversations,
     setDataRetentionDays,
+    enterRecovery,
     getConversationMessages,
     createConversation,
     getCompressionSettings,
@@ -288,7 +381,8 @@ export function useWails() {
     testCompressionModel,
     getModels,
     checkEmergency,
-    generateTitle,
+    renameConversation,
+    cancelSendApproval,
     getDisclaimerStatus,
     acceptDisclaimer,
     declineDisclaimer,
@@ -317,6 +411,15 @@ export function useWails() {
     restoreConversation,
     hardDeleteConversation,
     getMemories,
+    queryMemories,
+    getMemoryTrashDays,
+    setMemoryTrashDays,
+    getDeletedMemories,
+    restoreMemory,
+    purgeMemory,
+    updateMemory,
+    getMemoryHistory,
+    getMemorySources,
     getMemoryByID,
     deleteMemory,
     searchMemories,
@@ -324,16 +427,26 @@ export function useWails() {
     approveFact,
     rejectFact,
     getMemoryStats,
+    retryFailedExtractions,
     getMemoriesBySession,
     setMemoryInjectionEnabled,
     setSessionMemoryInjection,
-    getEmbeddingStatus,
-    getEmbeddingModelDirPath,
-    openEmbeddingModelDir,
-    selectKnowledgeFile,
-    importKnowledgeFile,
+    getOptionalModels,
+    setOptionalModelEnabled,
+    getModelDownloadSource,
+    setModelDownloadSource,
+    selectKnowledgeFiles,
+    searchKnowledge,
+    createKnowledgeSnapshot,
+    deleteKnowledgeSnapshot,
+    exportKnowledge,
+    listKnowledgeSnapshots,
+    rebuildKnowledgeIndex,
+    restoreKnowledgeSnapshot,
+    queueKnowledgeImports,
+    listKnowledgeImports,
+    cancelKnowledgeImport,
     listKnowledgeDocuments,
     deleteKnowledgeDocument,
-    getKnowledgeImportJob,
   }
 }

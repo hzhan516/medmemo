@@ -20,9 +20,9 @@ These variables override values in `config.yaml` / `config.json` (see [`docs/DEV
 | `MEDMEMO_MODEL_DIR` | Directory containing the bundled ONNX / embedding model | `resources/models/distilbert-ner` | `/opt/medmemo/models` | config |
 | `MEDMEMO_UPDATE_CHECK` | Enable automatic update checks | `true` | `false` | config |
 | `MEDMEMO_UPDATE_CHANNEL` | Update channel used by the auto-updater | derived from build (falls back to `beta`) | `stable` | config |
-| `MEDMEMO_DESENSITIZATION_LEVEL` | De-identification level before cloud requests | `standard` | `off` / `strict` | config |
+| `MEDMEMO_DESENSITIZATION_LEVEL` | De-identification level for model requests (`off` sends text as typed; the app asks for confirmation once) | `standard` | `off` / `strict` | config |
 | `MEDMEMO_DATA_RETENTION_DAYS` | Number of days to retain conversation / memory data | `30` | `90` | config |
-| `MEDMEMO_EMBEDDING_MODEL_DOWNLOAD_URL` | URL used to download the embedding model on first run | *(empty)* | `https://example.com/model.onnx` | config |
+| `MEDMEMO_MODEL_DOWNLOAD_URL` | Mirror for optional model downloads (files are SHA-256 verified) | `https://huggingface.co` | `https://mirror.example.com` | config |
 
 ## Authentication
 
@@ -65,3 +65,7 @@ MedMemo does not automatically move, copy, or merge databases between these loca
 ---
 
 *Last updated: 2026-08-05*
+
+## Knowledge search weights
+
+`~/.medmemo/config.yaml` accepts `keyword_search_weight` and `vector_search_weight` (defaults `1` and `2`: semantic matches rank first). They weight the two paths when results are merged; `0` turns a path off. `knowledge_score_fusion` picks how the two result lists are merged: `rrf` (default, by rank), `minmax` or `zscore` (normalized scores, weighted sum). Negative weights, `0` for both, or an unknown fusion name stop startup with an error. Memory recall is not part of this merge and has no weight.

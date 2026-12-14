@@ -18,9 +18,9 @@ func DefaultLocalAnswerConfig() *LocalAnswerConfig {
 		Subject:     "用户",
 		UserSubject: "你",
 		Templates: map[MemoryIntent]string{
-			IntentPersonalWeight:    "记录中显示，{subject}当前体重为 {object}。",
-			IntentPersonalHeight:    "记录中显示，{subject}当前身高为 {object}。",
-			IntentPersonalAge:       "记录中显示，{subject}当前年龄为 {object}。",
+			IntentPersonalWeight:    "记录中显示，{subject}的体重为 {object}。",
+			IntentPersonalHeight:    "记录中显示，{subject}的身高为 {object}。",
+			IntentPersonalAge:       "记录中显示，{subject}的年龄为 {object}。",
 			IntentAllergyHistory:    "记录中显示，{subject}的过敏相关信息为：{object}。",
 			IntentMedicationHistory: "记录中显示，{subject}的用药相关信息为：{object}。",
 		},

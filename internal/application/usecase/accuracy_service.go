@@ -17,16 +17,17 @@ func NewAccuracyService(repo repository.AccuracyRepository) *AccuracyService {
 	return &AccuracyService{repo: repo}
 }
 
-// GetAccuracy 返回指定回答类型的历史准确率；无数据时返回 0.75。
-func (s *AccuracyService) GetAccuracy(ctx context.Context, answerType string) (float64, error) {
+// GetAccuracy 返回指定回答类型的用户好评率与样本数。
+// 好评反映满意度而非医学正确性，不参与置信度评分。
+func (s *AccuracyService) GetAccuracy(ctx context.Context, answerType string) (rate float64, samples int, err error) {
 	if answerType == "" {
-		return 0.75, nil
+		return 0, 0, nil
 	}
-	acc, err := s.repo.GetAccuracy(ctx, answerType)
+	rate, samples, err = s.repo.GetAccuracy(ctx, answerType)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get accuracy for %s: %w", answerType, err)
+		return 0, 0, fmt.Errorf("failed to get accuracy for %s: %w", answerType, err)
 	}
-	return acc, nil
+	return rate, samples, nil
 }
 
 // RecordFeedback 记录用户对某条消息的评价。

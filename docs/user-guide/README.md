@@ -10,7 +10,7 @@
 
 MedMemo is an **open-source desktop health information tool** that helps you navigate health questions through natural conversation with AI. It is **not a medical device** and does not provide diagnoses, treatment advice, or prescriptions.
 
-All your data stays on your device. Conversations are encrypted locally, and sensitive information is automatically anonymized before any cloud API calls.
+All your data stays on your device. Conversations are encrypted locally, and sensitive information is anonymized before it is sent to a model, unless you set the desensitization level to Off.
 
 ---
 

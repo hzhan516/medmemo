@@ -10,7 +10,6 @@ function runGoList() {
     return new Promise((resolve, reject) => {
         const proc = spawn('go', ['list', '-m', '-json', 'all'], {
             cwd: rootDir,
-            env: { ...process.env, GOTOOLCHAIN: 'go1.26.4' },
         });
 
         const modules = [];
@@ -72,25 +71,34 @@ function runGoList() {
 }
 
 function findLicenseFile(dir) {
-    const names = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING', 'NOTICE'];
-    for (const name of names) {
-        const p = path.join(dir, name);
-        if (fs.existsSync(p)) return p;
-    }
-    return null;
+    const name = fs.readdirSync(dir).sort().find((n) => /^(licen[sc]e|copying|unlicense)/i.test(n));
+    return name ? path.join(dir, name) : null;
+}
+
+// Order matters: MPL and LGPL texts mention the GPL, so they are matched first.
+const LICENSE_MARKERS = [
+    ['FTL OR GPL', /freetype license.*gnu general public license/],
+    ['Apache-2.0', /apache license,? version 2\.0|apache-2\.0/],
+    ['MPL-2.0', /mozilla public license,? version 2\.0|mpl-2\.0/],
+    ['CC-BY-4.0', /creative commons attribution 4\.0/],
+    ['AGPL', /gnu affero general public license/],
+    ['LGPL', /gnu (lesser|library) general public license/],
+    ['BSD-3-Clause', /bsd 3-clause|redistribution and use in source and binary forms.*neither the name/],
+    ['BSD-2-Clause', /bsd 2-clause|redistribution and use in source and binary forms/],
+    ['MIT', /mit license|permission is hereby granted, free of charge/],
+    ['ISC', /isc license|permission to use, copy, modify, (and\/or|and) distribute this software/],
+    ['GPL', /gnu general public license/],
+];
+
+function classifyLicense(text) {
+    const normalized = text.toLowerCase().replace(/\s+/g, ' ');
+    const match = LICENSE_MARKERS.find(([, marker]) => marker.test(normalized));
+    return match ? match[0] : 'UNKNOWN';
 }
 
 function detectLicense(dir) {
     const file = findLicenseFile(dir);
-    if (!file) return 'UNKNOWN';
-    const text = fs.readFileSync(file, 'utf-8').toLowerCase();
-    if (text.includes('mit license')) return 'MIT';
-    if (text.includes('apache license, version 2.0') || text.includes('apache-2.0')) return 'Apache-2.0';
-    if (text.includes('bsd 3-clause')) return 'BSD-3-Clause';
-    if (text.includes('bsd 2-clause')) return 'BSD-2-Clause';
-    if (text.includes('isc license')) return 'ISC';
-    if (text.includes('mozilla public license, version 2.0') || text.includes('mpl-2.0')) return 'MPL-2.0';
-    return 'UNKNOWN';
+    return file ? classifyLicense(fs.readFileSync(file, 'utf-8')) : 'UNKNOWN';
 }
 
 async function main() {
@@ -108,7 +116,11 @@ async function main() {
     console.log(`Go licenses written to ${outPath} (${modules.length} modules).`);
 }
 
-main().catch((err) => {
-    console.error(err);
-    process.exit(1);
-});
+if (require.main === module) {
+    main().catch((err) => {
+        console.error(err);
+        process.exit(1);
+    });
+}
+
+module.exports = { classifyLicense };

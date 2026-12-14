@@ -122,16 +122,16 @@ func TestExtractedFact_SetScoredAt(t *testing.T) {
 }
 
 func TestSemanticEmbedding_New(t *testing.T) {
-	vector := make([]float32, 384)
+	vector := make([]float32, EmbeddingDimension)
 	for i := range vector {
-		vector[i] = float32(i) / 384.0
+		vector[i] = float32(i) / float32(EmbeddingDimension)
 	}
 
 	e := NewSemanticEmbedding("fact_001", vector, "all-MiniLM-L6-v2")
 
 	require.NotEmpty(t, e.EmbeddingID)
 	assert.Equal(t, "fact_001", e.FactID)
-	assert.Equal(t, 384, len(e.Vector))
+	assert.Equal(t, EmbeddingDimension, len(e.Vector))
 	assert.Equal(t, "all-MiniLM-L6-v2", e.ModelVersion)
 	assert.WithinDuration(t, time.Now().UTC(), e.CreatedAt, time.Second)
 }
@@ -174,7 +174,7 @@ func TestSemanticEmbedding_VectorFromBytes_InvalidLength(t *testing.T) {
 }
 
 func TestSemanticEmbedding_RoundTrip(t *testing.T) {
-	original := make([]float32, 384)
+	original := make([]float32, EmbeddingDimension)
 	for i := range original {
 		original[i] = float32(i) * 0.001
 	}

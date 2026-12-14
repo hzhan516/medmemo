@@ -261,7 +261,7 @@ func TestWailsApp_GetMemories(t *testing.T) {
 	app := setupMemoryWailsApp()
 	memories, err := app.GetMemories(10, 0)
 	require.NoError(t, err)
-	require.Len(t, memories, 2) // 只返回 approved
+	require.Len(t, memories, 3, "the all tab must include pending records")
 	assert.Equal(t, "用户", memories[0].Subject)
 }
 
@@ -275,7 +275,11 @@ func TestWailsApp_GetMemories_Pagination(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, memories, 1)
 
-	memories, err = app.GetMemories(1, 2)
+	memories, err = app.GetMemories(2, 2)
+	require.NoError(t, err)
+	require.Len(t, memories, 1)
+
+	memories, err = app.GetMemories(1, 3)
 	require.NoError(t, err)
 	require.Len(t, memories, 0)
 }

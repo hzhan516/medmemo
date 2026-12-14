@@ -5,34 +5,8 @@ import { useSettingsStore } from '@/stores/settingsStore'
 import { useProviderStore } from '@/stores/providerStore'
 import { useWails } from './useWails'
 import { EventsOn } from '@wails/runtime/runtime'
-import type { ConfidenceResult, ConfidenceLevel, KnowledgeCitation } from '@/components/confidence/types'
-
-// 合法置信度等级集合，用于数据校验
-const validConfidenceLevels: Set<ConfidenceLevel> = new Set(['A', 'B', 'C', 'D', 'E'])
-
-function normalizeConfidenceLevel(level: unknown): ConfidenceLevel {
-  return level && validConfidenceLevels.has(level as ConfidenceLevel) ? (level as ConfidenceLevel) : 'E'
-}
-
-function parseCitations(raw: unknown): KnowledgeCitation[] | undefined {
-  if (!Array.isArray(raw)) {
-    return undefined
-  }
-  const citations = raw
-    .map((item) => {
-      const record = item as Record<string, unknown>
-      return {
-        id: String(record.id ?? ''),
-        title: String(record.title ?? ''),
-        source: String(record.source ?? ''),
-        url: record.url ? String(record.url) : undefined,
-        snippet: String(record.snippet ?? ''),
-        score: Number(record.score ?? 0),
-      }
-    })
-    .filter((c) => c.id || c.title)
-  return citations.length > 0 ? citations : undefined
-}
+import { useFactConfirmation } from './useFactConfirmation'
+import { parseConfidence } from '@/components/confidence/parseConfidence'
 
 /**
  * 会话管理 Hook，封装消息发送、流式输出与状态更新。
@@ -80,6 +54,15 @@ export function useConversation() {
   )
 
   const [error, setError] = useState<string | null>(null)
+  const {
+    pendingFacts,
+    rememberRequest,
+    resolveFact,
+    cancelFactConfirmation,
+    pendingSend,
+    approveSend,
+    cancelSend,
+  } = useFactConfirmation(currentConversationId, setError)
 
   // 注册 Wails 流式事件监听
   // 所有事件按 conversation_id 路由到对应会话，消除 currentConversationId 闭包依赖
@@ -96,15 +79,7 @@ export function useConversation() {
           break
         case 'done': {
           setStreamingForConversation(convId, false)
-          // 流式结束后更新对应会话的预览和时间
-          const convMsgs = useChatStore.getState().messagesMap[convId] || []
-          const lastAssistant = [...convMsgs].reverse().find((m) => m.role === 'assistant')
-          if (lastAssistant) {
-            updateConversation(convId, {
-              preview: lastAssistant.content.slice(0, 60),
-              updatedAt: Date.now(),
-            })
-          }
+          updateConversation(convId, { updatedAt: Date.now() })
           // 写入 token 用量统计
           if (chunk.metadata?.prompt_tokens !== undefined && chunk.metadata?.completion_tokens !== undefined) {
             setLastMessageTokenUsageForConversation(
@@ -135,7 +110,11 @@ export function useConversation() {
       }
     })
     const removeTitle = EventsOn('chat:title:generated', (payload: { conv_id: string; title: string }) => {
-      updateConversation(payload.conv_id, { title: payload.title })
+      const current = useChatStore.getState().conversations.find((c) => c.id === payload.conv_id)
+      // 用户已命名或会话已删除时丢弃迟到的自动标题
+      if (current && !current.title) {
+        updateConversation(payload.conv_id, { title: payload.title })
+      }
     })
     const removeReplace = EventsOn('chat:stream:replace', (payload: { conversation_id: string; content: string }) => {
       replaceLastMessageForConversation(payload.conversation_id, payload.content)
@@ -160,23 +139,8 @@ export function useConversation() {
         )
       }
       // 更新置信度
-      if (payload.confidence) {
-        const raw = payload.confidence
-        const confidence: ConfidenceResult = {
-          overallScore: (raw.overall_score as number) ?? 0,
-          level: normalizeConfidenceLevel(raw.level),
-          breakdown: {
-            knowledge_source: ((raw.breakdown as Record<string, number>)?.knowledge_source) ?? 0,
-            reasoning: ((raw.breakdown as Record<string, number>)?.reasoning) ?? 0,
-            context: ((raw.breakdown as Record<string, number>)?.context) ?? 0,
-            history: ((raw.breakdown as Record<string, number>)?.history) ?? 0,
-            uncertainty: ((raw.breakdown as Record<string, number>)?.uncertainty) ?? 0,
-          },
-          explanation: (raw.explanation as string) ?? '',
-          suggestion: (raw.suggestion as string) ?? '',
-          missingInfo: (raw.missing_info as string[]) ?? [],
-          citations: parseCitations(raw.citations),
-        }
+      const confidence = parseConfidence(payload.confidence)
+      if (confidence) {
         setLastMessageConfidenceForConversation(convId, confidence)
       }
       if (payload.truncated) {
@@ -209,7 +173,7 @@ export function useConversation() {
           convId = await wails.createConversation()
           const newConv = {
             id: convId,
-            title: '新对话',
+            title: '',
             updatedAt: Date.now(),
             unread: 0,
           }
@@ -262,11 +226,7 @@ export function useConversation() {
       }
       addMessageForConversation(convId, userMsg)
 
-      // 更新会话 preview
-      updateConversation(convId, {
-        preview: content.trim().slice(0, 60),
-        updatedAt: Date.now(),
-      })
+      updateConversation(convId, { updatedAt: Date.now() })
 
       // B 级未确认时，不继续发送到 LLM
       if (emergency.level === 'B' && !emergencyWarningAcknowledged) {
@@ -309,20 +269,15 @@ export function useConversation() {
 
         // 使用已快照的历史消息 + 当前用户消息构造请求，不重复读取 store
         // ai_message_id 由前端生成，确保反馈统计与持久化消息使用同一 id
-        await wails.sendMessageStream({
+        const request = {
           conversation_id: convId,
           messages: [...history, { role: 'user', content: content.trim() }],
           model: targetModelId || targetProvider?.modelId || 'kimi-lite',
           provider_id: targetProvider?.id || '',
           ai_message_id: aiMsgId,
-        } as Parameters<typeof wails.sendMessageStream>[0])
-
-        // 首条用户消息后异步生成标题（不阻塞流式输出）
-        if (history.filter((m) => m.role === 'user').length === 0) {
-          wails.generateTitle(convId, content.trim()).catch(() => {
-            // 标题生成失败静默处理，不影响对话流程
-          })
-        }
+        } as Parameters<typeof wails.sendMessageStream>[0]
+        rememberRequest(request)
+        await wails.sendMessageStream(request)
       } catch (e) {
         setLastMessageErrorForConversation(convId, String(e))
         setStreamingForConversation(convId, false)
@@ -345,6 +300,7 @@ export function useConversation() {
       activeStatus,
       fallbackProvider,
       setActiveProviderId,
+      rememberRequest,
     ]
   )
 
@@ -387,7 +343,7 @@ export function useConversation() {
       const id = await wails.createConversation()
       const newConv = {
         id,
-        title: '新对话',
+        title: '',
         updatedAt: Date.now(),
         unread: 0,
       }
@@ -414,41 +370,7 @@ export function useConversation() {
           promptTokens: msg.prompt_tokens,
           completionTokens: msg.completion_tokens,
           totalTokens: msg.total_tokens,
-          confidence: msg.confidence
-            ? (() => {
-                const raw = msg.confidence as Record<string, unknown>
-                const bd = (raw.breakdown as Record<string, number>) || {}
-                let overallScore = (raw.overall_score as number) ?? 0
-                // 防御性修复：若 overallScore 为 0 但 breakdown 有非零值，使用加权平均值回退
-                if (overallScore === 0) {
-                  const hasNonZeroBreakdown = Object.values(bd).some((v) => (v ?? 0) > 0)
-                  if (hasNonZeroBreakdown) {
-                    overallScore =
-                      (bd.knowledge_source ?? 0) * 0.30 +
-                      (bd.reasoning ?? 0) * 0.25 +
-                      (bd.context ?? 0) * 0.20 +
-                      (bd.history ?? 0) * 0.15 +
-                      (bd.uncertainty ?? 0) * 0.10
-                    console.warn('[DIAG][Confidence] overallScore was 0, recalculated from breakdown:', overallScore, bd)
-                  }
-                }
-                return {
-                  overallScore,
-                  level: normalizeConfidenceLevel(raw.level),
-                  breakdown: {
-                    knowledge_source: bd.knowledge_source ?? 0,
-                    reasoning: bd.reasoning ?? 0,
-                    context: bd.context ?? 0,
-                    history: bd.history ?? 0,
-                    uncertainty: bd.uncertainty ?? 0,
-                  },
-                  explanation: (raw.explanation as string) ?? '',
-                  suggestion: (raw.suggestion as string) ?? '',
-                  missingInfo: (raw.missing_info as string[]) ?? [],
-                  citations: parseCitations(raw.citations),
-                } as ConfidenceResult
-              })()
-            : undefined,
+          confidence: parseConfidence(msg.confidence),
         }))
         setMessages(mappedMessages)
       } catch (e) {
@@ -499,6 +421,12 @@ export function useConversation() {
     handleEmergencyNotEmergency,
     handleAcknowledgeWarning,
     error,
+    pendingFacts,
+    resolveFact,
+    cancelFactConfirmation,
+    pendingSend,
+    approveSend,
+    cancelSend,
     reportComplianceFeedback: async (messageId: string, ruleID: string) => {
       const msg = messages.find((m) => m.id === messageId)
       if (!msg) return

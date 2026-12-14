@@ -59,13 +59,13 @@ description: >-
 ## 对话主路径（简图）
 
 ```
-用户输入 → CheckEmergency → [云端] DeidentifyPipeline（L1 规则 → L2 DistilBERT-ONNX token-classification NER）→ MemoryRetriever
+用户输入 → CheckEmergency → DeidentifyPipeline（L1 规则 → L2 DistilBERT-ONNX token-classification NER）→ MemoryRetriever
          → IntentResolver / LocalAnswerService（高置信本地短路）
          → LLM StreamChat → ComplianceInterceptor 分句检测 → Events 推送前端
          → saveMessages + extractFactsAsync
 ```
 
-本地模型（Ollama/Local）**跳过脱敏**。详见 [reference-modules.md](reference-modules.md)。
+脱敏只看用户设定的级别，**本地模型没有豁免**；`off` 时向任何模型发送原文。详见 [reference-modules.md](reference-modules.md)。
 
 ## 常见任务工作流
 

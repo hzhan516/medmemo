@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/hzhan516/medmemo/internal/domain/entity"
@@ -56,8 +55,12 @@ func (b *CitationBuilder) Build(ctx context.Context, results []*repository.Knowl
 			URL:     doc.URL,
 			Snippet: snippet,
 			Score:   r.Score,
+
+			SourceType: entity.CitationKnowledge,
+			ChunkID:    r.ChunkID,
+			ChunkIndex: r.ChunkIndex,
 		})
-		snippets = append(snippets, fmt.Sprintf("[%s] %s", doc.Citation, snippet))
+		snippets = append(snippets, snippet)
 	}
 
 	return citations, snippets, nil

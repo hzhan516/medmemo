@@ -15,6 +15,8 @@
 /build/windows/
 /build/darwin/
 /build/linux/
+/build/manual/
+/build/stage/
 !/build/windows/
 !/build/windows/installer/
 !/build/windows/installer/project.nsi
@@ -74,8 +76,6 @@ coverage.html
 *.bak
 
 # Local-only AI guidance and personal development records
-/AGENTS.md
-/docs/i18n/zh-Hans-CN/AGENTS.md
 /medmemo/
 /web/test-report/
 /.github/FUNDING.yml
@@ -85,3 +85,6 @@ coverage.html
 /.qoder/
 /.worktrees/
 /qodana.yaml
+
+# Old-release readers built by scripts/build/build-readback.sh
+/resources/readback/

@@ -4,14 +4,12 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/hzhan516/medmemo/internal/application/port"
 	"github.com/hzhan516/medmemo/internal/domain/entity"
-	"github.com/hzhan516/medmemo/pkg/desensitizer"
 	"github.com/hzhan516/medmemo/pkg/models"
 )
 
@@ -34,6 +32,8 @@ type CompressionConfig struct {
 	RecentCount          int
 	DropN                int
 	DesensitizationLevel models.DesensitizationLevel
+	// Scrub 移除本次咨询中用户跳过的记录值，在摘要内容出网前执行。
+	Scrub func(string) string
 }
 
 // CompressionResult 是会话压缩结果。
@@ -195,23 +195,6 @@ func (s *CompressionService) applyStrategy(ctx context.Context, history []models
 	}
 }
 
-// isLoopbackProvider 判断 provider 端点是否为本地回环，决定是否需要脱敏。
-func isLoopbackProvider(p *models.ProviderConfig) bool {
-	if p == nil {
-		return false
-	}
-	u, err := url.Parse(p.APIHost)
-	if err != nil {
-		return false
-	}
-	switch u.Hostname() {
-	case "localhost", "127.0.0.1", "::1":
-		return true
-	default:
-		return false
-	}
-}
-
 // sliceMiddle 提取 anchor 与 recent 之间的中间消息块。
 func sliceMiddle(history []models.Message, anchorCount, recentCount int) []models.Message {
 	if anchorCount < 0 {
@@ -279,17 +262,12 @@ func (s *CompressionService) applyLLMSelfSummarize(ctx context.Context, history 
 		return applySummarizeAndReplace(history, cfg.AnchorCount, cfg.RecentCount, summarizeDeterministic), true, nil
 	}
 
-	provider, err := s.providers.Get(ctx, providerID)
-	if err != nil || provider == nil {
-		return fallback()
-	}
-
-	client, err := s.llmFactory.CreateClient(provider)
+	destination, err := resolveTarget(ctx, s.providers, s.llmFactory, providerID)
 	if err != nil {
 		return fallback()
 	}
 
-	if available, _ := client.CheckAvailability(ctx); !available {
+	if available, _ := destination.client.CheckAvailability(ctx); !available {
 		return fallback()
 	}
 
@@ -298,48 +276,21 @@ func (s *CompressionService) applyLLMSelfSummarize(ctx context.Context, history 
 		return history, false, nil
 	}
 
-	safeMiddle := middle
-	placeholders := map[string]string{}
-	if !isLocalProvider(provider) && cfg.DesensitizationLevel != models.DesensitizationOff {
-		var ok bool
-		safeMiddle, placeholders, ok = s.deidentifyMessages(ctx, middle)
-		if !ok {
-			return fallback()
-		}
+	content := concatMessages(middle)
+	if cfg.Scrub != nil {
+		content = cfg.Scrub(content)
 	}
-
-	prompt := "请用一段话简要总结以下对话，保留关键信息（不要输出诊断、用药或治疗结论）：\n\n" + concatMessages(safeMiddle)
+	client := &gatedClient{target: destination, providers: s.providers, deid: s.deidentifier, level: cfg.DesensitizationLevel}
+	prompt := "请用一段话简要总结以下对话，保留关键信息（不要输出诊断、用药或治疗结论）：\n\n" + content
 	summary, err := client.Chat(ctx, []models.Message{{Role: models.RoleUser, Content: prompt}})
 	if err != nil || strings.TrimSpace(summary) == "" {
 		return fallback()
 	}
-	summary = strings.TrimSpace(summary)
-
-	if len(placeholders) > 0 {
-		summary = desensitizer.Restore(models.DeidentifyResult{SafeText: summary, Placeholder: placeholders})
-	}
+	summary = restoreLocally(strings.TrimSpace(summary), client.originals)
 
 	return applySummarizeAndReplace(history, cfg.AnchorCount, cfg.RecentCount, func([]models.Message) string {
 		return summary
 	}), false, nil
-}
-
-// deidentifyMessages 逐条脱敏并合并占位符映射；任一条失败返回 ok=false。
-func (s *CompressionService) deidentifyMessages(ctx context.Context, msgs []models.Message) ([]models.Message, map[string]string, bool) {
-	out := make([]models.Message, len(msgs))
-	merged := map[string]string{}
-	for i, m := range msgs {
-		// 会话压缩摘要走云端路径，使用标准级脱敏作为默认策略。
-		res, err := s.deidentifier.Execute(ctx, m.Content, models.DesensitizationStandard)
-		if err != nil {
-			return nil, nil, false
-		}
-		out[i] = models.Message{Role: m.Role, Content: res.SafeText}
-		for k, v := range res.Placeholder {
-			merged[k] = v
-		}
-	}
-	return out, merged, true
 }
 
 // applyDropEarliestN 删除最早 N 条消息，但始终保留最近 recentCount 条。

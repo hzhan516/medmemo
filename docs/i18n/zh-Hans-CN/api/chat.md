@@ -21,7 +21,7 @@
 | `model` | `string` | ✅ | 要使用的模型 ID |
 | `provider_id` | `string` | ✅ | 要使用的 Provider ID |
 | `ai_message_id` | `string` | — | 为助手回复预生成的可选 ID（用于反馈关联） |
-| `force_send` | `bool` | — | 在严格脱敏降级后用户确认发送时为 `true` |
+| `approval_token` | `string` | — | `chat:deid:confirm` 事件给出的一次性令牌，只发送预览过的内容。见 `CancelSendApproval` |
 
 #### `SendMessageResponse`
 
@@ -127,9 +127,11 @@
 
 ---
 
-### `GenerateTitle(convID string, userMessage string)`
+### `CancelSendApproval(conversationID string)`
 
-基于首条用户消息使用本地规则生成会话标题。结果通过 `chat:title:generated` 事件送达。此方法不阻塞调用方。
+撤销待确认的一次性发送授权。
+
+标题没有对应的绑定：后端在首个获准轮次后生成，并通过 `chat:title:generated` 事件通知。
 
 ---
 

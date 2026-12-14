@@ -18,10 +18,6 @@
 # Steps mirror the Track G table in the v1.1.10 cross-platform packaging plan.
 set -euo pipefail
 
-# Match the Go toolchain pinned in the Makefile so every go invocation uses
-# the same version required by go.mod (e.g. cross-compilation steps).
-export GOTOOLCHAIN=go1.26.4
-
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FAILURE_LOG="$REPO_ROOT/.medmemo/review/local-ci-failure.log"
 

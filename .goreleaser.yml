@@ -18,7 +18,7 @@ release:
   # 正式发布采用 Draft 两阶段；prerelease 由 release.yml / finalize-release.yml 按 tag 类型调整。
   draft: true
   prerelease: false
-  name_template: "MedMemo {{ .Version }}"
+  name_template: "MedMemo {{ .Tag }}"
   extra_files:
     # 单一事实源：scripts/build/release-assets-manifest.json
     - glob: release-assets/*

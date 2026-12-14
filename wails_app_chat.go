@@ -12,7 +12,6 @@ import (
 	"github.com/hzhan516/medmemo/internal/application/usecase"
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 	"github.com/hzhan516/medmemo/pkg/models"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // SendMessageRequest 前端发送消息请求。
@@ -22,9 +21,8 @@ type SendMessageRequest struct {
 	Model          string           `json:"model"`
 	ProviderID     string           `json:"provider_id"`
 	AIMessageID    string           `json:"ai_message_id"`
-	// ForceSend 表示用户已在严格级脱敏降级确认弹窗中确认继续发送。
-	// 为 true 时使用降级后的安全内容发送（绝不发送原文）。
-	ForceSend bool `json:"force_send"`
+	// ApprovalToken 是严格级降级确认弹窗返回的一次性授权，由后端签发和核销。
+	ApprovalToken string `json:"approval_token"`
 }
 
 // SendMessageResponse 发送消息响应。
@@ -41,33 +39,36 @@ const (
 )
 
 // SendMessage 发送对话消息，编排完整对话流程（非流式）。
-func (a *WailsApp) SendMessage(req SendMessageRequest) (*SendMessageResponse, error) {
+func (a *WailsApp) SendMessage(req SendMessageRequest) (resp *SendMessageResponse, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Printf("[panic] SendMessage: %T\n", r)
+			resp, err = nil, fmt.Errorf("send internal error")
+		}
+	}()
 	ctx, cancel := context.WithTimeout(a.ctx, defaultChatTimeout)
 	defer cancel()
+	defer a.trackStream(req.ConversationID, cancel)()
 
-	chatReq := usecase.ChatRequest{
-		ConversationID:       models.ConversationID(req.ConversationID),
-		Messages:             req.Messages,
-		Model:                models.ProviderType(req.Model),
-		ProviderID:           req.ProviderID,
-		DesensitizationLevel: a.config.DesensitizationLevel,
+	chatReq := a.chatRequest(req)
+
+	if a.factConfirmationBlocksSend(ctx, &chatReq, req.AIMessageID) {
+		return &SendMessageResponse{Warnings: []string{"FACT_CONFIRM_REQUIRED"}}, nil
 	}
 
 	a.maybeAutoCompress(ctx, &chatReq)
 
-	// 严格级 fail-closed：脱敏降级时需用户确认后方可发送。
-	if a.strictDeidBlocksSend(ctx, &chatReq, req.ForceSend, req.ConversationID) {
+	answer, err := a.chatOrchestrator.Execute(ctx, chatReq)
+	if a.awaitingApproval(req.ConversationID, req.AIMessageID, err) {
 		return &SendMessageResponse{Warnings: []string{"DEID_CONFIRM_REQUIRED"}}, nil
 	}
-
-	resp, err := a.chatOrchestrator.Execute(ctx, chatReq)
 	if err != nil {
 		return nil, fmt.Errorf("failed to send message: %w", err)
 	}
 
 	confJSON := map[string]interface{}{}
-	if resp.ConfidenceResult != nil {
-		confJSON = confidenceResultToMap(resp.ConfidenceResult)
+	if answer.ConfidenceResult != nil {
+		confJSON = confidenceResultToMap(answer.ConfidenceResult)
 	}
 	// 保存用户消息（非流式路径）
 	if len(req.Messages) > 0 {
@@ -77,12 +78,12 @@ func (a *WailsApp) SendMessage(req SendMessageRequest) (*SendMessageResponse, er
 		}
 	}
 	// 保存 AI 回复
-	a.saveMessages(ctx, req.ConversationID, req.Messages, resp.Reply, nil, resp.ConfidenceResult, req.ProviderID, req.AIMessageID)
+	a.saveMessages(ctx, req.ConversationID, req.Messages, answer.Reply, nil, answer.ConfidenceResult, req.ProviderID, req.AIMessageID)
 
 	return &SendMessageResponse{
-		Reply:            resp.Reply,
+		Reply:            answer.Reply,
 		ConfidenceResult: confJSON,
-		Warnings:         resp.Warnings,
+		Warnings:         answer.Warnings,
 	}, nil
 }
 
@@ -98,47 +99,35 @@ func (a *WailsApp) SendMessageStream(req SendMessageRequest) (err error) {
 
 	ctx, cancel := context.WithTimeout(a.ctx, streamTimeoutVal)
 
-	a.streamMu.Lock()
-	a.activeStreams[req.ConversationID] = cancel
-	a.streamMu.Unlock()
+	defer cancel()
+	defer a.trackStream(req.ConversationID, cancel)()
 
-	defer func() {
-		a.streamMu.Lock()
-		delete(a.activeStreams, req.ConversationID)
-		a.streamMu.Unlock()
-		cancel()
-	}()
+	chatReq := a.chatRequest(req)
 
-	chatReq := usecase.ChatRequest{
-		ConversationID:       models.ConversationID(req.ConversationID),
-		Messages:             req.Messages,
-		Model:                models.ProviderType(req.Model),
-		ProviderID:           req.ProviderID,
-		DesensitizationLevel: a.config.DesensitizationLevel,
+	if a.factConfirmationBlocksSend(ctx, &chatReq, req.AIMessageID) {
+		return nil
 	}
 
 	a.maybeAutoCompress(ctx, &chatReq)
 
-	// 严格级 fail-closed：脱敏降级时需用户确认后方可发送。
-	if a.strictDeidBlocksSend(ctx, &chatReq, req.ForceSend, req.ConversationID) {
-		return nil
-	}
-
 	// 统一流式处理层：将原始 callback 包装为结构化 StreamChunk 序列
 	broker := stream.NewBroker(req.Model, "", func(chunk models.StreamChunk) {
 		chunk.Metadata.ConversationID = req.ConversationID
-		runtime.EventsEmit(a.ctx, "chat:stream_chunk", chunk)
+		a.safeEventsEmit("chat:stream_chunk", chunk)
 	})
 	broker.Start()
 
-	// 立即保存用户消息，确保切换会话时可见（不阻塞流式生成）
-	if len(req.Messages) > 0 {
-		lastUser := req.Messages[len(req.Messages)-1]
-		if lastUser.Role == models.RoleUser {
-			// 使用应用生命周期 context 异步保存，避免占用 stream 超时 budget
-			go a.saveUserMessage(a.ctx, req.ConversationID, lastUser)
+	// 获准后立即保存用户消息，确保切换会话时可见；等待确认的消息不落库，重发时才不会重复。
+	saved := false
+	saveQuestion := func() {
+		if saved || len(req.Messages) == 0 || req.Messages[len(req.Messages)-1].Role != models.RoleUser {
+			return
 		}
+		saved = true
+		// 使用应用生命周期 context 异步保存，避免占用 stream 超时 budget
+		go a.saveUserMessage(a.ctx, req.ConversationID, req.Messages[len(req.Messages)-1])
 	}
+	chatReq.Admitted = saveQuestion
 
 	// 收集 AI 完整回复用于持久化
 	var fullReply strings.Builder
@@ -148,7 +137,15 @@ func (a *WailsApp) SendMessageStream(req SendMessageRequest) (err error) {
 		broker.Content(chunk)
 	})
 
+	if a.awaitingApproval(req.ConversationID, req.AIMessageID, err) {
+		return nil
+	}
+	if errors.Is(err, usecase.ErrApprovalInvalid) {
+		// 重复点击或过期授权：不落库、不改动已在进行的那一次发送。
+		return fmt.Errorf("stream failed: %w", err)
+	}
 	if err != nil {
+		saveQuestion()
 		if errors.Is(err, context.Canceled) {
 			broker.Error("生成已中断")
 			// 保存已生成的部分内容（无置信度，token 为 0）
@@ -161,7 +158,7 @@ func (a *WailsApp) SendMessageStream(req SendMessageRequest) (err error) {
 
 	// 若最终内容与流式过程中展示的不同（脱敏还原或合规替换），通知前端替换
 	if finalContent != fullReply.String() {
-		runtime.EventsEmit(a.ctx, "chat:stream:replace", map[string]any{
+		a.safeEventsEmit("chat:stream:replace", map[string]any{
 			"conversation_id": req.ConversationID,
 			"content":         finalContent,
 		})
@@ -181,7 +178,7 @@ func (a *WailsApp) SendMessageStream(req SendMessageRequest) (err error) {
 			"replacedTerms":   compResult.ReplacedTerms,
 			"matchedRule":     compResult.MatchedRule,
 		}
-		runtime.EventsEmit(a.ctx, "chat:stream:compliance", payload)
+		a.safeEventsEmit("chat:stream:compliance", payload)
 	}
 
 	// 推送置信度与 Token 用量事件
@@ -200,63 +197,68 @@ func (a *WailsApp) SendMessageStream(req SendMessageRequest) (err error) {
 			confidencePayload["total_tokens"] = usage.TotalTokens
 			confidencePayload["truncated"] = usage.FinishReason == "length"
 		}
-		runtime.EventsEmit(a.ctx, "chat:stream:confidence", confidencePayload)
+		a.safeEventsEmit("chat:stream:confidence", confidencePayload)
 	}
 
 	broker.Done(usage)
 	return nil
 }
 
-// strictDeidNeedsConfirm 是纯判定：严格级下脱敏降级且用户未强制发送时需确认。
-func strictDeidNeedsConfirm(level models.DesensitizationLevel, prepared *usecase.PreparedPrompt, forceSend bool) bool {
-	return level == models.DesensitizationStrict && prepared != nil && prepared.DeidFailed && !forceSend
+// chatRequest 将前端请求转换为用例请求；脱敏级别以后端当前设置为准。
+func (a *WailsApp) chatRequest(req SendMessageRequest) usecase.ChatRequest {
+	return usecase.ChatRequest{
+		ConversationID:       models.ConversationID(req.ConversationID),
+		Messages:             req.Messages,
+		Submitted:            req.Messages,
+		Model:                models.ProviderType(req.Model),
+		ProviderID:           req.ProviderID,
+		DesensitizationLevel: a.config.DesensitizationLevel,
+		TurnID:               req.AIMessageID,
+		ApprovalToken:        req.ApprovalToken,
+		Succeeded:            a.scheduleTitle,
+	}
 }
 
-// deidDegradedPreview 从降级后的用户消息构造前端确认预览（内容已脱敏，不含原文级 PII）。
-func deidDegradedPreview(msgs []models.Message) []string {
-	preview := make([]string, 0, len(msgs))
-	for _, m := range msgs {
-		preview = append(preview, m.Content)
+// trackStream 登记可被停止生成取消的请求，返回注销函数。
+// 每个请求单独登记：重复点击的请求返回时不能顶掉仍在进行那一个的取消句柄。
+func (a *WailsApp) trackStream(convID string, cancel context.CancelFunc) func() {
+	a.streamMu.Lock()
+	defer a.streamMu.Unlock()
+	if a.activeStreams == nil {
+		a.activeStreams = map[string]context.CancelFunc{}
 	}
-	return preview
+	a.streamSeq++
+	id := fmt.Sprintf("%s#%d", convID, a.streamSeq)
+	a.activeStreams[id] = cancel
+	return func() {
+		a.streamMu.Lock()
+		defer a.streamMu.Unlock()
+		delete(a.activeStreams, id)
+	}
 }
 
-// strictDeidBlocksSend 处理严格级 fail-closed 确认流。
-// 返回 true 表示本次发送被阻断（已发出确认事件，等待用户确认）。
-// 未阻断（包括未降级、或 ForceSend=true）时返回 false，由调用方继续发送；
-// 此时 chatReq.Prepared 中的消息已为降级安全内容，绝不外发原文。
-func (a *WailsApp) strictDeidBlocksSend(ctx context.Context, chatReq *usecase.ChatRequest, forceSend bool, convID string) bool {
-	if chatReq.DesensitizationLevel != models.DesensitizationStrict {
+// awaitingApproval 把降级待确认错误转为确认事件，预览即实际将发送的内容。
+func (a *WailsApp) awaitingApproval(convID, aiMessageID string, err error) bool {
+	var required *usecase.ApprovalRequiredError
+	if !errors.As(err, &required) {
 		return false
 	}
-
-	// 确保有预组装结果可供判定（压缩路径会将 Prepared 置空，此处补算一次并复用）。
-	prepared := chatReq.Prepared
-	if prepared == nil {
-		p := a.chatOrchestrator.PreparePrompt(ctx, *chatReq)
-		prepared = &p
-		chatReq.Prepared = prepared
-	}
-
-	if !prepared.DeidFailed {
-		return false
-	}
-
-	if forceSend {
-		// 用户已确认：以降级后的安全内容发送（prepared.Messages 已降级），不外发原文。
-		// 审计（仅记录计数，不含 PII 明文）。
-		fmt.Printf("[deid][strict] user confirmed force-send with degraded content, degraded_msgs=%d\n", len(prepared.DeidDegraded))
-		return false
-	}
-
-	// 需要用户确认：发出事件并阻断发送。预览内容为降级后安全文本。
 	a.safeEventsEmit("chat:deid:confirm", map[string]any{
 		"conversation_id": convID,
-		"preview":         deidDegradedPreview(prepared.DeidDegraded),
+		"ai_message_id":   aiMessageID,
+		"token":           required.Token,
+		"destination":     required.Destination,
+		"removed":         required.Removed,
+		"preview":         required.Preview,
 	})
-	// 审计（不含 PII 明文）。
-	fmt.Printf("[deid][strict] fail-closed: awaiting user confirmation, degraded_msgs=%d\n", len(prepared.DeidDegraded))
 	return true
+}
+
+// CancelSendApproval 撤销会话中等待确认的发送。
+func (a *WailsApp) CancelSendApproval(convID string) {
+	if a.chatOrchestrator != nil {
+		a.chatOrchestrator.CancelApproval(models.ConversationID(convID))
+	}
 }
 
 // maybeAutoCompress 在发送前估算上下文用量比例；若达到自动压缩阈值，
@@ -264,12 +266,18 @@ func (a *WailsApp) strictDeidBlocksSend(ctx context.Context, chatReq *usecase.Ch
 // 组装（记忆/知识检索 + 脱敏）在此只做一次，未触发压缩时透传给 Execute/StreamExecute 复用，
 // 避免发送路径重复组装（C5-3）。
 func (a *WailsApp) maybeAutoCompress(ctx context.Context, chatReq *usecase.ChatRequest) {
-	if a.compressionService == nil || a.contextEstimator == nil || a.chatOrchestrator == nil {
+	// 经确认的发送必须与预览一致，不能再改写历史。
+	if chatReq.ApprovalToken != "" || a.compressionService == nil || a.contextEstimator == nil || a.chatOrchestrator == nil {
 		return
 	}
 
 	// 组装一次真实 prompt（记忆/知识检索 + 脱敏），供估算与发送复用。
 	prepared := a.chatOrchestrator.PreparePrompt(ctx, *chatReq)
+	if prepared.Err != nil || len(prepared.Removed) > 0 {
+		// 压缩摘要可能调用云端模型，拦截或待确认时本轮不得再发任何内容。
+		chatReq.Prepared = &prepared
+		return
+	}
 
 	est, err := a.contextEstimator.Estimate(ctx, usecase.EstimatorInput{
 		Messages:        chatReq.Messages,
@@ -290,6 +298,7 @@ func (a *WailsApp) maybeAutoCompress(ctx context.Context, chatReq *usecase.ChatR
 	}
 
 	cfg, providerID, modelID := a.buildCompressionConfig(chatReq.ProviderID, string(chatReq.Model))
+	cfg.Scrub = a.skippedScrubber(chatReq.ConversationID)
 
 	res, err := a.compressionService.CompressMessages(ctx, chatReq.Messages, providerID, modelID, cfg)
 	if err != nil {
@@ -303,7 +312,7 @@ func (a *WailsApp) maybeAutoCompress(ctx context.Context, chatReq *usecase.ChatR
 	// 压缩改变了消息集合 -> 已组装结果失效，Execute/StreamExecute 需基于压缩后消息重新组装。
 	chatReq.Messages = res.Messages
 	chatReq.Prepared = nil
-	runtime.EventsEmit(a.ctx, "context:auto_compressed", map[string]any{
+	a.safeEventsEmit("context:auto_compressed", map[string]any{
 		"conversation_id": string(chatReq.ConversationID),
 		"used_after":      res.UsedAfter,
 		"fallback":        res.FallbackOccurred,
@@ -407,7 +416,7 @@ func (a *WailsApp) saveMessages(ctx context.Context, convID string, messages []m
 		if confidence != nil {
 			msg.ConfidenceScore = confidence.OverallScore
 			msg.ConfidenceLevel = string(confidence.Level)
-			if confMap := confidenceResultToMap(confidence); confMap != nil {
+			if confMap := confidenceResultToMap(usecase.WithoutRecordText(confidence)); confMap != nil {
 				if jsonBytes, err := json.Marshal(confMap); err == nil {
 					msg.ConfidenceJSON = string(jsonBytes)
 				}
@@ -429,7 +438,10 @@ func (a *WailsApp) saveMessages(ctx context.Context, convID string, messages []m
 					userContent = lastUser.Content
 				}
 			}
-			go a.extractFactsAsync(userContent, aiReply, providerID, a.config.DesensitizationLevel)
+			a.submitExtraction(ctx, entity.ExtractionJob{
+				JobID: msgID, ConversationID: convID, Content: userContent, ProviderID: providerID,
+				SourceMsgID: a.sourceMessageID(ctx, convID, userContent),
+			})
 		}
 	}
 	// 更新会话时间
@@ -440,67 +452,22 @@ func (a *WailsApp) saveMessages(ctx context.Context, convID string, messages []m
 	}
 }
 
-// extractFactsAsync 异步从完整对话（用户消息 + AI 回复）中提取事实并保存到 factRepo。
-// 由 ChatOrchestrator 统一调度限流，避免与主对话竞争 API 配额触发 429。
-func (a *WailsApp) extractFactsAsync(userContent, aiReply, providerID string, level models.DesensitizationLevel) {
-	ctx, cancel := context.WithTimeout(a.ctx, 60*time.Second)
-	defer cancel()
-	facts, err := a.chatOrchestrator.ExtractFactsFromReply(ctx, userContent, aiReply, providerID, level)
-	if err != nil {
-		// 429 限流时静默跳过，不记录错误（这是预期行为）
-		if strings.Contains(err.Error(), "429") || strings.Contains(err.Error(), "rate limit") || strings.Contains(err.Error(), "rate limited") {
-			fmt.Printf("[extractFactsAsync] skipped due to rate limit (expected)\n")
-			return
-		}
-		fmt.Printf("[extractFactsAsync] 事实提取失败: %v\n", err)
-		return
+// voidApprovals 作废全部待确认发送：记忆、资料或脱敏级别变化后，已预览的内容不再代表当前意愿。
+func (a *WailsApp) voidApprovals() {
+	if a.chatOrchestrator != nil {
+		a.chatOrchestrator.CancelAllApprovals()
 	}
-	for _, f := range facts {
-		if err := a.factRepo.Save(ctx, f); err != nil {
-			fmt.Printf("[extractFactsAsync] 保存事实失败 %s: %v\n", f.FactID, err)
-			continue
-		}
-		// pending fact 不生成 embedding，embedding 只在审批通过后生成，
-		// 避免未审核或后续被拒绝的事实污染向量召回空间。
-	}
-	fmt.Printf("[extractFactsAsync] 提取并保存 %d 条待审核事实\n", len(facts))
 }
 
-// StopGeneration 中断所有正在进行的流式生成。
+// StopGeneration 中断所有正在进行的生成，并作废待确认发送和后台标题任务。
 func (a *WailsApp) StopGeneration() {
 	a.streamMu.Lock()
 	for _, cancel := range a.activeStreams {
-		if cancel != nil {
-			cancel()
-		}
+		cancel()
 	}
 	a.streamMu.Unlock()
-}
-
-// GenerateTitle 异步生成本地会话标题，通过 Wails Events 推送结果。
-// 前端应在首条用户消息发送后调用此方法。
-// 当前直接采用本地规则，避免将用户首条消息原文发往云端标题模型；
-// 云端标题恢复方案见 TODO(#041)。
-func (a *WailsApp) GenerateTitle(convID string, userMessage string) {
-	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 3*time.Second)
-		defer cancel()
-
-		title := usecase.FallbackTitle(userMessage)
-
-		// 持久化到数据库
-		if a.convRepo != nil {
-			if err := a.convRepo.UpdateTitle(ctx, models.ConversationID(convID), title); err != nil {
-				fmt.Printf("[GenerateTitle] 更新标题失败: %v\n", err)
-			}
-		}
-
-		// 推送前端更新
-		runtime.EventsEmit(a.ctx, "chat:title:generated", map[string]string{
-			"conv_id": convID,
-			"title":   title,
-		})
-	}()
+	a.voidApprovals()
+	a.cancelTitles()
 }
 
 // confidenceResultToMap 将 entity.ConfidenceResult 转为 map[string]interface{}，

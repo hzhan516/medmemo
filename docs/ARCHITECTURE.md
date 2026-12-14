@@ -84,7 +84,7 @@ User Input
               → LLMClient (OpenAI/Kimi/Ollama)
                 → Streaming Response Sentence Buffering
                   → Compliance Detection (L1~L4)
-                    → Output Restoration (P2 Placeholder Backfill)
+                    → Local Restoration (placeholders back to originals, on device only)
                       → Wails Events Push to Frontend
                         → Frontend Typewriter Effect Rendering
 ```

@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/hzhan516/medmemo/internal/adapters/auth"
 	"github.com/hzhan516/medmemo/internal/application/port"
@@ -26,17 +28,25 @@ type WailsApp struct {
 	disclaimerRepo   port.DisclaimerRepository
 	providerStore    port.ProviderStore
 	healthChecker    port.HealthChecker
-	titleGen         *usecase.TitleGenerator
 	updaterSvc       *updater.Service
 	secretStore      secret.Store
 	tokenRefreshSvc  *auth.TokenRefreshService
 	deviceFlowSvc    *auth.OAuthDeviceFlowService
 	streamMu         sync.Mutex
 	activeStreams    map[string]context.CancelFunc
+	streamSeq        uint64
 
 	// 本地回调服务器管理（每个 Device Flow 会话对应一个）
 	callbackServers map[string]*auth.LocalCallbackServer
 	callbackMu      sync.Mutex
+
+	// 自动标题任务，按会话取消
+	titleMu    sync.Mutex
+	titleTasks map[models.ConversationID]*titleTask
+	titleWork  sync.WaitGroup
+
+	// eventSink 仅供测试观察事件，生产环境为 nil
+	eventSink func(name string, data ...any)
 
 	// Ollama 操作互斥锁，防止并发启动/下载冲突
 	ollamaMu sync.Mutex
@@ -64,8 +74,9 @@ type WailsApp struct {
 	accuracyService *usecase.AccuracyService
 
 	// v1.1.9: 知识库管理
-	knowledgeRepo     repository.KnowledgeRepository
-	knowledgeImporter *usecase.KnowledgeImporter
+	knowledgeRepo        repository.KnowledgeRepository
+	knowledgeImporter    *usecase.KnowledgeImporter
+	knowledgeMaintenance *usecase.KnowledgeMaintenance
 
 	// 上下文长度解析与用量估算（M01-会话压缩）
 	contextLengthResolver *usecase.ContextLengthResolver
@@ -73,6 +84,16 @@ type WailsApp struct {
 
 	// 会话压缩服务（M01-会话压缩）
 	compressionService *usecase.CompressionService
+	extractionRepo     repository.ExtractionJobRepository
+	extractionQueue    *usecase.ExtractionQueue
+	extractionKick     chan struct{}
+
+	factCurator    repository.FactCurator // 记忆编辑、历史与来源
+	knowledgeQueue *usecase.KnowledgeImportQueue
+	trashDays      atomic.Int32                 // 运行中修改过的回收站保留天数，0 表示沿用配置
+	purgeBackups   func(cutoff time.Time) error // 按回收站保留期删除数据库副本
+	models         *modelManager
+	migrationRun   sync.Mutex // 启用模型与启动流程可能同时触发向量重建
 }
 
 // NewWailsApp 构造函数，供 Wire 调用。
@@ -85,7 +106,6 @@ func NewWailsApp(
 	disclaimerRepo port.DisclaimerRepository,
 	providerStore port.ProviderStore,
 	healthChecker port.HealthChecker,
-	titleGen *usecase.TitleGenerator,
 	updaterSvc *updater.Service,
 	secretStore secret.Store,
 	tokenRefreshSvc *auth.TokenRefreshService,
@@ -100,11 +120,14 @@ func NewWailsApp(
 	accuracyService *usecase.AccuracyService,
 	knowledgeRepo repository.KnowledgeRepository,
 	knowledgeImporter *usecase.KnowledgeImporter,
+	knowledgeMaintenance *usecase.KnowledgeMaintenance,
 	contextLengthResolver *usecase.ContextLengthResolver,
 	contextEstimator *usecase.ContextEstimator,
 	compressionService *usecase.CompressionService,
+	extractionRepo repository.ExtractionJobRepository,
+	factCurator repository.FactCurator,
 ) *WailsApp {
-	return &WailsApp{
+	app := &WailsApp{
 		chatOrchestrator:      chat,
 		memoryRetriever:       mem,
 		config:                cfg,
@@ -113,12 +136,12 @@ func NewWailsApp(
 		disclaimerRepo:        disclaimerRepo,
 		providerStore:         providerStore,
 		healthChecker:         healthChecker,
-		titleGen:              titleGen,
 		updaterSvc:            updaterSvc,
 		secretStore:           secretStore,
 		tokenRefreshSvc:       tokenRefreshSvc,
 		deviceFlowSvc:         deviceFlowSvc,
 		factRepo:              factRepo,
+		factCurator:           factCurator,
 		auditLogRepo:          auditLogRepo,
 		dialogueRepo:          dialogueRepo,
 		embeddingSvc:          embeddingSvc,
@@ -131,10 +154,18 @@ func NewWailsApp(
 		accuracyService:       accuracyService,
 		knowledgeRepo:         knowledgeRepo,
 		knowledgeImporter:     knowledgeImporter,
+		knowledgeMaintenance:  knowledgeMaintenance,
 		contextLengthResolver: contextLengthResolver,
 		contextEstimator:      contextEstimator,
 		compressionService:    compressionService,
+		extractionRepo:        extractionRepo,
+		extractionKick:        make(chan struct{}, 1),
 	}
+	app.extractionQueue = app.newExtractionQueue(extractionRepo)
+	if knowledgeImporter != nil {
+		app.knowledgeQueue = usecase.NewKnowledgeImportQueue(knowledgeImporter, readKnowledgeFile)
+	}
+	return app
 }
 
 // --- Onboarding 向导相关绑定方法 ---

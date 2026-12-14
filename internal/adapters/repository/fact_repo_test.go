@@ -14,7 +14,7 @@ import (
 func setupFactTestDB(t *testing.T) (*FactRepoSQLite, func()) {
 	t.Helper()
 	tmpDir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(tmpDir)
+	connector, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 
 	ctx := context.Background()
@@ -227,7 +227,7 @@ func TestFactRepo_FindBySession(t *testing.T) {
 
 func TestFactRepo_FindBySession_WithData(t *testing.T) {
 	tmpDir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(tmpDir)
+	connector, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	defer func() { _ = connector.Close() }()
 
@@ -313,7 +313,7 @@ func TestFactRepo_ListByStatus_Empty(t *testing.T) {
 
 func TestFactRepo_Delete_DeletesEmbedding(t *testing.T) {
 	tmpDir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(tmpDir)
+	connector, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	defer func() { _ = connector.Close() }()
 
@@ -356,7 +356,7 @@ func TestFactRepo_Delete_DeletesEmbedding(t *testing.T) {
 // TestFactRepo_FindLatestApprovedByPredicates 验证按 predicate 列表查询最新已审批事实。
 func TestFactRepo_FindLatestApprovedByPredicates(t *testing.T) {
 	tmpDir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(tmpDir)
+	connector, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	defer func() { _ = connector.Close() }()
 
@@ -403,7 +403,7 @@ func TestFactRepo_FindLatestApprovedByPredicates(t *testing.T) {
 // TestFactRepo_FindLatestApprovedByPredicates_MultiPredicate 验证多 predicate 查询。
 func TestFactRepo_FindLatestApprovedByPredicates_MultiPredicate(t *testing.T) {
 	tmpDir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(tmpDir)
+	connector, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 	defer func() { _ = connector.Close() }()
 
@@ -555,4 +555,25 @@ func TestFactRepo_SearchApproved(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, facts, 1)
 	})
+}
+
+func TestFactRepo_ObservedAtRoundTrip(t *testing.T) {
+	repo, cleanup := setupFactTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	unknown := entity.NewExtractedFact("用户", "体重是", "110公斤", 0.9, nil)
+	require.NoError(t, repo.Save(ctx, unknown))
+	got, err := repo.GetByID(ctx, unknown.FactID)
+	require.NoError(t, err)
+	assert.Nil(t, got.ObservedAt, "未知测量时间保持未知")
+
+	observed := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	known := entity.NewExtractedFact("用户", "身高是", "180厘米", 0.9, nil)
+	known.ObservedAt = &observed
+	require.NoError(t, repo.Save(ctx, known))
+	byID, err := repo.FindByIDs(ctx, []string{known.FactID})
+	require.NoError(t, err)
+	require.NotNil(t, byID[known.FactID].ObservedAt)
+	assert.True(t, observed.Equal(*byID[known.FactID].ObservedAt))
 }

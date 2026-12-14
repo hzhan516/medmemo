@@ -99,6 +99,46 @@ const (
 	FactStatusRejected FactStatus = "rejected"
 )
 
+// FactType 是事实的类别；旧记录为空，表示未分类。
+type FactType string
+
+// 事实类别取值固定，便于过滤。
+const (
+	FactTypeMeasurement FactType = "measurement"
+	FactTypeCondition   FactType = "condition"
+	FactTypeMedication  FactType = "medication"
+	FactTypeAllergy     FactType = "allergy"
+	FactTypeSymptom     FactType = "symptom"
+	FactTypeOther       FactType = "other"
+)
+
+// ParseFactType 把外部输入归到已知类别，空值保持未分类。
+func ParseFactType(raw string) FactType {
+	switch t := FactType(raw); t {
+	case "", FactTypeMeasurement, FactTypeCondition, FactTypeMedication, FactTypeAllergy, FactTypeSymptom:
+		return t
+	default:
+		return FactTypeOther
+	}
+}
+
+// FactVersion 是被编辑替换掉的旧内容。
+type FactVersion struct {
+	Subject    string
+	Predicate  string
+	Object     string
+	Confidence float64
+	FactType   FactType
+	ReplacedAt time.Time
+}
+
+// FactSource 是提取出某条事实的用户原话。
+type FactSource struct {
+	ConversationID string
+	Content        string
+	SaidAt         time.Time
+}
+
 // ExtractedFact 表示 Layer 2 的结构化事实三元组实体。
 type ExtractedFact struct {
 	FactID       string
@@ -112,6 +152,9 @@ type ExtractedFact struct {
 	ScoredAt     *time.Time
 	ReviewedAt   *time.Time
 	CreatedAt    time.Time
+	// ObservedAt 是实际测量时间；旧记录与自动提取的记录未知时保持 nil。
+	ObservedAt *time.Time
+	FactType   FactType
 }
 
 // NewExtractedFact 创建新的事实记录。
@@ -163,7 +206,7 @@ func (f *ExtractedFact) SetScoredAt() {
 // Layer 3: 语义嵌入 (SemanticEmbedding)
 // =============================================================================
 
-const EmbeddingDimension = 384
+const EmbeddingDimension = 512
 
 // ScoredEmbedding 封装语义嵌入及其相似度分数（由向量搜索返回）。
 type ScoredEmbedding struct {

@@ -43,13 +43,11 @@ export function ModelSwitcher() {
     }
   }, [refreshHealth, providers.length])
 
-  // 构建所有已启用的模型列表
-  const enabledModels = useMemo((): ModelItem[] => {
+  // 按配置列出全部已启用模型，不看健康状态
+  const configuredModels = useMemo((): ModelItem[] => {
     const items: ModelItem[] = []
     for (const p of providers) {
       if (!p.enabled) continue
-      const status = healthStatus[p.id] ?? 'unknown'
-      if (status === 'red') continue
       const isLocal =
         p.group === '本地' || p.apiHost.includes('localhost') || p.apiHost.includes('127.0.0.1')
       const models = p.models && p.models.length > 0 ? p.models : p.modelId ? [{ id: p.modelId, name: p.modelId, enabled: true }] : []
@@ -66,7 +64,13 @@ export function ModelSwitcher() {
       }
     }
     return items
-  }, [providers, healthStatus])
+  }, [providers])
+
+  // 下拉列表只提供健康检查未失败的服务
+  const enabledModels = useMemo(
+    () => configuredModels.filter((m) => healthStatus[m.providerId] !== 'red'),
+    [configuredModels, healthStatus]
+  )
 
   // 按分组聚合模型
   const dropdownGroups = useMemo(() => {
@@ -79,10 +83,18 @@ export function ModelSwitcher() {
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b))
   }, [enabledModels])
 
-  // 当前选中的模型信息
+  // 当前选中的模型按配置查找：服务暂时不健康时仍要显示名称，状态由圆点表达
   const activeItem = useMemo(() => {
-    return enabledModels.find((m) => m.modelId === activeModelId && m.providerId === activeProviderId)
-  }, [enabledModels, activeModelId, activeProviderId])
+    return configuredModels.find((m) => m.modelId === activeModelId && m.providerId === activeProviderId)
+  }, [configuredModels, activeModelId, activeProviderId])
+
+  // 未选过模型（如刚添加首个服务）或所选模型已删除、停用时自动选一个，优先健康的
+  useEffect(() => {
+    const first = enabledModels[0] ?? configuredModels[0]
+    if (activeItem || !first) return
+    setActiveModelId(first.modelId)
+    setActiveProviderId(first.providerId)
+  }, [activeItem, enabledModels, configuredModels, setActiveModelId, setActiveProviderId])
 
   const activeStatus: ProviderHealthStatus = activeProviderId
     ? (healthStatus[activeProviderId] ?? 'unknown')

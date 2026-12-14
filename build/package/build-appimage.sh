@@ -27,7 +27,7 @@ mkdir -p "$APPDIR/usr/share/icons/hicolor/256x256/apps"
 
 # 复制二进制与资源
 cp build/bin/MedMemo "$APPDIR/usr/bin/"
-cp -r resources "$APPDIR/usr/bin/" 2>/dev/null || true
+./scripts/build/copy-runtime-resources.sh "$APPDIR/usr/bin" linux
 
 # 复制图标（appimagetool 要求在 AppDir 根目录）
 cp build/appicon.png "$APPDIR/medmemo.png" 2>/dev/null || true

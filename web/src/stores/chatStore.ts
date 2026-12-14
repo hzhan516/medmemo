@@ -40,7 +40,6 @@ export interface ContextUsage {
 export interface Conversation {
   id: string
   title: string
-  preview?: string
   updatedAt: number
   unread: number
   isPinned?: boolean

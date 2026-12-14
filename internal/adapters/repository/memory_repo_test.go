@@ -14,7 +14,7 @@ import (
 func setupMemoryRepo(t *testing.T) (*MemoryRepoSQLite, func()) {
 	t.Helper()
 	dir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(dir)
+	connector, err := database.NewSQLCipherConnector(dir, testKeyStore)
 	require.NoError(t, err)
 
 	// 确保 memories 表存在
@@ -133,7 +133,7 @@ func TestMemoryRepoSQLite_Update(t *testing.T) {
 
 func TestEnsureMemorySchema(t *testing.T) {
 	dir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(dir)
+	connector, err := database.NewSQLCipherConnector(dir, testKeyStore)
 	require.NoError(t, err)
 	defer func() {
 		_ = connector.Close()

@@ -16,7 +16,7 @@ import (
 func setupFactMigrationTestDB(t *testing.T) (*FactRepoSQLite, *EmbeddingRepoSQLite, func()) {
 	t.Helper()
 	tmpDir := t.TempDir()
-	connector, err := database.NewSQLiteConnector(tmpDir)
+	connector, err := database.NewSQLCipherConnector(tmpDir, testKeyStore)
 	require.NoError(t, err)
 
 	ctx := context.Background()

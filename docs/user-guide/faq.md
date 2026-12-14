@@ -98,13 +98,13 @@
 
 ### Q19: Does MedMemo upload my conversations to the cloud?
 
-**A:** No. Conversations are stored locally in an encrypted database. Only the **desensitized** text is sent to AI providers, and sensitive information is replaced with placeholders before sending.
+**A:** No. Conversations are stored locally in an encrypted database. Only the **desensitized** text is sent to AI providers, and sensitive information is replaced with placeholders before sending. If you set the level to Off, the text is sent as typed.
 
 ### Q20: What is "desensitization"?
 
 **A:** It's an automatic process that replaces sensitive personal information (names, phone numbers, IDs, addresses) with placeholders like `<NAME_1>` or `<PHONE_1>` before sending to cloud AI. The original text is restored locally after receiving the response.
 
-> **Important:** Desensitization protects only the content sent to cloud AI providers. The chat interface and local data always remain the original text.
+> **Important:** Desensitization applies to the content sent to any model, local or cloud, unless the level is Off. The chat interface and local data always remain the original text.
 
 ### Q21: Can MedMemo staff read my conversations?
 
@@ -151,6 +151,14 @@ To force a specific folder, set `MEDMEMO_DATA_DIR` or `data_dir` in `config.yaml
 **A:** Try switching to a faster model (Kimi Lite or GPT-4o Mini). Local models (Ollama) depend on your hardware — a GPU significantly improves speed.
 
 ---
+
+### Q29: Why does MedMemo ask me to confirm a record before answering?
+
+The record is older than its validity period, or its measurement date is unknown. Choose "still about right", enter a new value, skip it for this question, or cancel.
+
+### Q30: What does "messages could not be turned into memories" mean?
+
+Extraction failed several times, for example because the model service was unreachable. Your messages are still in the conversation; press Retry on the memory page once the service works.
 
 ## Still Have Questions?
 

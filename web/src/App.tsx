@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { EventsOn } from '@wails/runtime/runtime'
+import { parseConfidence } from '@/components/confidence/parseConfidence'
 import { logger } from '@/lib/logger'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -13,6 +14,7 @@ import { UpdateBanner } from '@/components/UpdateBanner'
 import { VersionNotesModal } from '@/components/VersionNotesModal'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { FeedbackModal } from '@/components/FeedbackModal'
+import { RawSendReconfirm } from '@/components/settings/RawSendReconfirm'
 import { useFeedback } from '@/hooks/useFeedback'
 
 // 动态导入：设置页面（含大量表单依赖）和安装向导（仅首次启动使用）
@@ -213,22 +215,7 @@ function App() {
               promptTokens: msg.prompt_tokens,
               completionTokens: msg.completion_tokens,
               totalTokens: msg.total_tokens,
-              confidence: msg.confidence
-                ? {
-                    overallScore: (msg.confidence as Record<string, unknown>).overall_score as number,
-                    level: (msg.confidence as Record<string, unknown>).level as 'A' | 'B' | 'C' | 'D' | 'E',
-                    breakdown: {
-                      knowledge_source: ((msg.confidence as Record<string, unknown>).breakdown as Record<string, number>)?.knowledge_source ?? 0,
-                      reasoning: ((msg.confidence as Record<string, unknown>).breakdown as Record<string, number>)?.reasoning ?? 0,
-                      context: ((msg.confidence as Record<string, unknown>).breakdown as Record<string, number>)?.context ?? 0,
-                      history: ((msg.confidence as Record<string, unknown>).breakdown as Record<string, number>)?.history ?? 0,
-                      uncertainty: ((msg.confidence as Record<string, unknown>).breakdown as Record<string, number>)?.uncertainty ?? 0,
-                    },
-                    explanation: (msg.confidence as Record<string, unknown>).explanation as string,
-                    suggestion: (msg.confidence as Record<string, unknown>).suggestion as string,
-                    missingInfo: ((msg.confidence as Record<string, unknown>).missing_info as string[]) ?? [],
-                  }
-                : undefined,
+              confidence: parseConfidence(msg.confidence),
             }))
             setMessages(mappedMessages)
           } catch (msgErr) {
@@ -376,6 +363,9 @@ function App() {
           onDecline={handleDecline}
         />
       )}
+
+      {/* 原生模态框：免责声明弹层没有焦点约束，须由它挡住背后的输入框 */}
+      <RawSendReconfirm />
 
       <UpdateModal
         info={updateInfo}

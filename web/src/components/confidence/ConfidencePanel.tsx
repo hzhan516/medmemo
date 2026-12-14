@@ -1,4 +1,4 @@
-import { type ConfidenceResult, type ConfidenceBarMode, type ConfidenceLevel, type KnowledgeCitation, levelConfig, dimensionLabels } from './types'
+import { type ConfidenceResult, type ConfidenceBarMode, type ConfidenceLevel, levelConfig, dimensionLabels } from './types'
 
 interface ConfidencePanelProps {
   result: ConfidenceResult
@@ -18,7 +18,7 @@ function safeLevel(level: ConfidenceLevel | undefined | ''): ConfidenceLevel {
  *
  * 展示内容：
  * - 综合评分（大字）
- * - 五维度进度条（各带分数）
+ * - 各维度进度条（各带分数）
  * - 知识来源详情
  * - "为什么不是100%"解释
  * - 缺失信息列表
@@ -49,7 +49,7 @@ export function ConfidencePanel({ result, onSwitchMode, currentMode }: Confidenc
         </div>
       </div>
 
-      {/* 五维度进度条 */}
+      {/* 各维度进度条 */}
       <div className="space-y-3 mb-4">
         {dimensions.map(([key, score]) => (
           <DimensionBar
@@ -61,6 +61,10 @@ export function ConfidencePanel({ result, onSwitchMode, currentMode }: Confidenc
         ))}
       </div>
 
+      {result.breakdown.history === undefined && (
+        <p className="mb-4 text-xs text-gray-500 dark:text-gray-400">历史反馈尚无独立核验，不计入评分。</p>
+      )}
+
       {/* 缺失信息 */}
       {result.missingInfo.length > 0 && (
         <div className="mb-4 p-3 bg-amber-50 dark:bg-amber-900/20 rounded-md">
@@ -70,18 +74,6 @@ export function ConfidencePanel({ result, onSwitchMode, currentMode }: Confidenc
           <div className="text-xs text-amber-600 dark:text-amber-300">
             建议补充: {result.missingInfo.join('、')}
           </div>
-        </div>
-      )}
-
-      {/* 知识库引用 */}
-      {result.citations && result.citations.length > 0 && (
-        <div className="mb-4 space-y-2">
-          <div className="text-xs font-medium text-gray-700 dark:text-gray-300">
-            📚 参考来源
-          </div>
-          {result.citations.map((citation) => (
-            <CitationItem key={citation.id} citation={citation} />
-          ))}
         </div>
       )}
 
@@ -101,38 +93,6 @@ export function ConfidencePanel({ result, onSwitchMode, currentMode }: Confidenc
             {m === 'expanded' ? '展开' : m === 'compact' ? '紧凑' : '隐藏'}
           </button>
         ))}
-      </div>
-    </div>
-  )
-}
-
-/**
- * 单条引用展示组件。
- */
-function CitationItem({ citation }: { citation: KnowledgeCitation }) {
-  const title = citation.title || citation.id
-  return (
-    <div className="p-2 bg-white dark:bg-gray-900 rounded border border-gray-200 dark:border-gray-700 text-xs">
-      <div className="font-medium text-gray-800 dark:text-gray-200 truncate">
-        {citation.url ? (
-          <a
-            href={citation.url}
-            target="_blank"
-            rel="noreferrer"
-            className="text-blue-600 dark:text-blue-400 hover:underline"
-            title={title}
-          >
-            {title}
-          </a>
-        ) : (
-          title
-        )}
-      </div>
-      <div className="text-gray-500 dark:text-gray-400 line-clamp-2 mt-1">
-        {citation.snippet}
-      </div>
-      <div className="text-gray-400 dark:text-gray-500 mt-1">
-        source: {citation.source} · score: {citation.score.toFixed(2)}
       </div>
     </div>
   )

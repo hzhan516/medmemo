@@ -27,6 +27,31 @@ MedMemo's core design principle is **data-local-first**:
 - **DuckDB / Kùzǔ**: v2+ planning stubs only; these stores are not active in v1.x runtime.
 - **Key Management**: API Keys and encryption keys are stored in the platform keyring (macOS Keychain / Windows DPAPI / Linux Secret Service).
 
+### Upgrade snapshots and protected rollback
+
+Before a schema upgrade the database is copied to `medmemo.db.v<old-version>.bak`, encrypted with the same key and readable only by the owner. A record next to it (`.bak.json`) binds the copy to this data directory, its schema version and its content with a keyed checksum. A copy that cannot be verified is never reused, and if the snapshot fails the upgrade does not start. Only the latest one is kept. It contains everything the database held at upgrade time, including records deleted later, so delete both files if you need those records gone.
+
+MedMemo never creates a new encryption key while encrypted data exists and the old key cannot be read.
+
+To roll back, choose **Settings → Privacy → Offline recovery** (进入离线恢复) and reopen the app. If the app fails to start, offline recovery opens by itself. It runs before the database is opened for use:
+
+1. The snapshot is verified and a staged copy is read by code from the matching old release, shipped with the app and checked by checksum. Nothing is downloaded. The records must match exactly.
+2. You see which conversations, messages and memories will disappear. Nothing is merged.
+3. After you confirm, the current database is saved as `recovery/preserved-<time>.db` and the snapshot replaces `medmemo.db` in one rename.
+
+The preserved copy is kept for the recycle-bin period in force at that moment (30 days by default). Changing the setting, cleanup of old backups and later upgrades do not shorten it. It is removed the next time MedMemo runs its cleanup after that date.
+
+After a rollback MedMemo stays in recovery until you either use the matching old version or choose to upgrade again.
+
+To get the preserved data back before its date: close every version of MedMemo, move `medmemo.db` and any `medmemo.db-journal`, `-wal` or `-shm` file elsewhere, copy `recovery/preserved-<time>.db` to `medmemo.db`, delete `recovery/rolled-back.json`, and start the current version. The counts shown before a rollback cover conversations, messages and memories. Knowledge documents, model providers and other records added after the snapshot are absent from the old database too.
+
+Limits:
+
+- Only snapshots taken from v1.1.3 or v1.1.10-rc.13 databases can be restored. Other versions, and copies made by older builds without a source record, are refused.
+- The reader is built from the old release's source with a small driver. It is not the released desktop program.
+- A damaged current database cannot be preserved in a verified form, so rollback is refused and the file is left as it is.
+- Close old versions of MedMemo first. They do not take the lock and are detected only while writing.
+
 ### Data We Do Not Collect
 
 MedMemo **will never** upload the following data to any server:
@@ -43,23 +68,16 @@ Network communication only occurs when the user explicitly enables a cloud-based
 
 All network requests are routed through a locally configured proxy and do not pass through MedMemo-controlled servers.
 
-### Local / Loopback De-Identification Skip Assumption
+### No De-Identification Exemption for Local Models
 
-MedMemo skips outbound de-identification for local providers (Ollama / llama.cpp) and loopback
-endpoints (`localhost`, `127.0.0.1`, `::1`), because such traffic is assumed to **stay on the device**.
-
-**Caveat:** this assumption is broken by a process that listens on a loopback address but **forwards
-requests to a cloud service** (a localhost-to-cloud proxy). In that scenario, raw text that was never
-de-identified leaves the device. Treat such a proxy with the same informed-risk posture as the `off`
-de-identification level, and only point MedMemo at a loopback endpoint when you are certain it keeps
-data on-device. See `docs/COMPLIANCE.md` for the de-identification levels and the strict-mode NER
+Loopback and local providers are de-identified like cloud providers, according to the chosen level. Only the
+`off` level sends text as typed, to any model. See `docs/COMPLIANCE.md` for the levels and the strict-mode NER
 threshold rationale.
 
 ## Dependency Security Scanning
 
 The project uses the following tools for dependency security monitoring:
 
-- **Dependabot**: Automatically detects known vulnerabilities in Go Modules and npm dependencies.
 - **govulncheck**: Official Go vulnerability scanning tool.
 - **npm audit**: Node.js dependency security audit.
 

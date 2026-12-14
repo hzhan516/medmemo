@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/hzhan516/medmemo/internal/application/port"
 	"github.com/hzhan516/medmemo/pkg/models"
 )
 
@@ -34,9 +35,12 @@ func NewLocalAdapter(endpoint, model string, maxTokens int, timeout time.Duratio
 		endpoint:  endpoint,
 		model:     model,
 		maxTokens: maxTokens,
-		client:    &http.Client{Timeout: timeout},
+		client:    &http.Client{Timeout: timeout, CheckRedirect: refuseRedirect},
 	}
 }
+
+// Endpoint 返回实际发送目标，供出站校验判断与绑定。
+func (a *LocalAdapter) Endpoint() string { return a.endpoint }
 
 // ollamaMessage Ollama API 消息格式。
 type ollamaMessage struct {
@@ -97,6 +101,9 @@ func (a *LocalAdapter) Chat(ctx context.Context, messages []models.Message) (str
 	}
 	req.Header.Set("Content-Type", "application/json")
 
+	if err := port.VerifyClearance(ctx, a.endpoint, messages, 0); err != nil {
+		return "", fmt.Errorf("request not sent: %w", err)
+	}
 	resp, err := a.client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("failed to send ollama chat request: %w", err)
@@ -145,6 +152,9 @@ func (a *LocalAdapter) StreamChat(ctx context.Context, messages []models.Message
 	}
 	req.Header.Set("Content-Type", "application/json")
 
+	if err := port.VerifyClearance(ctx, a.endpoint, messages, 0); err != nil {
+		return nil, fmt.Errorf("request not sent: %w", err)
+	}
 	resp, err := a.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to send ollama stream request: %w", err)

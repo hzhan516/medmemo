@@ -20,9 +20,9 @@
 | `MEDMEMO_MODEL_DIR` | 本地 ONNX / 嵌入模型目录 | `resources/models/distilbert-ner` | `/opt/medmemo/models` | config |
 | `MEDMEMO_UPDATE_CHECK` | 是否启用自动更新检查 | `true` | `false` | config |
 | `MEDMEMO_UPDATE_CHANNEL` | 自动更新使用的通道 | 由构建版本推导（异常兜底 `beta`） | `stable` | config |
-| `MEDMEMO_DESENSITIZATION_LEVEL` | 云端请求前的脱敏级别 | `standard` | `off` / `strict` | config |
+| `MEDMEMO_DESENSITIZATION_LEVEL` | 模型请求的脱敏级别（`off` 发送原文；应用会要求确认一次） | `standard` | `off` / `strict` | config |
 | `MEDMEMO_DATA_RETENTION_DAYS` | 会话 / 记忆数据保留天数 | `30` | `90` | config |
-| `MEDMEMO_EMBEDDING_MODEL_DOWNLOAD_URL` | 首次运行时下载嵌入模型的 URL | *(空)* | `https://example.com/model.onnx` | config |
+| `MEDMEMO_MODEL_DOWNLOAD_URL` | 可选模型的下载镜像源（文件经 SHA-256 校验） | `https://huggingface.co` | `https://mirror.example.com` | config |
 
 ## 认证
 
@@ -65,3 +65,7 @@ MedMemo 不会在这些位置之间自动移动、复制或合并数据库。如
 ---
 
 *最后更新：2026-08-05*
+
+## 知识库检索权重
+
+`~/.medmemo/config.yaml` 支持 `keyword_search_weight` 和 `vector_search_weight`（默认分别为 `1` 和 `2`，语义匹配优先），用于两路结果融合排序；`0` 表示关闭该路。`knowledge_score_fusion` 选择两路结果的融合方式：`rrf`（默认，按名次）、`minmax` 或 `zscore`（分数归一化后加权相加）。权重为负、两项同时为 `0` 或融合方式名称无法识别时启动报错。记忆召回不参与该融合，没有权重项。

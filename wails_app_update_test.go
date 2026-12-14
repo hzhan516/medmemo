@@ -191,7 +191,7 @@ func TestApplyUpdate_RestartFails(t *testing.T) {
 // TestDownloadUpdate_ByVersion 验证指定版本时使用 FetchByTag 并正确进入下载流程。
 func TestDownloadUpdate_ByVersion(t *testing.T) {
 	old := version
-	version = "v1.1.10"
+	version = "v1.1.8"
 	defer func() { version = old }()
 
 	t.Setenv("HOME", t.TempDir())

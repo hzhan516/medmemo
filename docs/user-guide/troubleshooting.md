@@ -85,7 +85,8 @@ On Windows, MedMemo prefers the legacy directory `%USERPROFILE%\.medmemo\data` w
 **Solutions:**
 1. Make a backup of the data directory before upgrading.
 2. Ensure the system keyring is accessible (Linux: Secret Service / GNOME Keyring is running).
-3. If migration keeps failing, restore the backup and [open an issue](https://github.com/hzhan516/medmemo/issues).
+3. If an upgrade fails, the app opens offline recovery; see [SECURITY](../SECURITY.md#upgrade-snapshots-and-protected-rollback).
+4. If migration keeps failing, restore the backup and [open an issue](https://github.com/hzhan516/medmemo/issues).
 
 ---
 

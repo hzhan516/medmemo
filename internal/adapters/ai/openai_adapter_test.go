@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hzhan516/medmemo/internal/application/port"
 	"github.com/hzhan516/medmemo/pkg/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,7 +42,7 @@ func TestOpenAIAdapter_Chat_Success(t *testing.T) {
 		{Role: models.RoleUser, Content: "你好"},
 	}
 
-	reply, err := adapter.Chat(context.Background(), msgs)
+	reply, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.NoError(t, err)
 	assert.Equal(t, "你好，有什么可以帮你的？", reply)
 }
@@ -58,7 +59,7 @@ func TestOpenAIAdapter_Chat_ProviderBaseWithPath(t *testing.T) {
 	defer server.Close()
 
 	adapter := NewOpenAIAdapter("test-key", server.URL+"/v1beta/openai", "gemini-2.5-flash", 0, 30*time.Second)
-	reply, err := adapter.Chat(context.Background(), []models.Message{{Role: models.RoleUser, Content: "hi"}})
+	reply, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), []models.Message{{Role: models.RoleUser, Content: "hi"}}), []models.Message{{Role: models.RoleUser, Content: "hi"}})
 	require.NoError(t, err)
 	assert.Equal(t, "ok", reply)
 }
@@ -82,7 +83,7 @@ func TestOpenAIAdapter_Chat_Unauthorized(t *testing.T) {
 	adapter := NewOpenAIAdapter("wrong-key", server.URL, "test-model", 0, 30*time.Second)
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
-	_, err := adapter.Chat(context.Background(), msgs)
+	_, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "API 认证失败")
 	var apiErr *apiError
@@ -121,7 +122,7 @@ func TestOpenAIAdapter_Chat_RateLimit(t *testing.T) {
 	adapter := NewOpenAIAdapter("test-key", server.URL, "test-model", 0, 30*time.Second)
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
-	reply, err := adapter.Chat(context.Background(), msgs)
+	reply, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.NoError(t, err)
 	assert.Equal(t, "hi", reply)
 	assert.Equal(t, 2, callCount)
@@ -146,7 +147,7 @@ func TestOpenAIAdapter_Chat_ModelNotFound(t *testing.T) {
 	adapter := NewOpenAIAdapter("test-key", server.URL, "unknown-model", 0, 30*time.Second)
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
-	_, err := adapter.Chat(context.Background(), msgs)
+	_, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "模型不存在")
 }
@@ -165,7 +166,7 @@ func TestOpenAIAdapter_Chat_Timeout(t *testing.T) {
 
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
-	_, err := adapter.Chat(context.Background(), msgs)
+	_, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to send chat request")
 }
@@ -201,7 +202,7 @@ func TestOpenAIAdapter_StreamChat_Success(t *testing.T) {
 	msgs := []models.Message{{Role: models.RoleUser, Content: "打招呼"}}
 
 	var collected strings.Builder
-	usage, err := adapter.StreamChat(context.Background(), msgs, func(chunk string) {
+	usage, err := adapter.StreamChat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs, func(chunk string) {
 		collected.WriteString(chunk)
 	})
 	require.NoError(t, err)
@@ -233,7 +234,7 @@ func TestOpenAIAdapter_StreamChat_EmptyContent(t *testing.T) {
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
 	callCount := 0
-	usage, err := adapter.StreamChat(context.Background(), msgs, func(_ string) {
+	usage, err := adapter.StreamChat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs, func(_ string) {
 		callCount++
 	})
 	require.NoError(t, err)
@@ -260,7 +261,7 @@ func TestOpenAIAdapter_StreamChat_ErrorStatus(t *testing.T) {
 	adapter := NewOpenAIAdapter("bad-key", server.URL, "test-model", 0, 30*time.Second)
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
-	usage, err := adapter.StreamChat(context.Background(), msgs, func(_ string) {})
+	usage, err := adapter.StreamChat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs, func(_ string) {})
 	require.Error(t, err)
 	assert.Nil(t, usage)
 	assert.Contains(t, err.Error(), "API 认证失败")
@@ -323,7 +324,7 @@ func TestOpenAIAdapter_Chat_RateLimitNoErrorBody(t *testing.T) {
 	adapter.client.Timeout = 5 * time.Second
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
-	_, err := adapter.Chat(context.Background(), msgs)
+	_, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "请求过于频繁")
 	assert.NotContains(t, err.Error(), "<nil>")
@@ -349,7 +350,7 @@ func TestOpenAIAdapter_StreamChat_RateLimitRetry(t *testing.T) {
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
 	var collected strings.Builder
-	usage, err := adapter.StreamChat(context.Background(), msgs, func(chunk string) {
+	usage, err := adapter.StreamChat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs, func(chunk string) {
 		collected.WriteString(chunk)
 	})
 	require.NoError(t, err)
@@ -372,7 +373,7 @@ func TestOpenAIAdapter_Chat_RateLimitRetryExhausted(t *testing.T) {
 	adapter.client.Timeout = 5 * time.Second
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
-	_, err := adapter.Chat(context.Background(), msgs)
+	_, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.Error(t, err)
 	assert.Equal(t, 4, callCount) // 初始 1 次 + 3 次重试
 	assert.Contains(t, err.Error(), "请求过于频繁")
@@ -391,7 +392,7 @@ func TestOpenAIAdapter_Chat_EmptyChoices(t *testing.T) {
 	adapter := NewOpenAIAdapter("test-key", server.URL, "test-model", 0, 30*time.Second)
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
-	_, err := adapter.Chat(context.Background(), msgs)
+	_, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "empty response")
 }
@@ -471,8 +472,9 @@ func TestOpenAIAdapter_doWithRetry_maxRetries3(t *testing.T) {
 
 	req, err := http.NewRequest(http.MethodPost, server.URL+"/v1/chat/completions", strings.NewReader(`{}`))
 	require.NoError(t, err)
+	req = req.WithContext(cleared(context.Background(), adapter.Endpoint(), nil))
 
-	_, err = adapter.doWithRetry(adapter.client, req)
+	_, err = adapter.doWithRetry(adapter.client, req, nil)
 	require.Error(t, err)
 	assert.Equal(t, 4, callCount) // 初始 1 次 + 3 次重试
 	assert.Contains(t, err.Error(), "请求过于频繁")
@@ -494,7 +496,7 @@ func TestOpenAIAdapter_StreamChat_ServerError(t *testing.T) {
 	adapter := NewOpenAIAdapter("test-key", server.URL, "test-model", 0, 30*time.Second)
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
-	usage, err := adapter.StreamChat(context.Background(), msgs, func(_ string) {})
+	usage, err := adapter.StreamChat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs, func(_ string) {})
 	require.Error(t, err)
 	assert.Nil(t, usage)
 	assert.Equal(t, 4, callCount) // 初始 1 次 + 3 次重试
@@ -517,7 +519,7 @@ func TestOpenAIAdapter_Chat_500Error(t *testing.T) {
 	adapter := NewOpenAIAdapter("test-key", server.URL, "test-model", 0, 30*time.Second)
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
-	_, err := adapter.Chat(context.Background(), msgs)
+	_, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.Error(t, err)
 	assert.Equal(t, 4, callCount) // 初始 1 次 + 3 次重试
 	assert.Contains(t, err.Error(), "failed to send chat request")
@@ -535,7 +537,12 @@ func TestOpenAIAdapter_Chat_InvalidJSON(t *testing.T) {
 	adapter := NewOpenAIAdapter("test-key", server.URL, "test-model", 0, 30*time.Second)
 	msgs := []models.Message{{Role: models.RoleUser, Content: "test"}}
 
-	_, err := adapter.Chat(context.Background(), msgs)
+	_, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to unmarshal chat response")
+}
+
+// cleared stands in for the screening that production callers go through.
+func cleared(ctx context.Context, endpoint string, msgs []models.Message) context.Context {
+	return port.WithClearance(ctx, port.NewClearance(endpoint, msgs, false, nil))
 }

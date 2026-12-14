@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -16,14 +17,9 @@ import (
 	"github.com/hzhan516/medmemo/internal/application/port"
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 	"github.com/hzhan516/medmemo/internal/domain/repository"
-	"github.com/hzhan516/medmemo/pkg/desensitizer"
 	"github.com/hzhan516/medmemo/pkg/models"
 	"github.com/hzhan516/medmemo/pkg/resourcepath"
 )
-
-// deidFailureSentinel 是严格级脱敏完全失败后的兜底占位文本，
-// 出现该文本表示无任何可还原映射，出网内容已被完全遮蔽。
-const deidFailureSentinel = "[内容因严格级脱敏失败已被完全屏蔽]"
 
 // Deidentifier 脱敏流水线接口。
 // level 决定分级执行策略（standard/strict/off 由上层预先判定后传入）。
@@ -44,7 +40,6 @@ type ChatOrchestratorDeps struct {
 	FactRepo             repository.FactRepository
 	IntentResolver       *IntentResolver
 	LocalAnswer          *LocalAnswerService
-	AccuracyService      *AccuracyService
 	KnowledgeSearch      *KnowledgeSearchService
 	CitationBuilder      *CitationBuilder
 }
@@ -62,9 +57,10 @@ type ChatOrchestrator struct {
 	factRepo             repository.FactRepository
 	intentResolver       *IntentResolver
 	localAnswer          *LocalAnswerService
-	accuracyService      *AccuracyService
 	knowledgeSearch      *KnowledgeSearchService
 	citationBuilder      *CitationBuilder
+	confirmations        *confirmationStore
+	approvals            *approvalStore
 	// 全局事实提取限流器，跨调用共享速率限制
 	factExtractMu       sync.Mutex
 	factExtractLastCall time.Time
@@ -87,10 +83,11 @@ func NewChatOrchestrator(deps ChatOrchestratorDeps) *ChatOrchestrator {
 		factRepo:             deps.FactRepo,
 		intentResolver:       deps.IntentResolver,
 		localAnswer:          deps.LocalAnswer,
-		accuracyService:      deps.AccuracyService,
 		knowledgeSearch:      deps.KnowledgeSearch,
 		citationBuilder:      deps.CitationBuilder,
 		factExtractMinGap:    15 * time.Second,
+		confirmations:        newConfirmationStore(),
+		approvals:            newApprovalStore(),
 	}
 }
 
@@ -109,23 +106,33 @@ type ChatRequest struct {
 	Model                models.ProviderType
 	ProviderID           string
 	DesensitizationLevel models.DesensitizationLevel
-	// Prepared 为可选的预组装结果。非 nil 时 prepareMessages 直接复用，
-	// 跳过记忆/知识检索与脱敏，避免发送路径中重复组装（见 maybeAutoCompress）。
+	// Prepared 为本包组装并校验过的结果。非 nil 时直接复用，避免发送路径重复组装。
 	Prepared *PreparedPrompt
+	// TurnID 与 ApprovalToken 用于兑现严格级降级内容的一次性发送授权。
+	TurnID        string
+	ApprovalToken string
+	// Submitted 是界面提交的原始消息。发送前的历史压缩会改写 Messages，授权按原始内容绑定。
+	Submitted []models.Message
+	// Admitted 在内容已获准处理、尚未调用模型前回调。
+	Admitted func()
+	// Succeeded 仅在实际模型成功应答后回调。
+	Succeeded func(AcceptedTurn)
 }
 
-// PreparedPrompt 是 prepareMessages 的完整产物，用于跨调用复用，
-// 避免同一次发送中重复执行记忆/知识检索与脱敏。
+// PreparedPrompt 是 prepareMessages 的完整产物。远程目标的 Messages 已通过出网校验。
 type PreparedPrompt struct {
 	Messages  []models.Message
-	Deid      models.DeidentifyResult
 	Citations []entity.KnowledgeCitation
-	// DeidFailed 表示严格级下至少一条用户消息脱敏失败并已降级（fail-closed，见 #036）。
-	// 为 true 时发送路径应先征得用户确认，且绝不发送原文。
-	DeidFailed bool
-	// DeidDegraded 为严格级脱敏降级后的用户消息（L1-only 或完全遮蔽），
-	// 供确认预览与 ForceSend 发送使用，保证不外泄原文。
-	DeidDegraded []models.Message
+	// Originals 是占位符到原文的映射，只用于在本机还原模型回复。
+	Originals map[string]string
+	// Removed 非空表示严格级下删除了无法校验的内容，须经用户确认才能发送。
+	Removed []string
+	// Err 非 nil 表示本次内容不得发送。
+	Err      error
+	target   *target
+	approved bool
+	// question 是已清除跳过值的本轮提问，组装时取定：之后切换会话会清空跳过记录
+	question string
 }
 
 // ChatResponse 对话响应 DTO。
@@ -133,18 +140,6 @@ type ChatResponse struct {
 	Reply            string
 	ConfidenceResult *entity.ConfidenceResult
 	Warnings         []string
-}
-
-// isLocalProvider 判断 provider 是否为本地/回环端点。
-// 本地模型数据不出设备，可跳过脱敏；provider 查询失败时保守返回 false（视为云端）。
-func isLocalProvider(provider *models.ProviderConfig) bool {
-	if provider == nil {
-		return false
-	}
-	if provider.Type == models.ProviderOllama || provider.Type == models.ProviderLocal {
-		return true
-	}
-	return isLoopbackProvider(provider)
 }
 
 // findLastUserMessage 定位最后一条用户消息，无则返回 -1。
@@ -178,29 +173,30 @@ func injectSystemPrefix(msgs []models.Message, prefix string) []models.Message {
 
 // injectMemories 以权威档案事实注入，避免模型反复追问已确认信息。
 // 敏感事实会被跳过（纵深防御，与检索阶段的过滤形成双重保障）。
-func injectMemories(msgs []models.Message, memories []*entity.HealthMemory) []models.Message {
-	if len(memories) == 0 {
-		return msgs
-	}
+// local 提供脱敏前的原文：引用面板只在本机展示，应显示用户自己的记录。
+func injectMemories(msgs []models.Message, memories []*entity.HealthMemory, local map[models.MemoryID]string) ([]models.Message, []entity.KnowledgeCitation) {
 	var parts []string
+	var offered []entity.KnowledgeCitation
 	for _, m := range memories {
 		if m.IsSensitive {
 			continue
 		}
 		content := strings.TrimSpace(m.Content)
 		if content != "" {
-			parts = append(parts, "- "+content)
+			source := memoryCitation(len(offered)+1, m, local[m.ID])
+			offered = append(offered, source)
+			parts = append(parts, fmt.Sprintf("[%d] %s（%s）", source.Marker, content, recordedOn(m.CreatedAt)))
 		}
 	}
 	if len(parts) == 0 {
-		return msgs
+		return msgs, nil
 	}
 	memCtx := "【该用户已确认的个人健康档案（内部参考，请勿原样展示给用户）】\n" +
-		"以下为该用户此前已确认的个人信息，视为权威且当前有效；" +
-		"当用户的问题需要这些信息时，请直接使用，不要重复向用户询问已知信息。" +
-		"（这些仅为个人事实记录，不构成诊断依据，回答仍须遵守健康信息合规要求）\n" +
+		"以下为该用户此前确认过的记录，附录入日期，未标测量日期的记录测量时间未知；" +
+		"回答依赖某项记录的现状时，说明记录日期并请用户确认是否仍如此，其余情况不要重复询问。" +
+		"（这些仅为个人事实记录，不构成诊断依据，回答仍须遵守健康信息合规要求）\n" + citeInstruction + "\n" +
 		strings.Join(parts, "\n")
-	return injectSystemPrefix(msgs, memCtx)
+	return injectSystemPrefix(msgs, memCtx), offered
 }
 
 // AssemblePromptForEstimate 复用 prepareMessages 的只读组装逻辑，用于估算真实 prompt。
@@ -215,124 +211,127 @@ func (c *ChatOrchestrator) PreparePrompt(ctx context.Context, req ChatRequest) P
 	return c.prepareMessages(ctx, req)
 }
 
-// deidentifyAllUserMessages 在严格级下对所有用户消息逐条脱敏，合并占位符映射。
-// fail-closed（#036）：任一条脱敏失败时不保留原文，改为降级处理：
-// 先尝试 L1-only 规则脱敏，若 L1 也失败则完全遮蔽该条内容；并置 failed=true。
-// 返回脱敏后的消息副本、聚合脱敏结果、降级后的用户消息（供确认预览/ForceSend）与失败标记。
-func (c *ChatOrchestrator) deidentifyAllUserMessages(ctx context.Context, msgs []models.Message, level models.DesensitizationLevel) (out []models.Message, deid models.DeidentifyResult, degraded []models.Message, failed bool) {
-	out = make([]models.Message, len(msgs))
-	copy(out, msgs)
-	merged := make(map[string]string)
-	var entities []models.SensitiveEntity
-	for i := range out {
-		if out[i].Role != models.RoleUser {
-			continue
-		}
-		r, err := c.deidPipeline.Execute(ctx, out[i].Content, level)
-		if err != nil {
-			// fail-closed 降级：绝不外泄原文。
-			out[i].Content = degradeUserContent(out[i].Content)
-			failed = true
-			continue
-		}
-		out[i].Content = r.SafeText
-		for k, v := range r.Placeholder {
-			merged[k] = v
-		}
-		entities = append(entities, r.Entities...)
-	}
-	// 收集降级后的用户消息，供前端确认预览与 ForceSend 使用。
-	for _, m := range out {
-		if m.Role == models.RoleUser {
-			degraded = append(degraded, m)
-		}
-	}
-	return out, models.DeidentifyResult{Placeholder: merged, Entities: entities}, degraded, failed
+// knowledgeRecall 是知识库检索并构建引用后的结果。
+type knowledgeRecall struct {
+	citations []entity.KnowledgeCitation
+	snippets  []string
 }
 
-// degradeUserContent 对脱敏失败的严格级内容做兜底降级：优先 L1-only 规则脱敏，
-// L1 仍失败则完全遮蔽。保证返回内容不含原文级 PII。
-func degradeUserContent(content string) string {
-	engine := desensitizer.NewRuleEngine()
-	if res, err := engine.Process(content); err == nil {
-		return res.SafeText
+// recall 同时执行记忆检索和知识库检索，两者用同一查询且互不依赖。
+func (c *ChatOrchestrator) recall(ctx context.Context, conversationID models.ConversationID, query string) ([]*entity.HealthMemory, knowledgeRecall) {
+	var memories []*entity.HealthMemory
+	var memoryDone sync.WaitGroup
+	if c.memoryRetriever != nil {
+		memoryDone.Go(func() {
+			defer recoverModule("memory recall")
+			found, err := c.memoryRetriever.RetrieveForContext(ctx, query, string(conversationID), 3)
+			if err != nil {
+				fmt.Printf("[recall] memory retrieval failed: %v\n", err)
+				return
+			}
+			memories = found
+		})
 	}
-	// L1 也失败：完全遮蔽，避免任何原文出网。
-	return deidFailureSentinel
+	knowledge := c.recallKnowledge(ctx, query)
+	memoryDone.Wait()
+	return c.usableMemories(ctx, conversationID, query, memories), knowledge
 }
 
-// prepareMessages 执行输入脱敏、记忆检索与知识库检索，返回完整预组装结果。
+func (c *ChatOrchestrator) recallKnowledge(ctx context.Context, query string) knowledgeRecall {
+	if c.knowledgeSearch == nil || c.citationBuilder == nil {
+		return knowledgeRecall{}
+	}
+	results, err := c.knowledgeSearch.Search(ctx, query, 10)
+	if err != nil {
+		fmt.Printf("[recall] knowledge search failed: %v\n", err)
+		return knowledgeRecall{}
+	}
+	if len(results) == 0 {
+		return knowledgeRecall{}
+	}
+	citations, snippets, err := c.citationBuilder.Build(ctx, results, 3)
+	if err != nil {
+		fmt.Printf("[recall] citation build failed: %v\n", err)
+	}
+	return knowledgeRecall{citations: citations, snippets: snippets}
+}
+
+// prepareMessages 组装完整提示词，远程目标再整体过一次出网校验。
 func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest) PreparedPrompt {
-	// 若已有预组装结果（发送路径中 maybeAutoCompress 已组装过），直接复用，避免重复检索/脱敏。
-	if req.Prepared != nil {
+	if req.ApprovalToken != "" {
+		approved, err := c.approvals.take(req)
+		if err != nil {
+			return PreparedPrompt{Err: err}
+		}
+		return approved
+	}
+	// 只复用本包生成的结果；外部拼装的 Prepared 没有目标，按未校验处理。
+	if req.Prepared != nil && (req.Prepared.target != nil || req.Prepared.Err != nil) {
 		return *req.Prepared
 	}
-
-	messages := req.Messages
-	var deidResult models.DeidentifyResult
-	var deidFailed bool
-	var deidDegraded []models.Message
-
-	// 基于 provider 判断是否为本地模型；查询失败时保守视为云端（fail-closed）。
-	provider, _ := c.providerStore.Get(ctx, req.ProviderID)
-	local := isLocalProvider(provider)
-
-	// 输入脱敏（仅云端模型且级别非 off）
-	if !local && c.deidPipeline != nil && req.DesensitizationLevel != models.DesensitizationOff {
-		if req.DesensitizationLevel == models.DesensitizationStrict {
-			// 严格级：对所有用户消息脱敏，最大化降低出网 PII；失败时 fail-closed 降级。
-			messages, deidResult, deidDegraded, deidFailed = c.deidentifyAllUserMessages(ctx, req.Messages, req.DesensitizationLevel)
-		} else {
-			// 标准级：仅脱敏最后一条用户消息（当前发送的问题）。
-			lastIdx := findLastUserMessage(req.Messages)
-			if lastIdx >= 0 {
-				r, err := c.deidPipeline.Execute(ctx, req.Messages[lastIdx].Content, req.DesensitizationLevel)
-				if err == nil {
-					deidResult = r
-					messages = make([]models.Message, len(req.Messages))
-					copy(messages, req.Messages)
-					messages[lastIdx].Content = r.SafeText
-				}
-				// 标准级脱敏失败保持既有降级：继续使用原始文本（非 fail-closed）。
-			}
-		}
+	destination, err := resolveTarget(ctx, c.providerStore, c.llmFactory, req.ProviderID)
+	if err != nil {
+		return PreparedPrompt{Err: err}
 	}
-
-	// 记忆检索（对脱敏后的内容检索，避免敏感信息进入 query）
-	if c.memoryRetriever != nil {
-		lastIdx := findLastUserMessage(messages)
-		if lastIdx >= 0 {
-			memories, _ := c.memoryRetriever.RetrieveForContext(ctx, messages[lastIdx].Content, string(req.ConversationID), 3)
-			if len(memories) > 0 {
-				messages = injectMemories(messages, memories)
-			}
-		}
+	messages, citations := c.assemble(ctx, req)
+	prepared := PreparedPrompt{Messages: messages, Citations: citations, target: destination}
+	if lastIdx := findLastUserMessage(req.Messages); lastIdx >= 0 {
+		prepared.question = c.ScrubSkippedText(req.ConversationID, req.Messages[lastIdx].Content)
 	}
+	checked, err := screenOutbound(ctx, c.deidPipeline, req.DesensitizationLevel, messages)
+	if err != nil {
+		return PreparedPrompt{Err: err, target: destination}
+	}
+	prepared.Messages, prepared.Originals, prepared.Removed = checked.messages, checked.originals, checked.removed
+	if slices.Contains(checked.removed, removedContext) {
+		prepared.Citations = nil
+	}
+	return prepared
+}
 
-	// 知识库检索与引用注入
+// assemble 在本机拼装历史、记忆与知识片段。检索只用本地模型，原文不出设备。
+func (c *ChatOrchestrator) assemble(ctx context.Context, req ChatRequest) ([]models.Message, []entity.KnowledgeCitation) {
+	messages := withoutOldMarkers(req.Messages)
 	var citations []entity.KnowledgeCitation
-	if c.knowledgeSearch != nil && c.citationBuilder != nil {
-		lastIdx := findLastUserMessage(messages)
-		if lastIdx >= 0 {
-			results, err := c.knowledgeSearch.Search(ctx, messages[lastIdx].Content, 10)
-			if err == nil && len(results) > 0 {
-				builtCitations, snippets, _ := c.citationBuilder.Build(ctx, results, 3)
-				citations = builtCitations
-				if len(snippets) > 0 {
-					knowledgeCtx := "以下是与当前问题相关的医学知识片段，供你参考（不对外展示）：\n" + strings.Join(snippets, "\n")
-					messages = injectSystemPrefix(messages, knowledgeCtx)
-				}
-			}
-		}
+	if lastIdx := findLastUserMessage(messages); lastIdx >= 0 {
+		memories, found := c.recall(ctx, req.ConversationID, messages[lastIdx].Content)
+		messages, citations = injectMemories(messages, memories, memoryContents(memories))
+		messages, citations = injectKnowledge(messages, found, citations)
 	}
+	return c.ScrubSkipped(req.ConversationID, messages), citations
+}
 
-	return PreparedPrompt{
-		Messages:     messages,
-		Deid:         deidResult,
-		Citations:    citations,
-		DeidFailed:   deidFailed,
-		DeidDegraded: deidDegraded,
+// admit 决定组装结果能否现在发送；降级内容先登记一次性授权。
+func (c *ChatOrchestrator) admit(req ChatRequest, prepared PreparedPrompt) error {
+	if prepared.Err != nil {
+		return prepared.Err
 	}
+	if len(prepared.Removed) == 0 || prepared.approved {
+		return nil
+	}
+	token, err := c.approvals.hold(req, prepared)
+	if err != nil {
+		return err
+	}
+	return &ApprovalRequiredError{Token: token, Destination: prepared.target.destination(), Removed: prepared.Removed, Preview: prepared.Messages}
+}
+
+// call 为本次调用附上放行凭证；经授权的降级内容只允许一次请求。
+func (c *ChatOrchestrator) call(ctx context.Context, prepared PreparedPrompt) context.Context {
+	return prepared.target.clearFor(ctx, c.providerStore, prepared.Messages, prepared.approved)
+}
+
+func (req ChatRequest) admitted() {
+	if req.Admitted != nil {
+		req.Admitted()
+	}
+}
+
+func (c *ChatOrchestrator) succeeded(req ChatRequest, prepared PreparedPrompt) {
+	if req.Succeeded == nil || findLastUserMessage(req.Messages) < 0 {
+		return
+	}
+	req.Succeeded(AcceptedTurn{req.ConversationID, prepared.question, prepared.target, req.DesensitizationLevel})
 }
 
 // calculateConfidenceWithRawScore 包装 ConfidenceAggregator.CalculateWithRawScore，带 nil 防护。
@@ -353,7 +352,7 @@ func (c *ChatOrchestrator) calculateConfidenceWithRawScore(score float64, source
 // tryLocalAnswer 尝试对高置信个人事实查询进行本地短路回答。
 // 命中 approved fact 时返回 (answer, true, nil)；未命中时返回 ("", false, nil)；
 // 数据库异常时返回错误（调用方应降级到 LLM 链路）。
-func (c *ChatOrchestrator) tryLocalAnswer(ctx context.Context, query string) (string, bool, error) {
+func (c *ChatOrchestrator) tryLocalAnswer(ctx context.Context, conversation models.ConversationID, query string) (string, bool, error) {
 	result := c.intentResolver.Resolve(query)
 	if result == nil || result.Confidence != ConfidenceHigh {
 		return "", false, nil
@@ -365,52 +364,49 @@ func (c *ChatOrchestrator) tryLocalAnswer(ctx context.Context, query string) (st
 		}
 		return "", false, fmt.Errorf("本地事实查询失败: %w", err)
 	}
-	return c.localAnswer.Format(result.Intent, fact), true, nil
+	choice, _ := c.confirmations.choice(conversation, fact.FactID)
+	if choice == FactSkip {
+		return "按您的选择，本次不使用这项记录。", true, nil
+	}
+	return c.localAnswer.Format(result.Intent, fact, choice), true, nil
 }
 
 // Execute 执行单次对话用例（非流式）。
 func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatResponse, error) {
-	// 前置本地短路：高置信个人事实查询直接返回，不走 LLM
+	// 前置本地短路（复述本人记录不是医学判断，不附置信度）：高置信个人事实查询直接返回，不走 LLM
 	lastIdx := findLastUserMessage(req.Messages)
 	if lastIdx >= 0 {
-		answer, ok, err := c.tryLocalAnswer(ctx, req.Messages[lastIdx].Content)
+		answer, ok, err := c.tryLocalAnswer(ctx, req.ConversationID, req.Messages[lastIdx].Content)
 		if err != nil {
 			fmt.Printf("[ChatOrchestrator] tryLocalAnswer error, fallback to LLM: %v\n", err)
 		} else if ok {
+			req.admitted()
 			return &ChatResponse{
-				Reply:            answer,
-				ConfidenceResult: c.calculateConfidenceWithRawScore(1.0, []string{"本地已审批事实"}),
+				Reply: answer,
 			}, nil
 		}
 	}
 
 	prepared := c.prepareMessages(ctx, req)
-	messages, deidResult, citations := prepared.Messages, prepared.Deid, prepared.Citations
-
-	// 根据 ProviderID 动态创建 LLMClient
-	llmClient, _, err := c.resolveLLMClient(ctx, req.ProviderID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to resolve llm client: %w", err)
+	if err := c.admit(req, prepared); err != nil {
+		return nil, err
 	}
+	req.admitted()
+	messages, citations := prepared.Messages, prepared.Citations
 
-	// LLM 调用
-	reply, err := llmClient.Chat(ctx, messages)
+	reply, err := prepared.target.client.Chat(c.call(ctx, prepared), messages)
 	if err != nil {
 		return nil, fmt.Errorf("chat execution failed: %w", err)
 	}
-
-	// 输出还原（仅当存在 P2 占位符时）。
-	// 占位符只在云端脱敏路径产生：本地/回环 provider 与 off 级别均跳过脱敏，deidResult.Placeholder 为空，
-	// 因此"是否存在占位符"已足以判定，无需再次查询 provider 判断本地/云端（消除冗余 Get 与不一致风险）。
-	if len(deidResult.Placeholder) > 0 {
-		reply = desensitizer.Restore(models.DeidentifyResult{
-			SafeText:    reply,
-			Placeholder: deidResult.Placeholder,
-		})
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("chat execution cancelled: %w", ctx.Err())
 	}
+	c.succeeded(req, prepared)
 
-	// 合规检测
-	compResult, err := c.compliance.Check(ctx, reply)
+	reply, citations = resolveCitations(restoreLocally(reply, prepared.Originals), citations)
+
+	// 合规检测（去掉引用标记，避免标记拆开受限词语）
+	compResult, err := c.compliance.Check(ctx, stripMarkers(reply))
 	if err != nil {
 		// fail-closed: 合规检测异常时记录审计日志，返回安全替代文案
 		fmt.Printf("[ChatOrchestrator] compliance check error, fail-closed: %v\n", err)
@@ -423,8 +419,8 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 		}, nil
 	}
 
-	if compResult.Blocked {
-		reply = compResult.SafeText
+	if rewritten(compResult) {
+		reply, citations = compResult.SafeText, nil
 	}
 
 	warnings := make([]string, 0)
@@ -460,63 +456,60 @@ func (c *ChatOrchestrator) Execute(ctx context.Context, req ChatRequest) (*ChatR
 // chat:stream:compliance 事件追加标签。流式正常结束时返回 TokenUsage、置信度与最终内容。
 func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, onChunk func(string)) (*models.TokenUsage, *entity.ConfidenceResult, string, error) {
 
-	// 前置本地短路：高置信个人事实查询直接返回，不走 LLM Stream
+	// 前置本地短路（复述本人记录不是医学判断，不附置信度）：高置信个人事实查询直接返回，不走 LLM Stream
 	lastIdx := findLastUserMessage(req.Messages)
 	if lastIdx >= 0 {
-		answer, ok, err := c.tryLocalAnswer(ctx, req.Messages[lastIdx].Content)
+		answer, ok, err := c.tryLocalAnswer(ctx, req.ConversationID, req.Messages[lastIdx].Content)
 		if err != nil {
 			fmt.Printf("[ChatOrchestrator] tryLocalAnswer error, fallback to LLM: %v\n", err)
 		} else if ok {
+			req.admitted()
 			onChunk(answer)
-			return nil, c.calculateConfidenceWithRawScore(1.0, []string{"本地已审批事实"}), answer, nil
+			return nil, nil, answer, nil
 		}
 	}
 
-	// 预处理使用独立 context，避免 ONNX 推理消耗 stream budget
-	// L1 规则引擎 <1ms，L2 NER 正常 <100ms，30s 足够覆盖异常场景
-	prepCtx, prepCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// 预处理单独限时，避免 ONNX 推理耗尽流式预算；仍随停止生成一起取消。
+	prepCtx, prepCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer prepCancel()
 	prepared := c.prepareMessages(prepCtx, req)
-	messages, deidResult, citations := prepared.Messages, prepared.Deid, prepared.Citations
-
-	// provider 查询使用独立 context，确保不受预处理耗时影响
-	resolveCtx, resolveCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer resolveCancel()
-	llmClient, _, err := c.resolveLLMClient(resolveCtx, req.ProviderID)
-	if err != nil {
-		return nil, nil, "", fmt.Errorf("failed to resolve llm client: %w", err)
+	if err := c.admit(req, prepared); err != nil {
+		return nil, nil, "", err
 	}
+	req.admitted()
+	messages, citations := prepared.Messages, prepared.Citations
 
-	// 逐 chunk 透传，保持打字机流式效果
+	// 逐 chunk 透传，保持打字机流式效果；占位符在本机即时换回原文。
 	var fullReply strings.Builder
-	usage, err := llmClient.StreamChat(ctx, messages, func(chunk string) {
+	shown := &placeholderStream{originals: prepared.Originals, emit: onChunk}
+	usage, err := prepared.target.client.StreamChat(c.call(ctx, prepared), messages, func(chunk string) {
+		// 停止后到达的内容一律丢弃。
+		if ctx.Err() != nil {
+			return
+		}
 		fullReply.WriteString(chunk)
-		onChunk(chunk)
+		shown.push(chunk)
 	})
+	// 中断时已生成的部分也要完整交给调用方保存。
+	shown.flush()
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("stream execution failed: %w", err)
 	}
-
-	// 输出还原（仅当存在 P2 占位符时）。
-	// 占位符只在云端脱敏路径产生，本地/回环与 off 级别不会有占位符，
-	// 故无需再次查询 provider 判断本地/云端。
-	reply := fullReply.String()
-	if len(deidResult.Placeholder) > 0 {
-		reply = desensitizer.Restore(models.DeidentifyResult{
-			SafeText:    reply,
-			Placeholder: deidResult.Placeholder,
-		})
+	if ctx.Err() != nil {
+		return nil, nil, "", fmt.Errorf("stream execution cancelled: %w", ctx.Err())
 	}
+	c.succeeded(req, prepared)
+	reply, citations := resolveCitations(restoreLocally(fullReply.String(), prepared.Originals), citations)
 
 	// 合规检测（保留原始回复，不替换 SafeText；合规提示由外层通过 chat:stream:compliance 事件追加）
-	compResult, compErr := c.compliance.Check(ctx, reply)
+	compResult, compErr := c.compliance.Check(ctx, stripMarkers(reply))
 	if compErr != nil {
 		// fail-closed: 合规检测异常时记录审计日志，返回安全替代文案，不阻断流
 		fmt.Printf("[ChatOrchestrator] compliance check error, fail-closed: %v\n", compErr)
 		reply = "内容审核服务暂时不可用，请稍后重试或咨询专业医生。"
-	} else if compResult != nil && compResult.Blocked {
-		// L1 阻断时替换为安全文案（流式结束后通过 replace 事件通知前端）
-		reply = compResult.SafeText
+	} else if compResult != nil && rewritten(compResult) {
+		// 拦截或行内改写后替换正文（流式结束后通过 replace 事件通知前端）
+		reply, citations = compResult.SafeText, nil
 	}
 
 	// 计算回答置信度，并附加知识库引用
@@ -525,32 +518,14 @@ func (c *ChatOrchestrator) StreamExecute(ctx context.Context, req ChatRequest, o
 	return usage, confidence, reply, nil
 }
 
-// classifyAnswerType 根据用户问题和回复内容推断回答类型，用于历史准确率分类统计。
-func classifyAnswerType(reply string, _ []models.Message) entity.AnswerType {
-	lower := strings.ToLower(reply)
-	// 优先判断紧急症状
-	if strings.Contains(lower, "120") || strings.Contains(lower, "急诊") ||
-		strings.Contains(lower, "立即就医") || strings.Contains(lower, "必须就医") {
-		return entity.AnswerTypeEmergency
-	}
-	// 判断是否为症状分析类
-	hasSymptom := strings.Contains(lower, "症状") || strings.Contains(lower, "可能") ||
-		strings.Contains(lower, "考虑") || strings.Contains(lower, "鉴别")
-	// 判断建议/推荐类
-	hasRecommendation := strings.Contains(lower, "建议") || strings.Contains(lower, "推荐") ||
-		strings.Contains(lower, "科室") || strings.Contains(lower, "就医")
-	if hasRecommendation {
-		return entity.AnswerTypeRecommendation
-	}
-	if hasSymptom {
-		return entity.AnswerTypeSymptomAnalysis
-	}
-	return entity.AnswerTypeHealthInfo
+// rewritten 表示规则改过正文：整段拦截，或行内替换了违规用词。
+func rewritten(result *ComplianceResult) bool {
+	return result.Blocked || len(result.ReplacedTerms) > 0
 }
 
 // calculateConfidence 为 AI 回复计算置信度结果。
 // 若存在知识库引用则将其作为来源，否则降级为 llm_internal；从回复内容提取推理链，
-// 上下文分数基于用户消息长度，历史准确率从 AccuracyService 读取（冷启动默认 0.75）。
+// 上下文分数基于用户消息长度。
 func (c *ChatOrchestrator) calculateConfidence(ctx context.Context, reply string, messages []models.Message, citations []entity.KnowledgeCitation) *entity.ConfidenceResult {
 	if c.confidenceAggregator == nil {
 		// 置信度引擎未注入时返回零值结果，避免 panic
@@ -566,9 +541,10 @@ func (c *ChatOrchestrator) calculateConfidence(ctx context.Context, reply string
 
 	// 知识来源：优先使用检索到的知识库文档，否则降级为 LLM 内部推理
 	var sources []entity.KnowledgeSource
-	if len(citations) > 0 {
-		for _, ci := range citations {
-			sources = append(sources, c.confidenceAggregator.tagger.Tag(citationSourceType(ci), ci.Title))
+	if documents := knowledgeOnly(citations); len(documents) > 0 {
+		for _, ci := range documents {
+			// 导入内容没有经过核验的出处；标题和格式不能抬高其来源等级。
+			sources = append(sources, c.confidenceAggregator.tagger.Tag(entity.SourceUserDocument, ci.Title))
 		}
 	} else {
 		sources = []entity.KnowledgeSource{
@@ -592,18 +568,6 @@ func (c *ChatOrchestrator) calculateConfidence(ctx context.Context, reply string
 		}
 	}
 
-	// 历史准确率：从 AccuracyService 读取，无数据时返回冷启动默认值 0.75
-	answerType := classifyAnswerType(reply, messages)
-	historyAccuracy := 0.75
-	if c.accuracyService != nil {
-		acc, err := c.accuracyService.GetAccuracy(ctx, string(answerType))
-		if err == nil {
-			historyAccuracy = acc
-		} else {
-			fmt.Printf("[ChatOrchestrator] failed to get history accuracy: %v\n", err)
-		}
-	}
-
 	// 不确定性分数：检测回复中是否包含不确定性表达
 	uncertaintyScore := 50.0
 	lowerReply := strings.ToLower(reply)
@@ -617,54 +581,16 @@ func (c *ChatOrchestrator) calculateConfidence(ctx context.Context, reply string
 		sources,
 		reasoning,
 		contextScore,
-		historyAccuracy,
 		uncertaintyScore,
 	)
 	result.Citations = citations
 	return result
 }
 
-// citationSourceType 根据引用标题/来源推断置信度来源类型。
-func citationSourceType(ci entity.KnowledgeCitation) entity.SourceType {
-	lower := strings.ToLower(ci.Title + " " + ci.Source)
-	if strings.Contains(lower, "指南") || strings.Contains(lower, "guideline") ||
-		strings.Contains(lower, "共识") || strings.Contains(lower, "consensus") {
-		return entity.SourceMedicalGuideline
-	}
-	return entity.SourceEvidenceDB
-}
-
-// resolveLLMClient 根据 ProviderID 从 store 查找配置并动态创建 LLMClient。
-func (c *ChatOrchestrator) resolveLLMClient(ctx context.Context, providerID string) (port.LLMClient, *models.ProviderConfig, error) {
-	if providerID == "" {
-		return nil, nil, fmt.Errorf("provider_id is required")
-	}
-
-	// 诊断日志：检查传入 context 的剩余时间
-	if deadline, ok := ctx.Deadline(); ok {
-		fmt.Printf("[resolveLLMClient] context deadline in %v, providerID=%s\n",
-			time.Until(deadline), providerID)
-	} else {
-		fmt.Printf("[resolveLLMClient] context has no deadline, providerID=%s\n", providerID)
-	}
-
-	provider, err := c.providerStore.Get(ctx, providerID)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to get provider %s: %w", providerID, err)
-	}
-
-	client, err := c.llmFactory.CreateClient(provider)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to create llm client for provider %s: %w", providerID, err)
-	}
-
-	return client, provider, nil
-}
-
 // llmClientAdapter 将 port.LLMClient 适配为 FactLLMClient。
 // 用于复用已配置的 Provider 进行事实提取，避免单独维护 LLM 配置。
 type llmClientAdapter struct {
-	client port.LLMClient
+	client *gatedClient
 }
 
 func (a *llmClientAdapter) Chat(ctx context.Context, messages []string) (string, error) {
@@ -708,31 +634,18 @@ func (c *ChatOrchestrator) ExtractFactsFromReply(ctx context.Context, userConten
 		return nil, nil
 	}
 
-	client, provider, err := c.resolveLLMClient(ctx, providerID)
+	destination, err := resolveTarget(ctx, c.providerStore, c.llmFactory, providerID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve llm client for fact extraction: %w", err)
 	}
 
-	// 云端事实提取脱敏失败时直接放弃：防止 NER PII 通过降级文本出网，并记录 abort 指标
-	content := userContent
-	var localRestore map[string]string
-	if !isLocalProvider(provider) && c.deidPipeline != nil && level != models.DesensitizationOff {
-		r, err := c.deidPipeline.Execute(ctx, userContent, level)
-		if err != nil {
-			c.factExtractDeidAborts.Add(1)
-			return nil, fmt.Errorf("fact extraction aborted due to deidentification failure: %w", err)
-		}
-		content = r.SafeText
-		localRestore = r.LocalRestore
-		// 完全遮蔽哨兵：无映射可还原，直接放弃本次抽取
-		if content == deidFailureSentinel {
-			return nil, nil
-		}
+	client := &gatedClient{target: destination, providers: c.providerStore, deid: c.deidPipeline, level: level}
+	facts, err := NewFactExtractor(&llmClientAdapter{client: client}).ParseFacts(ctx, userContent)
+	if isPolicyRefusal(err) {
+		// 按规则不能出网的任务直接结束，不进入重试队列。
+		c.factExtractDeidAborts.Add(1)
+		return nil, nil
 	}
-
-	adapter := &llmClientAdapter{client: client}
-	extractor := NewFactExtractor(adapter)
-	facts, err := extractor.ParseFacts(ctx, content)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse facts: %w", err)
 	}
@@ -741,8 +654,8 @@ func (c *ChatOrchestrator) ExtractFactsFromReply(ctx context.Context, userConten
 	// 本地还原：发生过还原的事实直接标记敏感，再与 PII 检测结果取 OR
 	sd := NewSensitiveDetector()
 	for _, f := range facts {
-		restored := restoreFactFields(f, localRestore)
-		if restored || sd.Detect(f) { // 医学关键词不驱动 IsSensitive（见 M04 TODO#040）
+		restored := restoreFactFields(f, client.originals)
+		if restored || sd.Detect(f) { // 医学关键词不驱动 IsSensitive（见 #280）
 			f.IsSensitive = true
 		}
 	}
@@ -784,7 +697,7 @@ func restoreFactFields(f *entity.ExtractedFact, mapping map[string]string) bool 
 
 // CheckCompliance 对文本执行合规检测。
 func (c *ChatOrchestrator) CheckCompliance(ctx context.Context, text string) (*ComplianceResult, error) {
-	return c.compliance.Check(ctx, text)
+	return c.compliance.Check(ctx, stripMarkers(text))
 }
 
 // ComplianceChecker 合规检查接口。
@@ -857,7 +770,6 @@ var ApplicationSet = wire.NewSet(
 	NewChatOrchestrator,
 	wire.Struct(new(ChatOrchestratorDeps), "*"),
 	NewRuleComplianceChecker,
-	NewTitleGenerator,
 	NewConfidenceAggregator,
 	NewQueryExpansionService,
 	NewIntentResolver,
@@ -867,6 +779,7 @@ var ApplicationSet = wire.NewSet(
 	NewKnowledgeTokenizer,
 	NewDefaultKnowledgeChunker,
 	NewKnowledgeImporter,
+	NewKnowledgeMaintenance,
 	NewKnowledgeSearchService,
 	NewKnowledgeReranker,
 	NewCitationBuilder,

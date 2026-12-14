@@ -32,6 +32,8 @@ type KnowledgeRepository interface {
 	SaveTerms(ctx context.Context, chunkID, documentID string, termFreq map[string]int) error
 	// SearchKeyword 基于 BM25-like 评分执行关键词检索，返回按得分降序排列的结果。
 	SearchKeyword(ctx context.Context, terms []string, limit int) ([]*KnowledgeSearchResult, error)
+	// MatchChunks 返回满足布尔/短语条件的片段，按 rankTerms 的 BM25 分数排序。
+	MatchChunks(ctx context.Context, query entity.KnowledgeQuery, rankTerms []string, limit int) ([]*KnowledgeSearchResult, error)
 	// SaveEmbedding 保存片段向量。
 	SaveEmbedding(ctx context.Context, chunkID, modelVersion string, dimension int, embedding []float32) error
 	// SearchVector 基于向量相似度检索。
@@ -40,11 +42,20 @@ type KnowledgeRepository interface {
 	SaveImportJob(ctx context.Context, job *entity.KnowledgeImportJob) error
 	// GetImportJob 按 ID 查询导入任务。
 	GetImportJob(ctx context.Context, id string) (*entity.KnowledgeImportJob, error)
+	// ListChunksMissingEmbedding 返回缺少指定模型版本向量的片段。
+	ListChunksMissingEmbedding(ctx context.Context, modelVersion string, limit int) ([]*entity.KnowledgeChunk, error)
+	// MarkVectorsRestored 将“仅关键词可检索”的导入任务改回已索引。
+	MarkVectorsRestored(ctx context.Context) error
+	// ListImportJobs 按登记时间倒序返回最近的任务。
+	ListImportJobs(ctx context.Context, limit int) ([]*entity.KnowledgeImportJob, error)
+	// ListPendingImportJobs 按登记顺序返回尚未完成的任务。
+	ListPendingImportJobs(ctx context.Context) ([]*entity.KnowledgeImportJob, error)
 }
 
 // KnowledgeSearchResult 表示一次知识检索结果。
 type KnowledgeSearchResult struct {
 	ChunkID    string
+	ChunkIndex int
 	DocumentID string
 	Content    string
 	Score      float64

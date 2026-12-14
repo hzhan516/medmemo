@@ -2,14 +2,16 @@ package main
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
-	"github.com/hzhan516/medmemo/internal/adapters/auth"
-	"github.com/hzhan516/medmemo/pkg/models"
+	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/hzhan516/medmemo/internal/adapters/auth"
+	"github.com/hzhan516/medmemo/pkg/models"
 )
 
 // mockSecretStore 是用于测试的内存密钥环保存实现。
@@ -24,7 +26,7 @@ func newMockSecretStore() *mockSecretStore {
 func (m *mockSecretStore) Get(key string) ([]byte, error) {
 	v, ok := m.data[key]
 	if !ok {
-		return nil, errors.New("not found")
+		return nil, secret.ErrNotFound
 	}
 	return v, nil
 }

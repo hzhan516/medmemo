@@ -65,7 +65,7 @@ func (s *Service) CheckUpdate(ctx context.Context, currentVersion string) (*enti
 }
 
 // GetUpdateInfoByVersion 根据请求版本获取更新信息。
-// version 为空时回退到最新版本检测；否则直接查询指定 tag，跳过 SkipVersion 与版本比较逻辑。
+// version 为空时回退到最新版本检测；否则查询指定 tag，忽略 SkipVersion，但仍遵守通道且不降级。
 func (s *Service) GetUpdateInfoByVersion(ctx context.Context, currentVersion, version string) (*entity.UpdateInfo, error) {
 	if version == "" {
 		return s.CheckUpdate(ctx, currentVersion)
@@ -74,6 +74,19 @@ func (s *Service) GetUpdateInfoByVersion(ctx context.Context, currentVersion, ve
 	info, err := s.updater.FetchByTag(ctx, version)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch release %s: %w", version, err)
+	}
+	if info == nil {
+		return nil, nil
+	}
+	if info.Prerelease && s.settings.Channel == models.ChannelStable {
+		return nil, fmt.Errorf("release %s is a pre-release; switch to the beta channel to install it", version)
+	}
+	newer, err := entity.HasUpdate(currentVersion, info.Version)
+	if err != nil {
+		return nil, fmt.Errorf("failed to compare versions: %w", err)
+	}
+	if !newer {
+		return nil, fmt.Errorf("release %s is not newer than the installed %s", version, currentVersion)
 	}
 	return info, nil
 }

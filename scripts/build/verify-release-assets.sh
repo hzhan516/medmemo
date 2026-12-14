@@ -1,9 +1,9 @@
 #!/bin/bash
 # Release asset whitelist verification.
-# Usage: ./scripts/build/verify-release-assets.sh <directory> [version]
+# Usage: ./scripts/build/verify-release-assets.sh <directory> <version>
 #
 # Allowed release asset patterns are defined in scripts/build/release-assets-manifest.json
-# and substituted with the provided version (defaults to the version inferred from DEB/RPM names).
+# and substituted with the provided version (required: the caller decides which version it expects).
 #
 # Any other file in the directory causes a non-zero exit.
 set -euo pipefail
@@ -34,27 +34,9 @@ if ! command -v jq &>/dev/null; then
     exit 1
 fi
 
-# 若未传入版本，尝试从 DEB/RPM 文件名推断
+# 版本必须由调用方给出：从待校验的文件名反推，任何版本的资产都能“自证”通过。
 if [ -z "$VERSION" ]; then
-    for f in "$DIR"/*; do
-        name=$(basename "$f")
-        case "$name" in
-            MedMemo_*_amd64.deb)
-                VERSION="${name#MedMemo_}"
-                VERSION="${VERSION%_amd64.deb}"
-                break
-                ;;
-            MedMemo-*-1.x86_64.rpm)
-                VERSION="${name#MedMemo-}"
-                VERSION="${VERSION%-1.x86_64.rpm}"
-                break
-                ;;
-        esac
-    done
-fi
-
-if [ -z "$VERSION" ]; then
-    echo "ERROR: cannot infer version from assets; provide version as second argument"
+    echo "ERROR: usage: $0 <directory> <version>"
     exit 1
 fi
 
@@ -101,6 +83,18 @@ EXPECTED_COUNT=$((${#WHITELIST[@]}))
 ACTUAL_COUNT=$(find "$DIR" -maxdepth 1 -type f | wc -l)
 if [ "$ACTUAL_COUNT" -ne "$EXPECTED_COUNT" ]; then
     echo "ERROR: release asset count mismatch: expected $EXPECTED_COUNT, found $ACTUAL_COUNT"
+    exit 1
+fi
+
+# checksums.txt 必须恰好覆盖每个安装包一次，否则 sha256sum -c 会静默漏检。
+LISTED=$(sed -nE 's/^[0-9a-f]{64} [ *]([A-Za-z0-9._-]+)$/\1/p' "$DIR/checksums.txt" | sort)
+EXPECTED=$(printf '%s\n' "${WHITELIST[@]:1}" | sort)
+if [ "$LISTED" != "$EXPECTED" ] || [ "$(wc -l < "$DIR/checksums.txt")" -ne "$((EXPECTED_COUNT - 1))" ]; then
+    echo "ERROR: checksums.txt must list every installer exactly once"
+    exit 1
+fi
+if ! (cd "$DIR" && sha256sum --strict --quiet -c checksums.txt); then
+    echo "ERROR: checksum mismatch in $DIR"
     exit 1
 fi
 

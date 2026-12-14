@@ -58,7 +58,7 @@ func TestSQLCipherConnector_MigrateFromPlaintext_LegacyV11(t *testing.T) {
 
 	var version int
 	require.NoError(t, conn.DB().QueryRowContext(ctx, "PRAGMA user_version").Scan(&version))
-	assert.Equal(t, 15, version)
+	assert.Equal(t, 23, version)
 
 	var title string
 	require.NoError(t, conn.DB().QueryRowContext(ctx,
@@ -86,7 +86,7 @@ func TestSQLCipherConnector_MigrateFromPlaintext_LegacyV13(t *testing.T) {
 
 	var version int
 	require.NoError(t, conn.DB().QueryRowContext(ctx, "PRAGMA user_version").Scan(&version))
-	assert.Equal(t, 15, version)
+	assert.Equal(t, 23, version)
 
 	var modelsCol string
 	require.NoError(t, conn.DB().QueryRowContext(ctx,

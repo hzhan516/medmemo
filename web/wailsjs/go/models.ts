@@ -72,6 +72,32 @@ export namespace feedback {
 }
 
 export namespace main {
+	export class OptionalModelStatus {
+	    id: string;
+	    enabled: boolean;
+	    installed: boolean;
+	    ready: boolean;
+	    downloading: boolean;
+	    done_bytes: number;
+	    total_bytes: number;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OptionalModelStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.enabled = source["enabled"];
+	        this.installed = source["installed"];
+	        this.ready = source["ready"];
+	        this.downloading = source["downloading"];
+	        this.done_bytes = source["done_bytes"];
+	        this.total_bytes = source["total_bytes"];
+	        this.error = source["error"];
+	    }
+	}
 	
 	export class AuthMethodDetectStatus {
 	    method: string;
@@ -282,34 +308,6 @@ export namespace main {
 	        this.version = source["version"];
 	    }
 	}
-	export class EmbeddingStatusResponse {
-	    available: boolean;
-	    model_present: boolean;
-	    engine_available: boolean;
-	    runtime_lib_present: boolean;
-	    runtime_lib_path: string;
-	    failure_reason: string;
-	    model_path: string;
-	    model_name: string;
-	    download_url: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new EmbeddingStatusResponse(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.available = source["available"];
-	        this.model_present = source["model_present"];
-	        this.engine_available = source["engine_available"];
-	        this.runtime_lib_present = source["runtime_lib_present"];
-	        this.runtime_lib_path = source["runtime_lib_path"];
-	        this.failure_reason = source["failure_reason"];
-	        this.model_path = source["model_path"];
-	        this.model_name = source["model_name"];
-	        this.download_url = source["download_url"];
-	    }
-	}
 	export class EmergencyResult {
 	    level: string;
 	    message: string;
@@ -386,6 +384,7 @@ export namespace main {
 	}
 	export class ImportKnowledgeResponse {
 	    job_id: string;
+	    file_name: string;
 	    status: string;
 	    total: number;
 	    processed: number;
@@ -398,10 +397,47 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.job_id = source["job_id"];
+	        this.file_name = source["file_name"];
 	        this.status = source["status"];
 	        this.total = source["total"];
 	        this.processed = source["processed"];
 	        this.error = source["error"];
+	    }
+	}
+	export class KnowledgeHitDTO {
+	    document_id: string;
+	    chunk_id: string;
+	    title: string;
+	    snippet: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new KnowledgeHitDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.document_id = source["document_id"];
+	        this.chunk_id = source["chunk_id"];
+	        this.title = source["title"];
+	        this.snippet = source["snippet"];
+	    }
+	}
+	export class KnowledgeSnapshotDTO {
+	    id: string;
+	    note: string;
+	    documents: number;
+	    created_at: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new KnowledgeSnapshotDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.note = source["note"];
+	        this.documents = source["documents"];
+	        this.created_at = source["created_at"];
 	    }
 	}
 	export class KnowledgeDocumentDTO {
@@ -432,6 +468,84 @@ export namespace main {
 	        this.updated_at = source["updated_at"];
 	    }
 	}
+	export class MemoryEdit {
+	    subject: string;
+	    predicate: string;
+	    object: string;
+	    confidence: number;
+	    fact_type: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryEdit(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.subject = source["subject"];
+	        this.predicate = source["predicate"];
+	        this.object = source["object"];
+	        this.confidence = source["confidence"];
+	        this.fact_type = source["fact_type"];
+	    }
+	}
+	export class MemoryQuery {
+	    status: string;
+	    fact_type: string;
+	    sort_by: string;
+	    limit: number;
+	    offset: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryQuery(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = source["status"];
+	        this.fact_type = source["fact_type"];
+	        this.sort_by = source["sort_by"];
+	        this.limit = source["limit"];
+	        this.offset = source["offset"];
+	    }
+	}
+	export class MemorySource {
+	    conversation_id: string;
+	    content: string;
+	    said_at: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemorySource(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.conversation_id = source["conversation_id"];
+	        this.content = source["content"];
+	        this.said_at = source["said_at"];
+	    }
+	}
+	export class MemoryVersion {
+	    subject: string;
+	    predicate: string;
+	    object: string;
+	    confidence: number;
+	    fact_type: string;
+	    replaced_at: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryVersion(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.subject = source["subject"];
+	        this.predicate = source["predicate"];
+	        this.object = source["object"];
+	        this.confidence = source["confidence"];
+	        this.fact_type = source["fact_type"];
+	        this.replaced_at = source["replaced_at"];
+	    }
+	}
 	export class MemoryItem {
 	    fact_id: string;
 	    subject: string;
@@ -441,6 +555,7 @@ export namespace main {
 	    status: string;
 	    is_sensitive: boolean;
 	    created_at: number;
+	    fact_type: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new MemoryItem(source);
@@ -456,6 +571,7 @@ export namespace main {
 	        this.status = source["status"];
 	        this.is_sensitive = source["is_sensitive"];
 	        this.created_at = source["created_at"];
+	        this.fact_type = source["fact_type"];
 	    }
 	}
 	export class MemoryStats {
@@ -463,6 +579,7 @@ export namespace main {
 	    approved: number;
 	    rejected: number;
 	    pending: number;
+	    failed: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new MemoryStats(source);
@@ -474,6 +591,7 @@ export namespace main {
 	        this.approved = source["approved"];
 	        this.rejected = source["rejected"];
 	        this.pending = source["pending"];
+	        this.failed = source["failed"];
 	    }
 	}
 	export class MessageResponse {
@@ -560,13 +678,33 @@ export namespace main {
 	        this.pull_progress = source["pull_progress"];
 	    }
 	}
+	export class ResolveFactRequest {
+	    conversation_id: string;
+	    fact_id: string;
+	    choice: string;
+	    value: string;
+	    observed_date: string;
+
+	    static createFrom(source: any = {}) {
+	        return new ResolveFactRequest(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.conversation_id = source["conversation_id"];
+	        this.fact_id = source["fact_id"];
+	        this.choice = source["choice"];
+	        this.value = source["value"];
+	        this.observed_date = source["observed_date"];
+	    }
+	}
 	export class SendMessageRequest {
 	    conversation_id: string;
 	    messages: models.Message[];
 	    model: string;
 	    provider_id: string;
 	    ai_message_id: string;
-	    force_send: boolean;
+	    approval_token: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SendMessageRequest(source);
@@ -579,7 +717,7 @@ export namespace main {
 	        this.model = source["model"];
 	        this.provider_id = source["provider_id"];
 	        this.ai_message_id = source["ai_message_id"];
-	        this.force_send = source["force_send"];
+	        this.approval_token = source["approval_token"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

@@ -13,8 +13,10 @@ contents:
     dst: /opt/medmemo/MedMemo
     file_info:
       mode: 0755
-  - src: resources
+  - src: build/stage/resources
     dst: /opt/medmemo/resources
+  - src: build/stage/manual
+    dst: /opt/medmemo/manual
   - src: build/package/linux/medmemo
     dst: /usr/bin/medmemo
     file_info:

@@ -29,7 +29,7 @@ func TestConfidenceAggregator_Calculate_ScoreAbove100(t *testing.T) {
 		MissingInfoList:    []string{},
 	}
 
-	result := agg.Calculate(sources, reasoning, 100.0, 1.0, 100.0)
+	result := agg.Calculate(sources, reasoning, 100.0, 100.0)
 
 	// 即使各维度满分，总分也应被截断到 100
 	assert.LessOrEqual(t, result.OverallScore, 100.0)
@@ -73,7 +73,7 @@ func TestConfidenceAggregator_Calculate_AllLLMInternalSources(t *testing.T) {
 		MissingInfoList:    []string{},
 	}
 
-	result := agg.Calculate(sources, reasoning, 80.0, 0.75, 85.0)
+	result := agg.Calculate(sources, reasoning, 80.0, 85.0)
 	// 知识来源分数低，应低于全 medical_guideline 的情况
 	assert.Less(t, result.OverallScore, 90.0)
 	assert.Greater(t, result.OverallScore, 50.0)
@@ -117,7 +117,7 @@ func TestConfidenceAggregator_Calculate_Boundary_At0(t *testing.T) {
 	agg := NewConfidenceAggregator()
 	result := agg.CalculateWithRawScore(0.0, []string{})
 	assert.Equal(t, entity.ConfidenceLevelE, result.Level)
-	assert.Equal(t, "必须就医", result.Suggestion)
+	assert.Equal(t, "信息不足，无法评估，请咨询医生", result.Suggestion)
 }
 
 // TestConfidenceAggregator_Calculate_ExplanationHighScore 验证高分解释文本。
@@ -141,7 +141,7 @@ func TestConfidenceAggregator_Calculate_ExplanationLowScoreNoMissing(t *testing.
 	t.Parallel()
 	agg := NewConfidenceAggregator()
 	result := agg.CalculateWithRawScore(40.0, []string{})
-	assert.Contains(t, result.Explanation, "尽快就医")
+	assert.Contains(t, result.Explanation, "向医生咨询")
 }
 
 // TestKnowledgeSourceTagger_Tag_UnknownSourceDefaults 验证未知来源降级为 llm_internal。
@@ -234,12 +234,11 @@ func TestConfidenceResult_BreakdownNormalization(t *testing.T) {
 		MissingInfoList:    []string{},
 	}
 
-	result := agg.Calculate(sources, reasoning, 80.0, 0.75, 85.0)
+	result := agg.Calculate(sources, reasoning, 80.0, 85.0)
 
 	// Breakdown 中各维度值应为原始分数（未加权）
 	assert.InDelta(t, 95.0, result.Breakdown["knowledge_source"], 0.1)
 	assert.InDelta(t, 100.0, result.Breakdown["reasoning"], 0.1)
 	assert.InDelta(t, 80.0, result.Breakdown["context"], 0.1)
-	assert.InDelta(t, 75.0, result.Breakdown["history"], 0.1)
 	assert.InDelta(t, 85.0, result.Breakdown["uncertainty"], 0.1)
 }

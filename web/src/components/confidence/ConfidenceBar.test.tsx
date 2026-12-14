@@ -60,15 +60,15 @@ describe('ConfidenceBar follow-up', () => {
     expect(onFollowupClick).toHaveBeenCalledWith('补充信息——未知项：')
   })
 
-  it('展开面板的最大高度限制为 300px', async () => {
+  it('展开后面板按内容高度显示，不裁掉底部内容', async () => {
     const user = userEvent.setup()
 
     render(<ConfidenceBar result={mockResult} mode="compact" />)
 
-    const bar = screen.getByLabelText(/置信度/)
-    await user.click(bar)
+    await user.click(screen.getByLabelText(/置信度/))
 
-    const panel = screen.getByText(/信息不够完整/).closest('.overflow-hidden')
-    expect(panel).toHaveClass('max-h-[300px]')
+    const panel = screen.getByText(/信息不够完整/).closest('.grid')
+    expect(panel).toHaveClass('grid-rows-[1fr]')
+    expect(panel?.className).not.toMatch(/max-h-/)
   })
 })

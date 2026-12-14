@@ -72,7 +72,7 @@ func (e *searchEmbeddingStub) ModelVersion() string { return e.modelVersion }
 func (e *searchEmbeddingStub) IsAvailable() bool    { return e.available }
 
 func newSearchService(repo *searchRepoStub, emb *searchEmbeddingStub) *KnowledgeSearchService {
-	return NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), emb, NewKnowledgeReranker())
+	return NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), emb, NewKnowledgeReranker(nil), DefaultRetrievalWeights())
 }
 
 func TestKnowledgeSearchService_Search_EmptyQueryReturnsNil(t *testing.T) {
@@ -258,4 +258,77 @@ func TestKnowledgeSearchService_SearchVector_EmbedErrorPropagates(t *testing.T) 
 	require.Error(t, err)
 	assert.Nil(t, out)
 	assert.Contains(t, err.Error(), "failed to embed query")
+}
+
+// 070.4：BM25 分数与余弦相似度量纲不同，加权相加前必须归一化。
+func TestKnowledgeSearchService_Search_FusesNormalizedScores(t *testing.T) {
+	// b 在两路都紧随榜首且分数接近榜首；RRF 只看名次，归一化融合看分差。
+	hit := func(id string, score float64) *repository.KnowledgeSearchResult {
+		return &repository.KnowledgeSearchResult{ChunkID: id, Content: id, Score: score}
+	}
+	for name, fusion := range map[string]ScoreFusion{"min-max": FusionMinMax, "z-score": FusionZScore} {
+		repo := &searchRepoStub{
+			keywordResults: []*repository.KnowledgeSearchResult{hit("a", 40), hit("b", 39), hit("c", 1)},
+			vectorResults:  []*repository.KnowledgeSearchResult{hit("c", 0.90), hit("b", 0.89), hit("a", 0.10)},
+		}
+		weights := RetrievalWeights{Keyword: 1, Vector: 1, Fusion: fusion}
+		service := NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), &searchEmbeddingStub{available: true, embedSingle: []float32{1}}, nil, weights)
+
+		results, err := service.Search(context.Background(), "血压", 3)
+
+		require.NoError(t, err, name)
+		require.Len(t, results, 3, name)
+		assert.Equal(t, "b", results[0].ChunkID, name)
+		assert.Equal(t, "hybrid", results[0].SourceType, name)
+	}
+}
+
+func TestNormalizeScores_EqualScoresStayNeutral(t *testing.T) {
+	same := []*repository.KnowledgeSearchResult{{ChunkID: "a", Score: 3}, {ChunkID: "b", Score: 3}}
+
+	assert.Equal(t, []float64{1, 1}, minMaxScores(same))
+	assert.Equal(t, []float64{0, 0}, zScores(same))
+}
+
+// 默认权重下，关键词的弱匹配不能把向量召回的结果挤出前列。
+func TestKnowledgeSearchService_Search_DefaultWeightsPreferVectorMatches(t *testing.T) {
+	hits := func(ids ...string) (list []*repository.KnowledgeSearchResult) {
+		for _, id := range ids {
+			list = append(list, &repository.KnowledgeSearchResult{ChunkID: id, Content: id})
+		}
+		return list
+	}
+	repo := &searchRepoStub{keywordResults: hits("k1", "k2", "k3"), vectorResults: hits("v1", "v2", "v3")}
+	service := newSearchService(repo, &searchEmbeddingStub{available: true, embedSingle: []float32{1}})
+
+	results, err := service.Search(context.Background(), "血压", 3)
+
+	require.NoError(t, err)
+	var ids []string
+	for _, r := range results {
+		ids = append(ids, r.ChunkID)
+	}
+	assert.ElementsMatch(t, []string{"v1", "v2", "v3"}, ids)
+}
+
+// 071.5：同一片段被两路召回时只返回一次，并排在只被一路召回的片段之前。
+func TestKnowledgeSearchService_Search_ReturnsEachChunkOnce(t *testing.T) {
+	hit := func(id string, score float64) *repository.KnowledgeSearchResult {
+		return &repository.KnowledgeSearchResult{ChunkID: id, Content: id, Score: score}
+	}
+	for _, fusion := range []ScoreFusion{FusionRRF, FusionMinMax, FusionZScore} {
+		repo := &searchRepoStub{
+			keywordResults: []*repository.KnowledgeSearchResult{hit("both", 9), hit("word", 1)},
+			vectorResults:  []*repository.KnowledgeSearchResult{hit("both", 0.9), hit("meaning", 0.1)},
+		}
+		service := NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), &searchEmbeddingStub{available: true, embedSingle: []float32{1}}, nil,
+			RetrievalWeights{Keyword: 1, Vector: 1, Fusion: fusion})
+
+		results, err := service.Search(context.Background(), "血压", 5)
+
+		require.NoError(t, err, fusion)
+		require.Len(t, results, 3, fusion)
+		assert.Equal(t, "both", results[0].ChunkID, fusion)
+		assert.Equal(t, "hybrid", results[0].SourceType, fusion)
+	}
 }

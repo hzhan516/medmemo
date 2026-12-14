@@ -152,7 +152,9 @@ Choose your preferred AI provider:
 **Desensitization Level:**
 - **Standard** — Rule-based + NER model (balanced)
 - **Strict** — Triple-layer protection (maximum privacy)
-- **Off** — No desensitization (not recommended)
+- **Off** — High risk: text is sent as typed to the selected model, cloud models included. Asks for confirmation.
+
+The level applies to local and cloud models alike.
 
 **Data Retention:**
 - Options: 7 days / 30 days / 90 days / 1 year / Forever
@@ -181,7 +183,7 @@ MedMemo can summarize older messages automatically or on demand to keep long con
 
 1. Configure a cloud provider in **Settings → Providers**.
 2. Open **Settings → Compression**, turn on **Use model for compression**, and select the cloud provider and model.
-3. Click **Test Connection**. MedMemo sends only de-identified placeholders to the cloud for summarization; sensitive values are restored locally.
+3. Click **Test Connection**. MedMemo de-identifies the text before summarization and restores the values locally; at level Off it is sent as typed.
 
 **Fallback behavior**
 
@@ -229,6 +231,22 @@ MedMemo's AI responses may include special visual indicators:
 | **Full-screen red dialog** | Critical emergency (A-level) — consider calling emergency services |
 
 > 🚨 **If you see an A-level emergency alert**, take it seriously. The alert provides options to call emergency services, find nearby urgent care, or continue chatting.
+
+### Confidence Bar and Follow-Up Suggestions
+
+The confidence display is off by default. Turn it on in **Settings** with the **展示置信度** switch (the interface is in Simplified Chinese). The score describes how well the answer is supported: its sources, its reasoning, how much you told it and whether it states uncertainty. It is **not** the probability that the answer is medically correct.
+
+**The bar** appears under an answer, below its sources. The letter grade and the percentage summarize the score.
+
+![Confidence bar under an answer](images/confidence-bar.png)
+
+**The expanded panel** opens when you select the bar. It shows the four parts of the score, what is missing, and the display mode: 展开 (expanded), 紧凑 (compact) or 隐藏 (hidden).
+
+![Expanded confidence panel](images/confidence-panel.png)
+
+**Follow-up suggestions** appear under lower scores. Selecting one puts a fill-in line into the input box; complete it and send it. Nothing is sent until you do, and you can close the card.
+
+![A follow-up suggestion filled into the input box](images/confidence-followup.png)
 
 ---
 

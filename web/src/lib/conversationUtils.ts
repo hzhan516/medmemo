@@ -54,7 +54,15 @@ export function groupConversationsByTime(
 }
 
 /**
- * 根据搜索关键词过滤会话（按标题和 preview 匹配）。
+ * 未命名会话以空标题存储，展示时换成固定的本地化默认标题。
+ */
+export function displayTitle(title: string): string {
+  if (title) return title
+  return navigator.language.toLowerCase().startsWith('zh') ? '新对话' : 'New conversation'
+}
+
+/**
+ * 根据搜索关键词过滤会话。只匹配标题，正文片段不进入列表。
  */
 export function filterConversations(
   conversations: Conversation[],
@@ -62,11 +70,7 @@ export function filterConversations(
 ): Conversation[] {
   if (!query.trim()) return conversations
   const lower = query.trim().toLowerCase()
-  return conversations.filter(
-    (c) =>
-      c.title.toLowerCase().includes(lower) ||
-      (c.preview && c.preview.toLowerCase().includes(lower))
-  )
+  return conversations.filter((c) => displayTitle(c.title).toLowerCase().includes(lower))
 }
 
 /**

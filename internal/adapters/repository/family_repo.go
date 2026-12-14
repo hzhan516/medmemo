@@ -10,7 +10,7 @@ import (
 
 // FamilyRepoKuzu 基于 kùzǔ 图数据库的家族关系仓库实现。
 type FamilyRepoKuzu struct {
-	// TODO(作者): 接入 Kùzǔ Go 绑定 [Issue#016]
+	// TODO(hzhan516): 接入 Kùzǔ Go 绑定 (#278)
 }
 
 // NewFamilyRepoKuzu 构造函数。
@@ -45,6 +45,6 @@ func (r *FamilyRepoKuzu) FindRelations(_ context.Context, _ models.MemberID) ([]
 
 // FindByDisease 实现 port.FamilyRepository。
 func (r *FamilyRepoKuzu) FindByDisease(_ context.Context, _ string) ([]*entity.FamilyMember, error) {
-	// TODO(作者): Cypher 查询实现 [Issue#019]
+	// TODO(hzhan516): Cypher 查询实现 (#279)
 	return nil, fmt.Errorf("FamilyRepoKuzu.FindByDisease not implemented")
 }

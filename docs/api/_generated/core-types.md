@@ -7,7 +7,7 @@ Shared data structures used by Wails bindings and internal interfaces.
 
 ## `AppConfig`
 
-AppConfig 表示应用的核心配置数据对象。 不绑定任何框架特定的配置结构，保持纯数据表达。
+不绑定任何框架特定的配置结构，保持纯数据表达。
 
 | Field | Type | JSON | Description |
 |-------|------|------|-------------|
@@ -22,8 +22,14 @@ AppConfig 表示应用的核心配置数据对象。 不绑定任何框架特定
 | `UpdateChannel` | `UpdateChannel` | — | — |
 | `DesensitizationLevel` | `DesensitizationLevel` | — | — |
 | `DataRetentionDays` | `int` | — | — |
-| `EmbeddingModelDownloadURL` | `string` | — | — |
+| `SemanticSearchEnabled` | `bool` | — | — |
+| `RerankEnabled` | `bool` | — | — |
+| `ModelDownloadBaseURL` | `string` | — | — |
 | `CompressionSettings` | `CompressionSettings` | — | — |
+| `KeywordSearchWeight` | `float64` | — | — |
+| `VectorSearchWeight` | `float64` | — | — |
+| `KnowledgeScoreFusion` | `string` | — | — |
+| `MemoryTrashDays` | `int` | — | — |
 
 ## `AppVersion`
 

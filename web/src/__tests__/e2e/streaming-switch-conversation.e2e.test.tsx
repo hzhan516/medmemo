@@ -67,9 +67,9 @@ describe('E2E: 流式生成中切换会话', () => {
     // 验证会话 B 不在 streaming
     expect(useChatStore.getState().isStreaming).toBe(false)
 
-    // 点击会话 A 回到会话 A（侧边栏和消息区都有相同文本，取第一个侧边栏项）
-    const convAItems = screen.getAllByText('切换会话测试')
-    await user.click(convAItems[0])
+    // 侧栏只有默认标题，最后一项是较早创建的会话 A
+    const items = screen.getAllByText(/^(新对话|New conversation)$/)
+    await user.click(items[items.length - 1])
 
     // 验证用户消息仍然可见（关键断言：本地缓存未被后端空数据覆盖）
     await waitFor(() => {

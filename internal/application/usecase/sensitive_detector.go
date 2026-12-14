@@ -39,7 +39,7 @@ func NewSensitiveDetector() *SensitiveDetector {
 	}
 
 	// 构建医学关键词快速查找集合
-	// TODO(doyle): 当前医学关键词不再驱动 IsSensitive，列表与集合保留给 M04 展示策略复用 [Issue#040]
+	// TODO(hzhan516): 当前医学关键词不再驱动 IsSensitive，列表与集合保留给 M04 展示策略复用 (#280)
 	sd.medicalKeywordSet = make(map[string]struct{}, len(sd.medicalKeywords))
 	for _, kw := range sd.medicalKeywords {
 		sd.medicalKeywordSet[strings.ToLower(kw)] = struct{}{}

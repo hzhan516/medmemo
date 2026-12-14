@@ -1,12 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { KnowledgePage } from './KnowledgePage'
-import { setMockHandlers } from '@/test/mocks/wails'
+import { resetWailsMock, setMockHandlers } from '@/test/mocks/wails'
+
+const job = (status: string, processed: number) => ({
+  job_id: 'j1', file_name: 'a.md', status, total: 64, processed,
+})
 
 describe('KnowledgePage', () => {
   beforeEach(() => {
-    setMockHandlers({})
+    resetWailsMock()
     vi.useFakeTimers({ shouldAdvanceTime: true })
   })
 
@@ -20,43 +24,55 @@ describe('KnowledgePage', () => {
     expect(screen.getByText('导入文件')).toBeInTheDocument()
   })
 
-  it('stops polling when import job reaches indexed_vector_unavailable', async () => {
-    const jobCalls: string[] = []
-    let callCount = 0
+  it('imports several files, shows progress and stops polling when they finish', async () => {
+    const queued: unknown[] = []
+    let jobs: unknown[] = []
+    let polls = 0
     setMockHandlers({
-      SelectKnowledgeFile: vi.fn(() => Promise.resolve('/tmp/mock.md')),
-      ImportKnowledgeFile: vi.fn(() =>
-        Promise.resolve({ job_id: 'job_1', status: 'pending', total: 2, processed: 0 })
-      ),
-      ListKnowledgeDocuments: vi.fn(() => Promise.resolve([])),
-      GetKnowledgeImportJob: vi.fn((jobID: string) => {
-        callCount++
-        jobCalls.push(jobID)
-        // 前两次返回 pending，第三次返回 vector_unavailable 终止状态
-        const status = callCount <= 2 ? 'pending' : 'indexed_vector_unavailable'
-        return Promise.resolve({ job_id: jobID, status, total: 2, processed: 2 })
-      }),
+      SelectKnowledgeFiles: async () => ['/tmp/a.md', '/tmp/scan.pdf'],
+      QueueKnowledgeImports: async (paths: unknown) => {
+        queued.push(paths)
+        jobs = [job('pending', 32)]
+        return [job('pending', 0), { job_id: '', file_name: 'scan.pdf', status: 'error', total: 0, processed: 0, error: '不支持的格式' }]
+      },
+      ListKnowledgeImports: async () => {
+        polls++
+        return jobs
+      },
     })
-
     render(<KnowledgePage />)
+
     await userEvent.click(screen.getByText('导入文件'))
 
-    await waitFor(() => {
-      expect(callCount).toBeGreaterThanOrEqual(1)
-    })
+    expect(queued).toEqual([['/tmp/a.md', '/tmp/scan.pdf']])
+    expect(await screen.findByText(/不支持的格式/)).toBeInTheDocument()
+    expect(await screen.findByText(/50%/)).toBeInTheDocument()
 
-    // 推进到第三次轮询，状态变为终止
-    await vi.advanceTimersByTimeAsync(2500)
+    jobs = [job('indexed', 64)]
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(await screen.findByText('已完成')).toBeInTheDocument()
 
-    await waitFor(() => {
-      expect(screen.getByText(/indexed_vector_unavailable/)).toBeInTheDocument()
-    })
-
-    const terminalCallCount = callCount
-
-    // 继续推进较长时间，确认不再继续轮询
+    const finished = polls
     await vi.advanceTimersByTimeAsync(5000)
+    expect(polls).toBe(finished)
+  })
 
-    expect(callCount).toBe(terminalCallCount)
+  it('shows an import left over from the last run and lets the user cancel it', async () => {
+    const cancelled: unknown[] = []
+    let status = 'pending'
+    setMockHandlers({
+      ListKnowledgeImports: async () => [job(status, 16)],
+      CancelKnowledgeImport: async (id: unknown) => {
+        cancelled.push(id)
+        status = 'cancelled'
+      },
+    })
+    render(<KnowledgePage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: '取消导入' }))
+
+    expect(cancelled).toEqual(['j1'])
+    await vi.advanceTimersByTimeAsync(1500)
+    await waitFor(() => expect(screen.getByText('已取消')).toBeInTheDocument())
   })
 })

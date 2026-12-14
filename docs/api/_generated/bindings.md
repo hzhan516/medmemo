@@ -28,10 +28,10 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `GenerateTitle` | `(convID string, userMessage string)` | GenerateTitle 异步生成本地会话标题，通过 Wails Events 推送结果。 前端应在首条用户消息发送后调用此方法。 当前直接采用本地规则，避免将用户首条消息原文发往云端标题模型； 云端标题恢复方案见 TODO(#041)。 |
-| `SendMessage` | `(req SendMessageRequest) (*SendMessageResponse, error)` | SendMessage 发送对话消息，编排完整对话流程（非流式）。 |
+| `CancelSendApproval` | `(convID string)` | CancelSendApproval 撤销会话中等待确认的发送。 |
+| `SendMessage` | `(req SendMessageRequest) (resp *SendMessageResponse, err error)` | SendMessage 发送对话消息，编排完整对话流程（非流式）。 |
 | `SendMessageStream` | `(req SendMessageRequest) err error` | SendMessageStream 发送流式对话请求，通过 Wails Events 实时推送结构化 StreamChunk。 |
-| `StopGeneration` | `()` | StopGeneration 中断所有正在进行的流式生成。 |
+| `StopGeneration` | `()` | StopGeneration 中断所有正在进行的生成，并作废待确认发送和后台标题任务。 |
 
 ## `wails_app_compliance.go`
 
@@ -70,13 +70,31 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `SetDataRetentionDays` | `(days int) error` | SetDataRetentionDays 设置数据留存期限并持久化到配置文件。 |
 | `SetDesensitizationLevel` | `(level string) error` | SetDesensitizationLevel 设置脱敏级别并持久化到配置文件。 仅接受标准小写值 standard / strict / off；非法值将返回错误，不会写入配置。 |
 
-## `wails_app_embedding.go`
+## `wails_app_curation.go`
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `GetEmbeddingModelDirPath` | `() (string, error)` | GetEmbeddingModelDirPath 返回 Embedding 模型目录的绝对路径。 |
-| `GetEmbeddingStatus` | `() (*EmbeddingStatusResponse, error)` | GetEmbeddingStatus 获取本地 Embedding 模型状态。 |
-| `OpenEmbeddingModelDir` | `() error` | OpenEmbeddingModelDir 打开 Embedding 模型所在目录。 使用平台特定命令打开文件管理器，比 BrowserOpenURL 更可靠。 |
+| `GetDeletedMemories` | `() ([]MemoryItem, error)` | GetDeletedMemories 返回仍可恢复的记忆，并顺带擦除过期项。 |
+| `GetMemoryHistory` | `(factID string) ([]MemoryVersion, error)` | GetMemoryHistory 返回记忆的修改记录，敏感记录按同样规则打码。 |
+| `GetMemorySources` | `(factID string) ([]MemorySource, error)` | GetMemorySources 返回产生该记忆的用户原话；敏感记录只给出所在对话。 |
+| `GetMemoryTrashDays` | `() int` | GetMemoryTrashDays 返回已删除记忆的保留天数。 |
+| `PurgeMemory` | `(factID string) error` | PurgeMemory 永久擦除回收站中的记忆。 |
+| `QueryMemories` | `(q MemoryQuery) ([]MemoryItem, error)` | QueryMemories 按状态、类别过滤并排序记忆。 |
+| `RestoreMemory` | `(factID string) error` | RestoreMemory 从回收站恢复记忆。 |
+| `SetMemoryTrashDays` | `(days int) error` | SetMemoryTrashDays 修改保留天数；超过新期限的记录会在下次清理时永久删除。 |
+| `UpdateMemory` | `(factID string, edit MemoryEdit) (MemoryItem, error)` | UpdateMemory 修改记忆内容并保留旧版本。 |
+
+## `wails_app_extraction.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `RetryFailedExtractions` | `() error` | RetryFailedExtractions 让提取失败的消息重新排队。 |
+
+## `wails_app_fact_confirm.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `ResolveFactConfirmation` | `(req ResolveFactRequest) error` | ResolveFactConfirmation 记录"仍大致如此 / 更新数据 / 本次不用 / 撤回"。 |
 
 ## `wails_app_feedback.go`
 
@@ -93,11 +111,29 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
+| `CancelKnowledgeImport` | `(jobID string) error` | CancelKnowledgeImport 取消导入并删除已写入的部分。 |
 | `DeleteKnowledgeDocument` | `(id string) error` | DeleteKnowledgeDocument 删除指定知识库文档及其索引。 |
-| `GetKnowledgeImportJob` | `(jobID string) (*ImportKnowledgeResponse, error)` | GetKnowledgeImportJob 查询导入任务状态。 |
-| `ImportKnowledgeFile` | `(filePath string) (*ImportKnowledgeResponse, error)` | ImportKnowledgeFile 导入指定路径的知识库文件。 |
 | `ListKnowledgeDocuments` | `() ([]KnowledgeDocumentDTO, error)` | ListKnowledgeDocuments 列出所有已导入的知识库文档。 |
-| `SelectKnowledgeFile` | `() (string, error)` | SelectKnowledgeFile 打开系统文件选择对话框，返回所选文件路径。 前端不直接操作本地路径，由后端统一处理。 |
+| `ListKnowledgeImports` | `() ([]ImportKnowledgeResponse, error)` | ListKnowledgeImports 返回最近的导入任务及进度。 |
+| `QueueKnowledgeImports` | `(paths []string) []ImportKnowledgeResponse` | QueueKnowledgeImports 把文件逐个排队；单个文件失败不影响其余。 |
+| `SelectKnowledgeFiles` | `() ([]string, error)` | SelectKnowledgeFiles 打开系统多选对话框；用户取消时返回空列表。 |
+
+## `wails_app_knowledge_archive.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `CreateKnowledgeSnapshot` | `(note string) (KnowledgeSnapshotDTO, error)` | CreateKnowledgeSnapshot 保存当前知识库为历史版本。 |
+| `DeleteKnowledgeSnapshot` | `(id string) error` | DeleteKnowledgeSnapshot 删除历史版本。 |
+| `ExportKnowledge` | `() (string, error)` | ExportKnowledge 让用户选择位置后导出知识库；取消时返回空路径。 |
+| `ListKnowledgeSnapshots` | `() ([]KnowledgeSnapshotDTO, error)` | ListKnowledgeSnapshots 按时间倒序列出历史版本。 |
+| `RebuildKnowledgeIndex` | `() (int, error)` | RebuildKnowledgeIndex 重建关键词和向量索引，返回处理的片段数。 |
+| `RestoreKnowledgeSnapshot` | `(id string) error` | RestoreKnowledgeSnapshot 用历史版本替换当前知识库。 |
+
+## `wails_app_knowledge_search.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `SearchKnowledge` | `(expression string) ([]KnowledgeHitDTO, error)` | SearchKnowledge 按布尔/短语检索式查找知识库片段。 |
 
 ## `wails_app_lifecycle.go`
 
@@ -110,8 +146,8 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | Method | Signature | Description |
 |--------|-----------|-------------|
 | `ApproveFact` | `(factID string) error` | ApproveFact 审核通过指定事实。 |
-| `DeleteMemory` | `(factID string) error` | DeleteMemory 删除指定记忆（级联删除关联嵌入）。 |
-| `GetMemories` | `(limit int, offset int) ([]MemoryItem, error)` | GetMemories 分页获取已审批的记忆列表。 |
+| `DeleteMemory` | `(factID string) error` | DeleteMemory 把记忆移入回收站；它立即退出所有读取与召回路径。 |
+| `GetMemories` | `(limit int, offset int) ([]MemoryItem, error)` | GetMemories 按创建时间倒序分页获取记忆，包含已审批、待审核与已拒绝。 |
 | `GetMemoriesBySession` | `(sessionID string) ([]MemoryItem, error)` | GetMemoriesBySession 按会话 ID 获取关联的已审批记忆。 |
 | `GetMemoryByID` | `(factID string) (MemoryItem, error)` | GetMemoryByID 按 ID 获取单条记忆详情。 |
 | `GetMemoryStats` | `() (MemoryStats, error)` | GetMemoryStats 获取记忆审核统计。 |
@@ -120,6 +156,15 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `SearchMemories` | `(query string) ([]MemoryItem, error)` | SearchMemories 关键词搜索已审批的记忆。 使用数据库层 LIKE 过滤，避免一次性加载全部 approved 事实到内存。 |
 | `SetMemoryInjectionEnabled` | `(enabled bool) error` | SetMemoryInjectionEnabled 设置记忆注入全局开关。 |
 | `SetSessionMemoryInjection` | `(sessionID string, enabled bool) error` | SetSessionMemoryInjection 设置指定会话的记忆注入开关。 |
+
+## `wails_app_models.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `GetModelDownloadSource` | `() (string, error)` | GetModelDownloadSource 返回可选模型的下载源地址。 |
+| `GetOptionalModels` | `() ([]OptionalModelStatus, error)` | GetOptionalModels 返回语义检索与重排序两个可选模型的状态。 |
+| `SetModelDownloadSource` | `(address string) error` | SetModelDownloadSource 保存下载源；空值恢复默认源。文件内容由 SHA-256 保证一致。 |
+| `SetOptionalModelEnabled` | `(id string, enabled bool) error` | SetOptionalModelEnabled 保存用户选择；启用时在后台下载缺失文件并加载。 |
 
 ## `wails_app_ollama.go`
 
@@ -142,6 +187,18 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `GetProviderHealthStatus` | `(providerID string) (*HealthResultResponse, error)` | GetProviderHealthStatus 查询指定 Provider 的缓存健康状态（无需网络请求）。 |
 | `ListProviders` | `() ([]models.ProviderConfig, error)` | ListProviders 获取全部 Provider 配置列表。 |
 | `UpdateProvider` | `(config models.ProviderConfig) error` | UpdateProvider 更新已有 Provider 配置。 |
+
+## `wails_app_recovery.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `EnterRecovery` | `() error` | EnterRecovery 记录请求并退出；下次启动时在打开数据库之前进入离线恢复。 |
+
+## `wails_app_title.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `RenameConversation` | `(convID string, title string) error` | RenameConversation 持久化手动标题；之后任何自动标题都不会覆盖它。 |
 
 ## `wails_app_update.go`
 

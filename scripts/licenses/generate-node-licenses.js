@@ -6,7 +6,7 @@ const path = require('path');
 const outPath = path.join(__dirname, 'node-licenses.md');
 const webDir = path.join(__dirname, '..', '..', 'web');
 
-const raw = execSync('npx --yes license-checker --production --json', {
+const raw = execSync('npx --yes license-checker@25.0.1 --production --json', {
     cwd: webDir,
     encoding: 'utf-8',
     stdio: ['pipe', 'pipe', 'inherit'],

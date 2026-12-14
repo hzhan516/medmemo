@@ -210,7 +210,6 @@ export function Sidebar({
                     key={conv.id}
                     id={conv.id}
                     title={conv.title}
-                    preview={conv.preview}
                     timestamp={conv.updatedAt}
                     unread={conv.unread}
                     isActive={conv.id === activeId}
@@ -238,7 +237,6 @@ export function Sidebar({
                   <SidebarItem
                     id={conv.id}
                     title={conv.title}
-                    preview={conv.preview}
                     timestamp={conv.updatedAt}
                     unread={conv.unread}
                     isActive={conv.id === activeId}

@@ -58,7 +58,7 @@ func (s *ConfidenceScorer) Score(f *entity.ExtractedFact) float64 {
 		score += s.MultiSourceWeight
 	}
 
-	// 仅命中 PII 时标记敏感，不覆盖已有标记；医学关键词不驱动 IsSensitive（见 M04 TODO#040）
+	// 仅命中 PII 时标记敏感，不覆盖已有标记；医学关键词不驱动 IsSensitive（见 #280）
 	if s.sensitiveDetector != nil && s.sensitiveDetector.Detect(f) {
 		f.IsSensitive = true
 	}

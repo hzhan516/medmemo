@@ -265,3 +265,7 @@ MedMemo 支持自动更新检测：
 ---
 
 *最后更新：2026-08-05*
+
+## 离线手册
+
+每个安装包都附带本手册、版本日志和许可文件，位于 `manual` 文件夹：DEB 和 RPM 在 `/opt/medmemo/manual`，Windows 在安装目录下，macOS 在 `MedMemo.app/Contents/Resources/manual`。

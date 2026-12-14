@@ -1,3 +1,4 @@
+import { RawSendWarningDialog } from '@/components/settings/RawSendWarningDialog'
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { logger } from '@/lib/logger'
 import { useSettingsStore, type CompressionSettings } from '@/stores/settingsStore'
@@ -7,6 +8,7 @@ import { useTheme } from '@/hooks/useTheme'
 import { useWails } from '@/hooks/useWails'
 import { Card, CardContent } from '@/components/ui/card'
 import { CompressionSettingsForm } from '@/components/settings/CompressionSettingsForm'
+import { OptionalModels } from '@/components/models/OptionalModels'
 import {
   ProviderTemplateList,
   ModelServiceDialog,
@@ -19,26 +21,15 @@ import {
   Monitor, Moon, Sun, Check, Bell, BellDot, BellOff,
   RefreshCw, Shield, FlaskConical, ShieldCheck, ShieldOff,
   Eye, Trash2, RotateCcw, Plus, FileJson,
-  Brain, FolderOpen, Sparkles, AlertCircle, ExternalLink,
+  
 } from 'lucide-react'
-
-interface EmbeddingStatus {
-  available: boolean
-  model_present: boolean
-  engine_available: boolean
-  runtime_lib_present: boolean
-  runtime_lib_path: string
-  failure_reason: string
-  model_path: string
-  model_name: string
-  download_url: string
-}
 
 /**
  * 设置页面：支持主题切换、模型选择、Provider 管理与合规提示条模式。
  * 使用 shadcn/ui 组件验证 light/dark 主题兼容性。
  */
 export function SettingsPage() {
+  const [confirmingOff, setConfirmingOff] = useState(false)
   const { theme, setTheme } = useTheme()
   const {
     complianceBarMode, setComplianceBarMode,
@@ -75,21 +66,10 @@ export function SettingsPage() {
   const updateProvider = useProviderStore((s) => s.updateProvider)
   const removeProvider = useProviderStore((s) => s.removeProvider)
   const hasProvider = useProviderStore((s) => s.hasProvider)
-  const { saveAPIKey, createProvider, updateProvider: updateProviderApi, deleteProvider: deleteProviderApi, setUpdateSettings, getEmbeddingStatus, getEmbeddingModelDirPath, openEmbeddingModelDir, openDownloadURL, getCompressionSettings, setCompressionSettings: setBackendCompressionSettings, testCompressionModel } = useWails()
+  const { saveAPIKey, createProvider, updateProvider: updateProviderApi, deleteProvider: deleteProviderApi, setUpdateSettings, getCompressionSettings, setCompressionSettings: setBackendCompressionSettings, testCompressionModel, enterRecovery } = useWails()
 
-  const [embeddingStatus, setEmbeddingStatus] = useState<EmbeddingStatus | null>(null)
-  const [modelDirPath, setModelDirPath] = useState<string>('')
   const [toastMsg, setToastMsg] = useState<string | null>(null)
   const [compressionTestStatus, setCompressionTestStatus] = useState<'idle' | 'testing' | 'ok' | 'error'>('idle')
-
-  useEffect(() => {
-    getEmbeddingStatus()
-      .then((status) => setEmbeddingStatus(status))
-      .catch((err) => logger.error('Failed to get embedding status:', err))
-    getEmbeddingModelDirPath()
-      .then((path) => setModelDirPath(path))
-      .catch((err) => logger.error('Failed to get model dir path:', err))
-  }, [getEmbeddingStatus, getEmbeddingModelDirPath])
 
   useEffect(() => {
     getCompressionSettings()
@@ -297,7 +277,7 @@ export function SettingsPage() {
   const desensitizationLevels = [
     { id: 'standard' as const, label: '标准', icon: Shield, desc: '规则脱敏 + NER 模型识别' },
     { id: 'strict' as const, label: '严格', icon: ShieldCheck, desc: '三重脱敏兜底，最大程度保护' },
-    { id: 'off' as const, label: '关闭', icon: ShieldOff, desc: '不进行脱敏，明文传输' },
+    { id: 'off' as const, label: '关闭', icon: ShieldOff, desc: '不做任何脱敏，原文发送给所选模型（含云端）' },
   ]
 
   const retentionOptions = [
@@ -501,7 +481,10 @@ export function SettingsPage() {
                           ? 'border-primary bg-primary/5'
                           : 'border-border hover:border-primary/30 hover:bg-accent'
                       }`}
-                      onClick={() => { void setDesensitizationLevel(l.id).catch(() => {}) }}
+                      onClick={() => {
+                        if (l.id === 'off' && !isActive) setConfirmingOff(true)
+                        else void setDesensitizationLevel(l.id).catch(() => {})
+                      }}
                     >
                       <CardContent className="p-4 flex items-center justify-between">
                         <div className="flex items-center gap-3">
@@ -509,8 +492,11 @@ export function SettingsPage() {
                           <div>
                             <div className={`text-sm font-medium ${isActive ? 'text-primary' : 'text-foreground'}`}>
                               {l.label}
+                              {l.id === 'off' && (
+                                <span className="ml-2 rounded bg-destructive px-1.5 py-0.5 text-xs text-destructive-foreground">高危</span>
+                              )}
                             </div>
-                            <div className="text-xs text-muted-foreground">{l.desc}</div>
+                            <div className={`text-xs ${l.id === 'off' ? 'text-destructive' : 'text-muted-foreground'}`}>{l.desc}</div>
                           </div>
                         </div>
                         {isActive && (
@@ -523,6 +509,14 @@ export function SettingsPage() {
                   )
                 })}
               </div>
+              <RawSendWarningDialog
+                open={confirmingOff}
+                onCancel={() => setConfirmingOff(false)}
+                onConfirm={() => {
+                  setConfirmingOff(false)
+                  void setDesensitizationLevel('off').catch(() => {})
+                }}
+              />
             </div>
 
             {/* 数据留存期限 */}
@@ -544,6 +538,22 @@ export function SettingsPage() {
                 ))}
               </div>
             </div>
+
+            {/* 升级回退 */}
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">升级回退</p>
+              <p className="text-xs text-muted-foreground">
+                应用会退出，下次启动时在打开数据库之前进入离线恢复。
+              </p>
+              <button
+                className="px-3 py-1.5 rounded-md text-xs font-medium bg-muted text-muted-foreground hover:bg-accent"
+                onClick={() => {
+                  if (window.confirm('应用将退出。请重新打开应用进入离线恢复。继续？')) void enterRecovery()
+                }}
+              >
+                进入离线恢复
+              </button>
+            </div>
           </div>
         </section>
 
@@ -563,136 +573,13 @@ export function SettingsPage() {
           </div>
         </section>
 
-        {/* 记忆召回模式 */}
+        {/* 本地增强模型 */}
         <section>
           <h2 className="text-sm font-medium text-muted-foreground mb-3 uppercase tracking-wider">
-            记忆召回模式
+            本地增强模型
           </h2>
-          <div className="p-4 rounded-lg border border-border bg-card space-y-4">
-            {embeddingStatus?.available ? (
-              /* 语义搜索已启用 */
-              <div className="flex items-start gap-3">
-                <div className="mt-0.5 w-8 h-8 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
-                  <Sparkles size={16} className="text-green-600 dark:text-green-400" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium text-foreground">语义搜索（智能模式）</div>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    AI 通过语义理解来召回你的历史记忆。"意思相近"的内容也会被关联，例如问"我多重"也能找到"体重是110公斤"。
-                  </div>
-                  <div className="text-xs text-muted-foreground mt-2">
-                    模型路径：{embeddingStatus.model_path}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              /* 关键词匹配基础模式 */
-              <>
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5 w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
-                    <Brain size={16} className="text-amber-600 dark:text-amber-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium text-foreground">
-                      {embeddingStatus?.model_present ? '语义搜索引擎未就绪' : '关键词匹配（基础模式）'}
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      {embeddingStatus?.model_present
-                        ? '模型文件已存在，但 ONNX Runtime 或嵌入 pipeline 尚未完成初始化。当前先回退到关键词匹配。'
-                        : '当前 AI 通过关键词字面匹配来召回你的历史记忆。例如你说"我体重多少"能找到"体重是110公斤"，但说"我多重"可能找不到。'}
-                    </div>
-                    {embeddingStatus?.failure_reason && (
-                      <div className="mt-2 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-                        {embeddingStatus.failure_reason}
-                      </div>
-                    )}
-                    {embeddingStatus?.runtime_lib_path && (
-                      <div className="text-xs text-muted-foreground mt-2 break-all">
-                        Runtime：
-                        <span className="font-mono bg-muted px-1 rounded">{embeddingStatus.runtime_lib_path}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-border">
-                  <div className="flex items-start gap-3">
-                    <div className="mt-0.5 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                      <Sparkles size={16} className="text-primary" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium text-foreground">
-                        {embeddingStatus?.model_present ? '检查运行时资源' : '可选升级：语义搜索（智能模式）'}
-                      </div>
-                      <div className="text-xs text-muted-foreground mt-1">
-                        {embeddingStatus?.model_present
-                          ? '确认 ONNX Runtime 动态库、CPU 架构和模型文件匹配后重启应用。'
-                          : '安装 Embedding 模型后，AI 能理解"意思相近"。"多重"和"体重"也会被关联，召回更自然准确。'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex items-center gap-2">
-                    <button
-                      onClick={() => {
-                        openEmbeddingModelDir()
-                          .then(() => showToast('已打开模型目录'))
-                          .catch((err) => {
-                            logger.error('Failed to open model dir:', err)
-                            showToast('无法自动打开目录，请手动前往')
-                          })
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-border hover:bg-accent transition-colors"
-                    >
-                      <FolderOpen size={14} />
-                      打开模型目录
-                    </button>
-                    {embeddingStatus?.download_url && (
-                      <button
-                        onClick={() => {
-                          if (embeddingStatus.download_url) {
-                            openDownloadURL(embeddingStatus.download_url)
-                          }
-                        }}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-border hover:bg-accent transition-colors"
-                      >
-                        <ExternalLink size={14} />
-                        下载模型
-                      </button>
-                    )}
-                  </div>
-
-                  {modelDirPath && (
-                    <div className="mt-2 text-xs text-muted-foreground">
-                      模型目录：
-                      <span className="font-mono bg-muted px-1 rounded">{modelDirPath}</span>
-                    </div>
-                  )}
-
-                  {!embeddingStatus?.model_present && (
-                    <div className="mt-3 p-3 rounded-md bg-muted/50 space-y-2">
-                      <div className="flex items-center gap-2">
-                        <AlertCircle size={14} className="text-muted-foreground shrink-0" />
-                        <span className="text-xs font-medium text-foreground">如何升级到语义搜索</span>
-                      </div>
-                      <ol className="text-xs text-muted-foreground space-y-1 list-decimal list-inside">
-                        <li>
-                          点击上方"下载模型"按钮获取{' '}
-                          <span className="font-mono text-xs bg-muted px-1 rounded">all-MiniLM-L6-v2</span>{' '}
-                          ONNX 模型（约 50MB）
-                        </li>
-                        <li>
-                          将 <span className="font-mono text-xs bg-muted px-1 rounded">model.onnx</span> 和{' '}
-                          <span className="font-mono text-xs bg-muted px-1 rounded">tokenizer.json</span>{' '}
-                          放入模型目录
-                        </li>
-                        <li>重启应用即可生效（不安装也能继续用关键词匹配）</li>
-                      </ol>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
+          <div className="p-4 rounded-lg border border-border bg-card">
+            <OptionalModels />
           </div>
         </section>
 
