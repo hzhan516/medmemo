@@ -20,9 +20,15 @@ readers=(
 )
 
 mkdir -p "$out"
+ldflags=""
+# the reader starts with an empty environment, so it cannot rely on MinGW DLLs from PATH
+[[ "$(go env GOOS)" == "windows" ]] && ldflags="-linkmode external -extldflags -static"
 entries=()
 for reader in "${readers[@]}"; do
   read -r tag commit schema <<<"$reader"
+  # release jobs use shallow clones, which carry no old tags
+  git -C "$root" rev-parse -q --verify "refs/tags/$tag" >/dev/null ||
+    git -C "$root" fetch --depth 1 origin "refs/tags/$tag:refs/tags/$tag"
   actual="$(git -C "$root" rev-parse "refs/tags/$tag^{commit}")"
   if [[ "$actual" != "$commit" ]]; then
     echo "tag $tag points at $actual, expected $commit" >&2
@@ -34,7 +40,7 @@ for reader in "${readers[@]}"; do
   cp "$driver" "$src/cmd/medmemo-readback/main.go"
   file="medmemo-readback-$tag"
   [[ "$(go env GOOS)" == "windows" ]] && file="$file.exe"
-  (cd "$src" && CGO_ENABLED=1 go build -trimpath -o "$out/$file" ./cmd/medmemo-readback)
+  (cd "$src" && CGO_ENABLED=1 go build -trimpath -ldflags "$ldflags" -o "$out/$file" ./cmd/medmemo-readback)
   sum="$(sha256sum "$out/$file" 2>/dev/null || shasum -a 256 "$out/$file")"
   entries+=("{\"tag\":\"$tag\",\"commit\":\"$commit\",\"schema\":$schema,\"file\":\"$file\",\"sha256\":\"${sum%% *}\"}")
 done

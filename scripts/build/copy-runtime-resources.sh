@@ -41,11 +41,9 @@ if [ -d "resources/lib/${PLATFORM}" ]; then
   fi
 fi
 
-# Old-release readers for the protected rollback. Without them the app refuses to
-# roll back and keeps the current database, so a missing tag only warns here.
-if ! bash "$(dirname "$0")/build-readback.sh" "$RESOURCE_ROOT/readback/${PLATFORM}"; then
-  echo "Warning: old-release readers were not built; database rollback will be unavailable" >&2
-fi
+# Old-release readers for the protected rollback. A package without them would
+# advertise a rollback it cannot perform, so a failure stops the build.
+bash "$(dirname "$0")/build-readback.sh" "$RESOURCE_ROOT/readback/${PLATFORM}"
 
 "$(dirname "$0")/copy-user-docs.sh" "$TARGET_DIR/manual"
 

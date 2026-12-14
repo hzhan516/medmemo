@@ -96,6 +96,8 @@ case "$OS" in
       exit 1
     fi
     ./scripts/build/copy-user-docs.sh build/manual
+    # the installer is assembled during `wails build -nsis`, so the readers must exist first
+    ./scripts/build/build-readback.sh resources/readback/windows
     wails build -s -clean -ldflags "-s -w -X main.version=${VERSION}" -tags "ORT" -nsis
     ./scripts/build/copy-runtime-resources.sh "build/bin" "windows"
     ;;

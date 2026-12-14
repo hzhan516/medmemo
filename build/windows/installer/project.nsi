@@ -59,6 +59,8 @@ Section
     File /r "..\..\..\resources\models\*.*"
     SetOutPath "$INSTDIR\resources\lib\windows"
     File "..\..\..\resources\lib\windows\*.dll"
+    SetOutPath "$INSTDIR\resources\readback\windows"
+    File "..\..\..\resources\readback\windows\*.*"
     SetOutPath "$INSTDIR\manual"
     File /r "..\..\manual\*.*"
     SetOutPath $INSTDIR
