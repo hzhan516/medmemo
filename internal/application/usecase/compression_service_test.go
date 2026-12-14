@@ -219,8 +219,8 @@ func TestApplyLLMSelfSummarize_Cloud_Deidentify(t *testing.T) {
 	require.Contains(t, compressed[1].Content, "13800138000")
 }
 
-// TestApplyLLMSelfSummarize_Loopback_SkipDeid 验证本地回环 provider 直发不脱敏。
-func TestApplyLLMSelfSummarize_Loopback_SkipDeid(t *testing.T) {
+// Loopback is no exemption: the level decides.
+func TestApplyLLMSelfSummarize_Loopback_Deidentifies(t *testing.T) {
 	client := &recordingMockLLMClient{
 		chatReply: "本地摘要",
 		available: true,
@@ -243,8 +243,8 @@ func TestApplyLLMSelfSummarize_Loopback_SkipDeid(t *testing.T) {
 	require.False(t, fallback)
 
 	require.Len(t, client.lastMessages, 1)
-	require.Contains(t, client.lastMessages[0].Content, "13800138000")
-	require.NotContains(t, client.lastMessages[0].Content, "{{PHONE_1}}")
+	require.NotContains(t, client.lastMessages[0].Content, "13800138000")
+	require.Contains(t, client.lastMessages[0].Content, "{{PHONE_1}}")
 
 	require.Len(t, compressed, 3)
 	require.Contains(t, compressed[1].Content, "本地摘要")

@@ -57,7 +57,7 @@ func (c *ChatOrchestrator) GenerateTitle(ctx context.Context, turn AcceptedTurn)
 // titleExcerpt 远程模型先对整段提问脱敏再截断：先截断会把跨界的号码切成规则认不出的半截。
 func (c *ChatOrchestrator) titleExcerpt(ctx context.Context, turn AcceptedTurn) (string, error) {
 	text := turn.question
-	if !turn.target.local && turn.level != models.DesensitizationOff && c.deidPipeline != nil {
+	if turn.level != models.DesensitizationOff && c.deidPipeline != nil {
 		checked, err := c.deidPipeline.Execute(ctx, text, turn.level)
 		if err != nil {
 			return "", fmt.Errorf("%w: %w", ErrRedactionBlocked, err)

@@ -21,6 +21,7 @@ func TestChat_ShowsTheRewrittenWording(t *testing.T) {
 		LLMFactory:     &mockLLMClientFactory{client: model},
 		ProviderStore:  &mockProviderStore{provider: &models.ProviderConfig{ID: "p", Type: models.ProviderOllama, APIHost: "http://127.0.0.1:11434"}},
 		Compliance:     compliance,
+		DeidPipeline:   phoneMasker{},
 		IntentResolver: NewIntentResolver(NewQueryExpansionService()),
 		LocalAnswer:    NewLocalAnswerService(NewLocalAnswerConfig()),
 	})

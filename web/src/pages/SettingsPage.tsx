@@ -1,3 +1,4 @@
+import { RawSendWarningDialog } from '@/components/settings/RawSendWarningDialog'
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { logger } from '@/lib/logger'
 import { useSettingsStore, type CompressionSettings } from '@/stores/settingsStore'
@@ -28,6 +29,7 @@ import {
  * 使用 shadcn/ui 组件验证 light/dark 主题兼容性。
  */
 export function SettingsPage() {
+  const [confirmingOff, setConfirmingOff] = useState(false)
   const { theme, setTheme } = useTheme()
   const {
     complianceBarMode, setComplianceBarMode,
@@ -275,7 +277,7 @@ export function SettingsPage() {
   const desensitizationLevels = [
     { id: 'standard' as const, label: '标准', icon: Shield, desc: '规则脱敏 + NER 模型识别' },
     { id: 'strict' as const, label: '严格', icon: ShieldCheck, desc: '三重脱敏兜底，最大程度保护' },
-    { id: 'off' as const, label: '关闭', icon: ShieldOff, desc: '仅限本机模型；发往远程模型时会拦截' },
+    { id: 'off' as const, label: '关闭', icon: ShieldOff, desc: '不做任何脱敏，原文发送给所选模型（含云端）' },
   ]
 
   const retentionOptions = [
@@ -479,7 +481,10 @@ export function SettingsPage() {
                           ? 'border-primary bg-primary/5'
                           : 'border-border hover:border-primary/30 hover:bg-accent'
                       }`}
-                      onClick={() => { void setDesensitizationLevel(l.id).catch(() => {}) }}
+                      onClick={() => {
+                        if (l.id === 'off' && !isActive) setConfirmingOff(true)
+                        else void setDesensitizationLevel(l.id).catch(() => {})
+                      }}
                     >
                       <CardContent className="p-4 flex items-center justify-between">
                         <div className="flex items-center gap-3">
@@ -487,8 +492,11 @@ export function SettingsPage() {
                           <div>
                             <div className={`text-sm font-medium ${isActive ? 'text-primary' : 'text-foreground'}`}>
                               {l.label}
+                              {l.id === 'off' && (
+                                <span className="ml-2 rounded bg-destructive px-1.5 py-0.5 text-xs text-destructive-foreground">高危</span>
+                              )}
                             </div>
-                            <div className="text-xs text-muted-foreground">{l.desc}</div>
+                            <div className={`text-xs ${l.id === 'off' ? 'text-destructive' : 'text-muted-foreground'}`}>{l.desc}</div>
                           </div>
                         </div>
                         {isActive && (
@@ -501,6 +509,14 @@ export function SettingsPage() {
                   )
                 })}
               </div>
+              <RawSendWarningDialog
+                open={confirmingOff}
+                onCancel={() => setConfirmingOff(false)}
+                onConfirm={() => {
+                  setConfirmingOff(false)
+                  void setDesensitizationLevel('off').catch(() => {})
+                }}
+              />
             </div>
 
             {/* 数据留存期限 */}

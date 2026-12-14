@@ -114,7 +114,7 @@ Release blockers. Every code path, prompt, and UI string must respect them. Full
 
 ### Privacy pipeline
 
-- **De-identification before any cloud call**: L1 rule engine (Aho-Corasick: ID cards, phones, bank cards, emails, URLs; < 1 ms), then L2 NER (Hugot + ONNX DistilBERT: PER/LOC/ORG; 20–50 ms). Levels: `P1Public`, `P2Internal` (reversible), `P3Confidential` (irreversible). Local models (Ollama, llama.cpp) skip it.
+- **De-identification before any model call**: L1 rule engine (Aho-Corasick: ID cards, phones, bank cards, emails, URLs; < 1 ms), then L2 NER (Hugot + ONNX DistilBERT: PER/LOC/ORG; 20–50 ms). Levels: `P1Public`, `P2Internal` (reversible), `P3Confidential` (irreversible). The user's level applies to every model, local ones included; only `off`, confirmed by the user in the UI, sends text as typed.
 - **Four-level output interception** after generation, before display: L1 Block (diagnosis, dosage, surgery → replaced), L2 Warning (implied diagnosis, OTC/test suggestion → orange warning), L3 Notice (severe-disease education → blue disclaimer), L4 Normal. Streams are buffered by sentence; an L1 hit interrupts the stream.
 - **Emergency detection** runs locally on every user input, independent of the LLM, in < 5 ms. Level A: full-screen red overlay ("Call 120", "Find Nearby ER", "Continue Consulting"). Level B: red banner the user must acknowledge.
 - **Data stays local** in `~/.medmemo/data` (or `MEDMEMO_DATA_DIR`), SQLCipher AES-256. API keys and the DB key live in the OS keyring. Nothing is sent to MedMemo-controlled servers.

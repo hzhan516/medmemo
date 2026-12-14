@@ -278,9 +278,6 @@ func (c *ChatOrchestrator) prepareMessages(ctx context.Context, req ChatRequest)
 	if lastIdx := findLastUserMessage(req.Messages); lastIdx >= 0 {
 		prepared.question = c.ScrubSkippedText(req.ConversationID, req.Messages[lastIdx].Content)
 	}
-	if destination.local {
-		return prepared
-	}
 	checked, err := screenOutbound(ctx, c.deidPipeline, req.DesensitizationLevel, messages)
 	if err != nil {
 		return PreparedPrompt{Err: err, target: destination}

@@ -36,31 +36,6 @@ func TestScrubSkippedText_KeepsTheOtherConversationsSkips(t *testing.T) {
 	assert.NotContains(t, orch.ScrubSkippedText("b", "我 65公斤"), "65公斤")
 }
 
-type probedClient struct {
-	mockLLMClient
-	remote bool
-	err    error
-}
-
-func (p *probedClient) ModelIsRemote(context.Context) (bool, error) { return p.remote, p.err }
-
-func TestResolveTarget_OllamaLocalityNeedsTheServersAnswer(t *testing.T) {
-	provider := &mockProviderStore{provider: &models.ProviderConfig{ID: "p", Type: models.ProviderOllama, APIHost: "http://127.0.0.1:11434", ModelID: "alias"}}
-	for name, c := range map[string]struct {
-		client *probedClient
-		local  bool
-	}{
-		"runs here":   {&probedClient{}, true},
-		"cloud alias": {&probedClient{remote: true}, false},
-		"unknown":     {&probedClient{err: context.DeadlineExceeded}, false},
-	} {
-		target, err := resolveTarget(context.Background(), provider, &mockLLMClientFactory{client: c.client}, "p")
-
-		require.NoError(t, err, name)
-		assert.Equal(t, c.local, target.local, name)
-	}
-}
-
 // Compression rewrites the history that was approved; the user's resend is still the same request.
 func TestApproval_SurvivesHistoryRewrittenBeforeTheFirstSend(t *testing.T) {
 	client := &mockLLMClient{chatReply: "好的"}
@@ -77,14 +52,4 @@ func TestApproval_SurvivesHistoryRewrittenBeforeTheFirstSend(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, required.Preview, client.lastMessages)
-}
-
-// A provider declared "local" may still point at Ollama; what answers decides.
-func TestResolveTarget_AsksWheneverTheClientCanAnswer(t *testing.T) {
-	provider := &mockProviderStore{provider: &models.ProviderConfig{ID: "p", Type: models.ProviderLocal, APIHost: "http://localhost:11434", ModelID: "alias"}}
-
-	target, err := resolveTarget(context.Background(), provider, &mockLLMClientFactory{client: &probedClient{remote: true}}, "p")
-
-	require.NoError(t, err)
-	assert.False(t, target.local)
 }

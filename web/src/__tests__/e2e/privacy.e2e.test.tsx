@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { ChatPage } from '@/pages/ChatPage'
+import { PrivacyStep } from '@/components/onboarding/PrivacyStep'
 import { setMockHandlers, mockDesensitizedResponse, EventsEmit } from '@/test/mocks/wails'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useChatStore } from '@/stores/chatStore'
@@ -61,6 +62,41 @@ describe('E2E: 隐私与设置流程', () => {
     expect(screen.getAllByText(/<NAME_1>/).length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText(/<PHONE_1>/).length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText(/<ID_1>/).length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('脱敏关闭标记高危，确认风险后才生效', async () => {
+    const save = vi.fn().mockResolvedValue(undefined)
+    setMockHandlers({ SetDesensitizationLevel: save })
+    useSettingsStore.setState({ desensitizationLevel: 'standard' })
+    const user = userEvent.setup()
+    renderSettingsPage()
+    const off = () => screen.getByText('高危').closest('[class*="cursor-pointer"]')!
+
+    await user.click(off())
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('原文')
+    await user.click(screen.getByRole('button', { name: '取消' }))
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+
+    await user.click(off())
+    await user.click(screen.getByRole('button', { name: '我了解风险，仍要关闭' }))
+    expect(save).toHaveBeenCalledWith('off')
+  })
+
+  it('引导页选择关闭脱敏同样需要确认', async () => {
+    const onNext = vi.fn()
+    const user = userEvent.setup()
+    tlRender(<PrivacyStep initialLevel="standard" initialRetention={30} onNext={onNext} onBack={() => {}} />)
+
+    await user.click(screen.getByText('高危').closest('button')!)
+    await user.click(screen.getByRole('button', { name: '取消' }))
+    await user.click(screen.getByRole('button', { name: '下一步' }))
+    expect(onNext).toHaveBeenLastCalledWith('standard', 30)
+
+    await user.click(screen.getByText('高危').closest('button')!)
+    await user.click(screen.getByRole('button', { name: '我了解风险，仍要关闭' }))
+    await user.click(screen.getByRole('button', { name: '下一步' }))
+    expect(onNext).toHaveBeenLastCalledWith('off', 30)
   })
 
   it('设置页切换主题 → 验证 CSS 类变化', async () => {

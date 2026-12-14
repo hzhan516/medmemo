@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -283,14 +284,6 @@ func TestOutbound_NothingIsSentWhenTheSendIsRefused(t *testing.T) {
 			o.app.config.DesensitizationLevel = models.DesensitizationStrict
 			o.names.down = true
 		},
-		"off on a remote model": func(o *outbound, _ *SendMessageRequest) {
-			o.app.config.DesensitizationLevel = models.DesensitizationOff
-		},
-		"off on a remote Ollama": func(o *outbound, _ *SendMessageRequest) {
-			o.app.config.DesensitizationLevel = models.DesensitizationOff
-			o.provider.config.Type = models.ProviderOllama
-			o.provider.config.APIHost = "http://192.168.1.20:11434"
-		},
 		"forged approval":     func(_ *outbound, r *SendMessageRequest) { r.ApprovalToken = "00000000000000000000000000000000" },
 		"unknown destination": func(o *outbound, _ *SendMessageRequest) { o.provider.config.APIHost = "not a url" },
 	}
@@ -470,9 +463,23 @@ func TestOutbound_StopCancelsTheRequestInFlight(t *testing.T) {
 	}
 }
 
+// The user chose to send text as typed; nothing may be altered or withheld.
+func TestOutbound_OffSendsTheTextAsTyped(t *testing.T) {
+	o := newOutbound(t)
+	o.app.config.DesensitizationLevel = models.DesensitizationOff
+	o.names.down = true
+	for entrance, send := range entrances(o) {
+		before := len(o.capture.sent())
+
+		require.NoError(t, send(request(o.conversation(t), "a1", "电话 "+phoneMarker)), entrance)
+
+		require.Greater(t, len(o.capture.sent()), before, entrance)
+		assert.Contains(t, fmt.Sprint(o.capture.sent()[before]), phoneMarker, entrance)
+	}
+}
+
 func TestOutbound_CompressionAndExtractionCheckForThemselves(t *testing.T) {
 	blocked := map[string]func(*outbound){
-		"off":                  func(o *outbound) { o.app.config.DesensitizationLevel = models.DesensitizationOff },
 		"detector unavailable": func(o *outbound) { o.names.down = true },
 	}
 	for name, arrange := range blocked {

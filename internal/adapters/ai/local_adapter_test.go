@@ -36,7 +36,7 @@ func TestLocalAdapter_Chat_Success(t *testing.T) {
 	adapter := NewLocalAdapter(server.URL, "llama3.1", 0, 30*time.Second)
 	msgs := []models.Message{{Role: models.RoleUser, Content: "Hi"}}
 
-	reply, err := adapter.Chat(context.Background(), msgs)
+	reply, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.NoError(t, err)
 	assert.Equal(t, "Hello from Ollama", reply)
 }
@@ -54,7 +54,7 @@ func TestLocalAdapter_Chat_Error(t *testing.T) {
 	adapter := NewLocalAdapter(server.URL, "unknown-model", 0, 30*time.Second)
 	msgs := []models.Message{{Role: models.RoleUser, Content: "Hi"}}
 
-	_, err := adapter.Chat(context.Background(), msgs)
+	_, err := adapter.Chat(cleared(context.Background(), adapter.Endpoint(), msgs), msgs)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "model not found")
 }
@@ -95,7 +95,7 @@ func TestLocalAdapter_StreamChat_Success(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	usage, err := adapter.StreamChat(ctx, msgs, func(chunk string) {
+	usage, err := adapter.StreamChat(cleared(ctx, adapter.Endpoint(), msgs), msgs, func(chunk string) {
 		builder.WriteString(chunk)
 	})
 	require.NoError(t, err)

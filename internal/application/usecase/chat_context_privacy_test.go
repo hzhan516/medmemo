@@ -98,12 +98,6 @@ func TestPreparePrompt_StandardBlocksWhenInjectedContextCannotBeChecked(t *testi
 	assert.Empty(t, prepared.Messages)
 }
 
-func TestPreparePrompt_KeepsContextVerbatimForLocalModels(t *testing.T) {
-	outbound := preparedWithContext(t, &models.ProviderConfig{ID: "p", Type: models.ProviderOllama, APIHost: "http://127.0.0.1:11434"}, phoneMasker{})
-
-	assert.Contains(t, outbound, syntheticPhone)
-}
-
 func TestConfidence_RenamingAUserDocumentDoesNotRaiseSourceTrust(t *testing.T) {
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{ConfidenceAggregator: NewConfidenceAggregator()})
 	for _, title := range []string{"我的笔记", "高血压诊疗指南", "expert consensus"} {

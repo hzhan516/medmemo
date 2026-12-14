@@ -453,45 +453,6 @@ func TestChatOrchestrator_Execute_Restore(t *testing.T) {
 	assert.Equal(t, "已发送至 test@example.com", resp.Reply)
 }
 
-// TestChatOrchestrator_Execute_LocalModelSkipDeid 验证本地 provider 跳过脱敏。
-func TestChatOrchestrator_Execute_LocalModelSkipDeid(t *testing.T) {
-	t.Parallel()
-	mock := &mockLLMClient{chatReply: "本地回复"}
-	comp := newTestComplianceChecker(t, mustEmptyRulesPath(t))
-	deid := &mockDeidentifier{
-		result: models.DeidentifyResult{
-			OriginalText: "联系我 test@example.com",
-			SafeText:     "联系我 {{EMAIL_abc12345}}",
-			Placeholder:  map[string]string{"{{EMAIL_abc12345}}": "test@example.com"},
-		},
-	}
-	factory := &mockLLMClientFactory{client: mock}
-	store := &mockProviderStore{provider: &models.ProviderConfig{ID: "local-provider", Type: models.ProviderOllama, APIHost: "http://localhost:11434", ModelID: "llama3"}}
-	orch := NewChatOrchestrator(ChatOrchestratorDeps{
-		LLMFactory:           factory,
-		ProviderStore:        store,
-		Compliance:           comp,
-		DeidPipeline:         deid,
-		ConfidenceAggregator: NewConfidenceAggregator(),
-		FactRepo:             &mockFactRepository{},
-		IntentResolver:       NewIntentResolver(NewQueryExpansionService()),
-		LocalAnswer:          NewLocalAnswerService(NewLocalAnswerConfig()),
-	})
-
-	req := ChatRequest{
-		Messages:   []models.Message{{Role: models.RoleUser, Content: "联系我 test@example.com"}},
-		Model:      models.ProviderOllama,
-		ProviderID: "local-provider",
-	}
-
-	resp, err := orch.Execute(context.Background(), req)
-	require.NoError(t, err)
-	assert.Equal(t, "本地回复", resp.Reply)
-	// 本地模型应收到原始文本，不经过脱敏
-	require.Len(t, mock.lastMessages, 1)
-	assert.Equal(t, "联系我 test@example.com", mock.lastMessages[0].Content)
-}
-
 // TestChatOrchestrator_Execute_LocalAnswer_Weight 验证高置信体重查询本地短路回答。
 func TestChatOrchestrator_Execute_LocalAnswer_Weight(t *testing.T) {
 	t.Parallel()
@@ -778,20 +739,6 @@ func TestInjectMemories_SensitiveExcluded(t *testing.T) {
 	result, _ = injectMemories(msgs, []*entity.HealthMemory{{Content: "用户 手机 13800138000", IsSensitive: true}}, nil)
 	require.Len(t, result, 1)
 	assert.Equal(t, models.RoleUser, result[0].Role)
-}
-
-// TestIsLocalTarget 验证免脱敏需要声明类型与实际地址同时指向本机。
-func TestIsLocalTarget(t *testing.T) {
-	t.Parallel()
-	local := func(kind models.ProviderType, model, endpoint string) bool {
-		return isLocalTarget(&models.ProviderConfig{Type: kind, ModelID: model}, endpoint)
-	}
-	assert.True(t, local(models.ProviderOllama, "llama3", "http://localhost:11434"))
-	assert.True(t, local(models.ProviderLocal, "m", "http://127.0.0.1:8080"))
-	assert.False(t, local(models.ProviderOllama, "llama3", "http://192.168.1.4:11434"), "remote Ollama")
-	assert.False(t, local(models.ProviderOllama, "llama3", "http://localhost.example.com"), "host substring")
-	assert.False(t, local(models.ProviderOllama, "gpt-oss:120b-cloud", "http://localhost:11434"), "cloud-hosted model")
-	assert.False(t, local(models.ProviderKimi, "m", "http://127.0.0.1:11434"), "a cloud type on loopback may be a proxy")
 }
 
 // mockProviderStoreCtxErr 是一个在 context 已取消时返回 context 错误的 ProviderStore Mock。
@@ -1471,34 +1418,18 @@ func TestExtractFactsFromReply_CloudDeidentifies(t *testing.T) {
 	assert.True(t, facts[0].IsSensitive, "发生过本地还原的事实应标记为敏感")
 }
 
-// TestExtractFactsFromReply_LocalSkipsDeid 验证本地 provider 跳过脱敏，LLM 收到原始文本。
-func TestExtractFactsFromReply_LocalSkipsDeid(t *testing.T) {
-	t.Parallel()
-	mock := &mockLLMClient{chatReply: `[{"subject":"用户","predicate":"电话是","object":"13800138000","confidence":0.9}]`}
-	provider := &models.ProviderConfig{ID: "local", Type: models.ProviderOllama, APIHost: "http://localhost:11434", ModelID: "llama3"}
-	orch := newFactExtractionTestOrchestrator(t, mock, provider, &phoneMockDeidentifier{})
-
-	facts, err := orch.ExtractFactsFromReply(context.Background(), "我的电话是13800138000", "AI回复", "local", models.DesensitizationStandard)
-	require.NoError(t, err)
-	require.Len(t, mock.lastMessages, 1)
-	assert.Contains(t, mock.lastMessages[0].Content, "13800138000")
-	assert.NotContains(t, mock.lastMessages[0].Content, "{{PHONE_1234}}")
-
-	require.Len(t, facts, 1)
-	assert.Equal(t, "13800138000", facts[0].Object)
-}
-
-// TestExtractFactsFromReply_OffLevelNeverReachesCloud 验证脱敏关闭时不向云端做事实提取。
-func TestExtractFactsFromReply_OffLevelNeverReachesCloud(t *testing.T) {
+// TestExtractFactsFromReply_OffLevelSendsAsTyped 验证脱敏关闭时按用户选择原文提取。
+func TestExtractFactsFromReply_OffLevelSendsAsTyped(t *testing.T) {
 	t.Parallel()
 	mock := &mockLLMClient{chatReply: `[]`}
 	orch := newFactExtractionTestOrchestrator(t, mock, cloudProvider(), &phoneMockDeidentifier{})
 
 	facts, err := orch.ExtractFactsFromReply(context.Background(), "我的电话是13800138000", "", "p", models.DesensitizationOff)
 
-	require.NoError(t, err, "a refused job must not be retried")
+	require.NoError(t, err)
 	assert.Empty(t, facts)
-	assert.Empty(t, mock.lastMessages)
+	require.Len(t, mock.lastMessages, 1)
+	assert.Contains(t, mock.lastMessages[0].Content, "13800138000")
 }
 
 // TestExtractFactsFromReply_DeidFailureAborts 验证云端事实提取脱敏流水线失败时放弃抽取，
@@ -1605,20 +1536,6 @@ func TestRestoreFactFields_NilMapping(t *testing.T) {
 
 	assert.False(t, restored)
 	assert.Equal(t, "13800138000", f.Object)
-}
-
-// TestExtractFactsFromReply_DeidAbortMetric_OnlyCloud 验证只有云端脱敏失败才增加 abort 指标，
-// 本地 provider 和 off 级别不应误增。
-func TestExtractFactsFromReply_DeidAbortMetric_OnlyCloud(t *testing.T) {
-	t.Parallel()
-	mock := &mockLLMClient{chatReply: `[{"subject":"用户","predicate":"电话是","object":"13800138000","confidence":0.9}]`}
-	provider := &models.ProviderConfig{ID: "local", Type: models.ProviderOllama, APIHost: "http://localhost:11434", ModelID: "llama3"}
-	orch := newFactExtractionTestOrchestrator(t, mock, provider, &errMockDeidentifier{})
-
-	facts, err := orch.ExtractFactsFromReply(context.Background(), "我的电话是13800138000", "AI回复", "local", models.DesensitizationStandard)
-	require.NoError(t, err)
-	require.Len(t, facts, 1)
-	assert.Equal(t, int64(0), orch.FactExtractDeidAbortCount(), "本地 provider 不应触发云端 deid abort 指标")
 }
 
 // passthroughDeidentifier 表示检测成功且没有命中。

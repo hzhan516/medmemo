@@ -5,13 +5,11 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"net"
-	"net/url"
 
 	"github.com/hzhan516/medmemo/pkg/models"
 )
 
-// ErrNotCleared 表示内容未经出站校验，适配器拒绝发往非本机地址。
+// ErrNotCleared 表示内容未经出站校验，适配器拒绝发送。
 var ErrNotCleared = errors.New("出站内容未通过校验，已拒绝发送")
 
 // Clearance 是出站校验结果的凭证：只放行同一目的地址上的同一份内容。
@@ -46,14 +44,11 @@ func WithClearance(ctx context.Context, c Clearance) context.Context {
 	return context.WithValue(ctx, clearanceKey{}, c)
 }
 
-// VerifyClearance 由适配器在每次实际发送前调用。只有没带凭证的回环请求直接放行；
-// 回环上也可能是转发代理或云端模型，所以带了凭证就照常核对。
+// VerifyClearance 由适配器在每次实际发送前调用。回环地址不例外：
+// 本机端口背后可能是转发代理或云端模型。
 func VerifyClearance(ctx context.Context, endpoint string, messages []models.Message, attempt int) error {
 	c, ok := ctx.Value(clearanceKey{}).(Clearance)
 	if !ok {
-		if IsLoopbackEndpoint(endpoint) {
-			return nil
-		}
 		return ErrNotCleared
 	}
 	if c.endpoint != endpoint || c.digest != ContentDigest(messages) {
@@ -68,17 +63,4 @@ func VerifyClearance(ctx context.Context, endpoint string, messages []models.Mes
 		}
 	}
 	return nil
-}
-
-// IsLoopbackEndpoint 只认字面量回环地址和 localhost；主机名子串不能证明本地性。
-func IsLoopbackEndpoint(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return false
-	}
-	if u.Hostname() == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(u.Hostname())
-	return ip != nil && ip.IsLoopback()
 }

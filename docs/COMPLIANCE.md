@@ -59,13 +59,13 @@ P3Confidential // Confidential information, hard replacement (irreversible)
 
 ### De-Identification Levels (standard / strict / off)
 
-The de-identification strength is user-configurable and applied only to cloud requests:
+The de-identification strength is user-configurable and applies to every model, wherever it runs:
 
 | Level | Behavior |
 |:------|:---------|
 | **standard** | De-identifies the last user message with L1 rules + L2 NER at the default confidence threshold (0.75). |
 | **strict** | De-identifies **all** user messages; adds an L1.5 deterministic fallback stage (birth dates, age+name, addresses, medical/record numbers, license plates, passport numbers, IP addresses); and runs L2 NER at a **lower confidence threshold of 0.5** for higher recall. |
-| **off** | Skips outbound de-identification entirely. Only for users who explicitly accept the informed risk. |
+| **off** | Sends text as typed to the selected model, cloud models included. Selecting it is marked high-risk and needs confirmation. |
 
 At both `standard` and `strict`, everything else that leaves the device with the request (earlier turns,
 system context, approved memory facts and knowledge snippets) also goes through the pipeline, and its
@@ -97,15 +97,17 @@ one time. The approval is held by the backend, expires after five minutes, can b
 retried, and is void after any edit, stop, deletion, or change of model, destination, level, memory or
 knowledge. If the current question cannot be checked, the send is blocked.
 
-**Level `off`.** `off` applies to on-device models only. A request to a remote model is blocked; choose
-`standard` or `strict` and send again. The setting is not changed for you.
+**Level `off`.** Nothing is masked or withheld: the question, history, memory and knowledge reach the selected
+model as they are, and so do titles, compression summaries and fact extraction. The settings page and the
+setup wizard mark this level as high-risk and ask for confirmation when it is selected. A level set through
+`config.yaml` or `MEDMEMO_DESENSITIZATION_LEVEL` takes effect without that dialog.
 
 **Background requests.** Titles, compression summaries and fact extraction each run their own check with
 the same rules. They never degrade, ask, reuse a chat approval or switch models; if the content cannot be
 checked they are skipped.
 
-**Transport gate.** The model adapters refuse to send content to a non-loopback address unless the exact
-final messages were cleared for that address, and they do not follow redirects.
+**Transport gate.** The model adapters refuse to send content to any address, loopback included, unless
+the exact final messages were cleared for that address, and they do not follow redirects.
 
 **Conversation titles.** One title is generated after the first answered turn, with that turn's model. A
 title containing identifiers, placeholders, long digit runs or non-compliant wording is discarded, and the
@@ -126,16 +128,10 @@ Limits: dependency on a record is detected by keywords. A skipped weight is also
 (kg, 公斤, 千克, 斤) and as a bare number after 体重; other skipped values are removed by exact text match,
 so a reworded value is not recognised.
 
-### Local / Loopback Skip Assumption (Security Caveat)
+### No exemption for local models
 
-A model counts as on-device only when the provider type is Ollama or local, its address is a loopback
-literal or `localhost`, and the model name does not mark a cloud-hosted model (`-cloud`, `:cloud`). Such
-requests skip
-outbound de-identification because data is assumed to **stay on the device**. This assumption breaks if
-a process listening on a loopback address acts as a **proxy that forwards requests to a cloud service**:
-in that case raw, un-de-identified text would leave the device. Treat a localhost proxy that forwards to
-the cloud with the same informed-risk posture as the `off` level. Do not point MedMemo at a loopback
-address unless you are certain the endpoint keeps data on-device.
+Ollama, llama.cpp and other loopback endpoints are treated like cloud models. A local port may forward to a
+cloud service, and MedMemo cannot verify where inference happens, so only the chosen level decides.
 
 ---
 
@@ -144,9 +140,9 @@ address unless you are certain the endpoint keeps data on-device.
 Structured facts are extracted from user messages only; AI replies are excluded to avoid memorizing
 suggestions, capability limitations, or hypothetical content.
 
-### Cloud extraction path
+### Extraction path
 
-For cloud providers, user content runs through the same two-level de-identification pipeline before being
+For every provider, user content runs through the same two-level de-identification pipeline before being
 sent to the fact-extraction LLM:
 
 1. The L1 rule engine and L2 NER model mask PII such as names, locations, ID numbers, phone numbers,
@@ -163,7 +159,7 @@ policy.
 
 ### Fail-closed on de-identification failure
 
-If the cloud de-identification pipeline fails for fact extraction, or the level is `off`, the operation
+At `standard` and `strict`, if the de-identification pipeline fails for fact extraction, the operation
 aborts immediately and is not retried:
 
 - The LLM is **not** called.
@@ -171,12 +167,6 @@ aborts immediately and is not retried:
 - A `factExtractDeidAborts` counter is incremented for audit and monitoring.
 
 This prevents a failure mode where low-confidence NER entities could leak through a degraded prompt.
-
-### Local provider behavior
-
-On-device models (as defined above) skip outbound de-identification, so the fact-extraction path also
-skips masking. `IsSensitive` is still evaluated after extraction, so any PII that appears in extracted
-facts is flagged before persistence.
 
 ---
 

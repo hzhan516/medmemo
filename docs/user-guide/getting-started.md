@@ -152,7 +152,9 @@ Choose your preferred AI provider:
 **Desensitization Level:**
 - **Standard** — Rule-based + NER model (balanced)
 - **Strict** — Triple-layer protection (maximum privacy)
-- **Off** — No desensitization (not recommended)
+- **Off** — High risk: text is sent as typed to the selected model, cloud models included. Asks for confirmation.
+
+The level applies to local and cloud models alike.
 
 **Data Retention:**
 - Options: 7 days / 30 days / 90 days / 1 year / Forever

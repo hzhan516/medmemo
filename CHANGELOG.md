@@ -36,7 +36,8 @@ Release candidates `rc.5` to `rc.13` are included in this entry.
 
 ### Security
 
-- Cloud requests are blocked when redaction fails at the standard level, and injected records and earlier turns are redacted too.
+- Requests are blocked when redaction fails at the standard level, and injected records and earlier turns are redacted too.
+- The de-identification level applies to local models as well as cloud models. `off` sends text as typed to any model; it is marked high-risk and asks for confirmation.
 - Fact extraction goes through redaction before reaching a cloud model.
 - Updates are refused without a matching checksum.
 

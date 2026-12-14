@@ -108,7 +108,9 @@ MedMemo 仅在**你配置后**才集成以下外部服务：
 | 阿里云 (通义千问) | 脱敏后的文本 | [alibabacloud.com](https://www.alibabacloud.com) |
 | GitHub Releases | 仅版本检测 | [github.com/privacy](https://github.com/privacy) |
 
-> **Ollama（本地模型）**：不向任何地方发送数据。所有运算在你的机器上完成。
+> 如果把脱敏级别设为**关闭**，上表中的服务商收到的是原文。
+>
+> **Ollama（本地模型）**：请求发往你配置的 Ollama 地址。使用云端模型或远程地址时，内容会离开本机。
 
 ---
 

@@ -108,7 +108,9 @@ MedMemo integrates with the following external services **only when you configur
 | Alibaba (Qwen) | Desensitized text | [alibabacloud.com](https://www.alibabacloud.com) |
 | GitHub Releases | Version check only | [github.com/privacy](https://github.com/privacy) |
 
-> **Ollama (local models)**: No data is sent anywhere. Everything runs on your machine.
+> If you set the desensitization level to **Off**, the providers above receive your text as typed.
+>
+> **Ollama (local models)**: Requests go to the Ollama address you configured. A cloud model or a remote address sends them off your machine.
 
 ---
 

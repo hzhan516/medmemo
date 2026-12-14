@@ -1,0 +1,46 @@
+import { AlertTriangle } from 'lucide-react'
+
+interface Props {
+  open: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}
+
+/** 关闭脱敏前的风险确认 */
+export function RawSendWarningDialog({ open, onCancel, onConfirm }: Props) {
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+      <div
+        className="w-full max-w-sm mx-4 rounded-xl border border-destructive/40 bg-background shadow-xl p-5 space-y-4"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="raw-send-title"
+      >
+        <h2 id="raw-send-title" className="flex items-center gap-2 text-base font-semibold text-destructive">
+          <AlertTriangle className="w-5 h-5 shrink-0" />
+          关闭脱敏（高危）
+        </h2>
+        <div className="space-y-2 text-sm text-foreground">
+          <p>关闭后，你输入的内容、历史对话和健康记忆会以原文发送给所选模型，包括云端服务商。</p>
+          <p>姓名、手机号、证件号等不会被遮盖，发出后无法撤回。标题生成、对话压缩和记忆提取同样发送原文。</p>
+        </div>
+        <div className="flex justify-end gap-2">
+          <button
+            onClick={onCancel}
+            className="px-4 py-2 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-accent transition-colors"
+          >
+            取消
+          </button>
+          <button
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-lg bg-destructive text-destructive-foreground text-sm font-medium hover:bg-destructive/90 transition-colors"
+          >
+            我了解风险，仍要关闭
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

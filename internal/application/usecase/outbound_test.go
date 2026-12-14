@@ -110,20 +110,28 @@ func TestStrict_BlocksWhenTheQuestionItselfCannotBeChecked(t *testing.T) {
 	assert.Empty(t, client.lastMessages)
 }
 
-func TestDesensitizationOff_BlocksRemoteButNotLocal(t *testing.T) {
-	client := &mockLLMClient{chatReply: "好的"}
-	orch := degradingOrchestrator(t, client)
-	req := strictRequest()
-	req.DesensitizationLevel = models.DesensitizationOff
+// The level alone decides; where the model runs does not.
+func TestDesensitizationLevel_AppliesToEveryModel(t *testing.T) {
+	providers := map[string]*models.ProviderConfig{
+		"cloud":    cloudProvider(),
+		"loopback": {ID: "p", Type: models.ProviderOllama, APIHost: "http://127.0.0.1:11434"},
+	}
+	for name, provider := range providers {
+		for level, sent := range map[models.DesensitizationLevel]string{
+			models.DesensitizationOff:      syntheticPhone,
+			models.DesensitizationStandard: "{{PHONE_1}}",
+		} {
+			client := &mockLLMClient{chatReply: "好的"}
+			orch := degradingOrchestrator(t, client)
+			orch.deidPipeline = phoneMasker{}
+			orch.providerStore = &mockProviderStore{provider: provider}
+			req := strictRequest()
+			req.DesensitizationLevel = level
 
-	_, err := orch.Execute(context.Background(), req)
-	require.ErrorIs(t, err, ErrDesensitizationOff)
-	assert.Empty(t, client.lastMessages)
+			_, err := orch.Execute(context.Background(), req)
 
-	orch.providerStore = &mockProviderStore{provider: &models.ProviderConfig{
-		ID: "p", Type: models.ProviderOllama, APIHost: "http://127.0.0.1:11434",
-	}}
-	_, err = orch.Execute(context.Background(), req)
-	require.NoError(t, err)
-	assert.Contains(t, client.lastMessages[len(client.lastMessages)-1].Content, syntheticPhone)
+			require.NoError(t, err, name)
+			assert.Contains(t, client.lastMessages[len(client.lastMessages)-1].Content, sent, "%s %s", name, level)
+		}
+	}
 }
