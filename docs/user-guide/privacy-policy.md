@@ -8,7 +8,7 @@
 
 ## Our Promise
 
-**Your health data never leaves your device unless you explicitly choose to use a cloud AI model — and even then, sensitive information is automatically removed first.**
+**Your health data never leaves your device unless you explicitly choose to use a cloud AI model — and even then, sensitive information is removed first, unless you set the desensitization level to Off.**
 
 MedMemo does not:
 - Collect usage analytics or telemetry

@@ -98,13 +98,13 @@
 
 ### Q19: Does MedMemo upload my conversations to the cloud?
 
-**A:** No. Conversations are stored locally in an encrypted database. Only the **desensitized** text is sent to AI providers, and sensitive information is replaced with placeholders before sending.
+**A:** No. Conversations are stored locally in an encrypted database. Only the **desensitized** text is sent to AI providers, and sensitive information is replaced with placeholders before sending. If you set the level to Off, the text is sent as typed.
 
 ### Q20: What is "desensitization"?
 
 **A:** It's an automatic process that replaces sensitive personal information (names, phone numbers, IDs, addresses) with placeholders like `<NAME_1>` or `<PHONE_1>` before sending to cloud AI. The original text is restored locally after receiving the response.
 
-> **Important:** Desensitization protects only the content sent to cloud AI providers. The chat interface and local data always remain the original text.
+> **Important:** Desensitization applies to the content sent to any model, local or cloud, unless the level is Off. The chat interface and local data always remain the original text.
 
 ### Q21: Can MedMemo staff read my conversations?
 

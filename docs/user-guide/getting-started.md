@@ -183,7 +183,7 @@ MedMemo can summarize older messages automatically or on demand to keep long con
 
 1. Configure a cloud provider in **Settings → Providers**.
 2. Open **Settings → Compression**, turn on **Use model for compression**, and select the cloud provider and model.
-3. Click **Test Connection**. MedMemo sends only de-identified placeholders to the cloud for summarization; sensitive values are restored locally.
+3. Click **Test Connection**. MedMemo de-identifies the text before summarization and restores the values locally; at level Off it is sent as typed.
 
 **Fallback behavior**
 

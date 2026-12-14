@@ -20,7 +20,7 @@
 | `MEDMEMO_MODEL_DIR` | 本地 ONNX / 嵌入模型目录 | `resources/models/distilbert-ner` | `/opt/medmemo/models` | config |
 | `MEDMEMO_UPDATE_CHECK` | 是否启用自动更新检查 | `true` | `false` | config |
 | `MEDMEMO_UPDATE_CHANNEL` | 自动更新使用的通道 | 由构建版本推导（异常兜底 `beta`） | `stable` | config |
-| `MEDMEMO_DESENSITIZATION_LEVEL` | 云端请求前的脱敏级别 | `standard` | `off` / `strict` | config |
+| `MEDMEMO_DESENSITIZATION_LEVEL` | 模型请求的脱敏级别（`off` 发送原文，且不经过界面确认） | `standard` | `off` / `strict` | config |
 | `MEDMEMO_DATA_RETENTION_DAYS` | 会话 / 记忆数据保留天数 | `30` | `90` | config |
 | `MEDMEMO_MODEL_DOWNLOAD_URL` | 可选模型的下载镜像源（文件经 SHA-256 校验） | `https://huggingface.co` | `https://mirror.example.com` | config |
 

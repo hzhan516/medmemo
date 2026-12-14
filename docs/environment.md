@@ -20,7 +20,7 @@ These variables override values in `config.yaml` / `config.json` (see [`docs/DEV
 | `MEDMEMO_MODEL_DIR` | Directory containing the bundled ONNX / embedding model | `resources/models/distilbert-ner` | `/opt/medmemo/models` | config |
 | `MEDMEMO_UPDATE_CHECK` | Enable automatic update checks | `true` | `false` | config |
 | `MEDMEMO_UPDATE_CHANNEL` | Update channel used by the auto-updater | derived from build (falls back to `beta`) | `stable` | config |
-| `MEDMEMO_DESENSITIZATION_LEVEL` | De-identification level before cloud requests | `standard` | `off` / `strict` | config |
+| `MEDMEMO_DESENSITIZATION_LEVEL` | De-identification level for model requests (`off` sends text as typed, without the UI warning) | `standard` | `off` / `strict` | config |
 | `MEDMEMO_DATA_RETENTION_DAYS` | Number of days to retain conversation / memory data | `30` | `90` | config |
 | `MEDMEMO_MODEL_DOWNLOAD_URL` | Mirror for optional model downloads (files are SHA-256 verified) | `https://huggingface.co` | `https://mirror.example.com` | config |
 

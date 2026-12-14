@@ -12,7 +12,7 @@ export function WelcomeStep({ onNext }: WelcomeStepProps) {
     {
       icon: Shield,
       title: '本地隐私优先',
-      desc: '健康数据原则上仅存储在本地设备，云端交互前经过本地脱敏处理。',
+      desc: '健康数据原则上仅存储在本地设备，发给模型前按脱敏级别在本地处理。',
     },
     {
       icon: MessageCircle,
