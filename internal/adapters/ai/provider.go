@@ -74,6 +74,13 @@ func (f *llmClientFactory) CreateClient(cfg *models.ProviderConfig) (port.LLMCli
 		// 地址留空时按声明类型选默认端点，否则本地类型会落到默认云端。
 		providerType = cfg.Type
 	}
+	// 声明为 Ollama 的回环地址一律用原生接口：只有它能回答模型实际在哪里推理。
+	// 按主机名子串推断会让 127.0.0.1 落到兼容接口上，绕过这次询问。
+	if cfg.Type == models.ProviderOllama && port.IsLoopbackEndpoint(cfg.APIHost) {
+		native := *cfg
+		native.APIHost = strings.TrimSuffix(strings.TrimRight(cfg.APIHost, "/"), "/v1")
+		return createOllamaClient(&native), nil
+	}
 	switch providerType {
 	case models.ProviderOllama:
 		return createOllamaClient(cfg), nil

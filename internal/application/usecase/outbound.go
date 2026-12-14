@@ -74,7 +74,7 @@ func resolveTarget(ctx context.Context, providers port.ProviderStore, factory po
 	if actual, ok := client.(interface{ Endpoint() string }); ok {
 		endpoint = actual.Endpoint()
 	}
-	local := isLocalTarget(&snapshot, endpoint) && runsHere(ctx, &snapshot, client)
+	local := isLocalTarget(&snapshot, endpoint) && runsHere(ctx, client)
 	if u, err := url.Parse(endpoint); !local && (err != nil || u.Hostname() == "") {
 		return nil, ErrUnknownDestination
 	}
@@ -96,12 +96,12 @@ func isLocalTarget(provider *models.ProviderConfig, endpoint string) bool {
 
 const localityTimeout = 5 * time.Second
 
-// runsHere 对 Ollama 追问一次推理位置；其他本机类型没有可问的接口。
-func runsHere(ctx context.Context, provider *models.ProviderConfig, client port.LLMClient) bool {
+// runsHere 适配器能回答就追问一次推理位置，不看声明类型；其他本机接口无从询问。
+func runsHere(ctx context.Context, client port.LLMClient) bool {
 	probe, ok := client.(interface {
 		ModelIsRemote(context.Context) (bool, error)
 	})
-	if provider.Type != models.ProviderOllama || !ok {
+	if !ok {
 		return true
 	}
 	ctx, cancel := context.WithTimeout(ctx, localityTimeout)

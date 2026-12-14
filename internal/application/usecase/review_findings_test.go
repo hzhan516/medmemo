@@ -78,3 +78,13 @@ func TestApproval_SurvivesHistoryRewrittenBeforeTheFirstSend(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, required.Preview, client.lastMessages)
 }
+
+// A provider declared "local" may still point at Ollama; what answers decides.
+func TestResolveTarget_AsksWheneverTheClientCanAnswer(t *testing.T) {
+	provider := &mockProviderStore{provider: &models.ProviderConfig{ID: "p", Type: models.ProviderLocal, APIHost: "http://localhost:11434", ModelID: "alias"}}
+
+	target, err := resolveTarget(context.Background(), provider, &mockLLMClientFactory{client: &probedClient{remote: true}}, "p")
+
+	require.NoError(t, err)
+	assert.False(t, target.local)
+}

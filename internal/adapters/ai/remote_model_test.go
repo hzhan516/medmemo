@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/hzhan516/medmemo/pkg/models"
 )
 
 // An Ollama alias of a cloud model keeps no "cloud" suffix; only Ollama itself knows.
@@ -34,5 +36,17 @@ func TestLocalAdapter_ModelIsRemote(t *testing.T) {
 		server.Close()
 		assert.Equal(t, c.remote, remote, name)
 		require.Equal(t, c.fails, err != nil, name)
+	}
+}
+
+// The real factory must hand out a client that can be asked, on every loopback spelling.
+func TestCreateClient_LoopbackOllamaCanBeAsked(t *testing.T) {
+	for _, host := range []string{"", "http://localhost:11434", "http://127.0.0.1:11434", "http://[::1]:11434", "http://127.0.0.1:9999/v1"} {
+		client, err := NewLLMClientFactory().CreateClient(&models.ProviderConfig{Type: models.ProviderOllama, APIHost: host, ModelID: "alias"})
+		require.NoError(t, err, host)
+
+		local, ok := client.(*LocalAdapter)
+		require.True(t, ok, host)
+		assert.NotContains(t, local.Endpoint(), "/v1", host)
 	}
 }
