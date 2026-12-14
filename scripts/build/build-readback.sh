@@ -20,6 +20,8 @@ readers=(
 )
 
 mkdir -p "$out"
+# go build runs inside each tag's source tree, so a relative path would end up there
+out="$(cd "$out" && pwd)"
 ldflags=""
 # the reader starts with an empty environment, so it cannot rely on MinGW DLLs from PATH
 [[ "$(go env GOOS)" == "windows" ]] && ldflags="-linkmode external -extldflags -static"

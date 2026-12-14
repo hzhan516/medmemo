@@ -166,7 +166,7 @@ jobs:
 
       - name: Install nfpm (Linux packaging)
         if: matrix.platform == 'linux'
-        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.48.0
 
       - name: Install macOS dependencies
         if: startsWith(matrix.platform, 'darwin')
