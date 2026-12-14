@@ -147,3 +147,32 @@ func TestMigrate_InterruptedUpgradeKeepsTheOriginalSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{original}, found)
 }
+
+// A snapshot left by a failed upgrade stops being current once the old data has moved on.
+func TestMigrate_DoesNotReuseASnapshotOlderThanTheData(t *testing.T) {
+	ctx := context.Background()
+	dir, _, conn := oldDatabase(t)
+	first, err := conn.snapshotBeforeUpgrade(ctx)
+	require.NoError(t, err)
+	_, err = conn.DB().Exec(`INSERT INTO conversations (id, title, model, created_at, updated_at) VALUES ('later', 't', 'm', 1, 1)`)
+	require.NoError(t, err)
+
+	second, err := conn.snapshotBeforeUpgrade(ctx)
+
+	require.NoError(t, err)
+	assert.NotEqual(t, first, second)
+	assert.True(t, strings.HasPrefix(second, filepath.Join(dir, "medmemo.db.v15-")))
+}
+
+func TestNewConnector_DoesNotStartAnEmptyDatabaseOverBackups(t *testing.T) {
+	dir, store, conn := oldDatabase(t)
+	_, err := conn.snapshotBeforeUpgrade(context.Background())
+	require.NoError(t, err)
+	require.NoError(t, conn.Close())
+	require.NoError(t, os.Remove(filepath.Join(dir, "medmemo.db")))
+
+	_, err = NewSQLCipherConnector(dir, store)
+
+	assert.ErrorIs(t, err, ErrDatabaseMissing)
+	assert.NoFileExists(t, filepath.Join(dir, "medmemo.db"))
+}

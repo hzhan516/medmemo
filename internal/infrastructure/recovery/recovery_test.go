@@ -289,3 +289,39 @@ func TestHelperVerifier_TrustsOnlyPinnedUnchangedReaders(t *testing.T) {
 	_, err = HelperVerifier{Dir: t.TempDir()}.Reader(10)
 	assert.ErrorIs(t, err, ErrNoReader, "nothing is downloaded")
 }
+
+// A client that ignores the lock writes after the copy was preserved: the swap must not happen.
+func TestConfirm_RefusesAWriteMadeWhilePreserving(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	plan, err := f.service.Prepare(ctx, f.snapshot)
+	require.NoError(t, err)
+	var current string
+	f.service.Now = func() time.Time {
+		write(t, f.dir, f.store, `UPDATE conversations SET title = 'late' WHERE id = 'after'`)
+		current = f.sum(t)
+		return time.Now()
+	}
+
+	err = f.service.Confirm(ctx, plan.Token)
+
+	assert.ErrorIs(t, err, ErrPlanStale)
+	assert.Equal(t, current, f.sum(t))
+	pending, err := f.service.Status(ctx)
+	require.NoError(t, err)
+	assert.False(t, pending.RolledBack)
+}
+
+func TestStatus_RemovesExpiredCopiesWhileStillRolledBack(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	plan, err := f.service.Prepare(ctx, f.snapshot)
+	require.NoError(t, err)
+	require.NoError(t, f.service.Confirm(ctx, plan.Token))
+	f.service.Now = func() time.Time { return plan.RetainUntil.Add(time.Second) }
+
+	_, err = f.service.Status(ctx)
+
+	require.NoError(t, err)
+	assert.Empty(t, f.preserved(t))
+}

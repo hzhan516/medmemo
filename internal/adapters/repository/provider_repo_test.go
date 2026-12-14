@@ -385,7 +385,7 @@ func TestGetOrCreateMasterKey_InvalidLength(t *testing.T) {
 	store := newMockSecretStore()
 	store.data[providerMasterKeyName] = []byte("short")
 
-	_, err := getOrCreateMasterKey(store)
+	_, err := getOrCreateMasterKey(store, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid length")
 }

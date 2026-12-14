@@ -43,6 +43,8 @@ The preserved copy is kept for the recycle-bin period in force at that moment (3
 
 After a rollback MedMemo stays in recovery until you either use the matching old version or choose to upgrade again.
 
+To get the preserved data back before its date: close every version of MedMemo, move `medmemo.db` elsewhere, copy `recovery/preserved-<time>.db` to `medmemo.db`, delete `recovery/rolled-back.json`, and start the current version. The counts shown before a rollback cover conversations, messages and memories. Knowledge documents, model providers and other records added after the snapshot are absent from the old database too.
+
 Limits:
 
 - Only snapshots taken from v1.1.3 or v1.1.10-rc.13 databases can be restored. Other versions, and copies made by older builds without a source record, are refused.

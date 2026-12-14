@@ -112,6 +112,9 @@ func (s *KeyringStore) Get(key string) ([]byte, error) {
 				s.setFallback(fs)
 				return value, nil
 			}
+			if !errors.Is(fallbackErr, ErrNotFound) {
+				return nil, fmt.Errorf("keyring has no %s and the file fallback cannot be read: %w", key, fallbackErr)
+			}
 			return nil, fmt.Errorf("%w for key %s: %w", ErrNotFound, key, err)
 		}
 

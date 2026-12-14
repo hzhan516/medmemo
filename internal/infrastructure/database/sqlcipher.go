@@ -77,6 +77,10 @@ func NewSQLCipherConnector(dataDir string, store secret.Store) (*SQLCipherConnec
 		return nil, fmt.Errorf("failed to get database key: %w", err)
 	}
 
+	if err := refuseEmptyOverBackups(dataDir, dbPath); err != nil {
+		return nil, err
+	}
+
 	// 检测是否需要明文迁移
 	needsMigrate, err := isPlaintextDB(dbPath)
 	if err != nil {
@@ -159,7 +163,7 @@ func (c *SQLCipherConnector) snapshotBeforeUpgrade(ctx context.Context) (string,
 		return "", nil
 	}
 	// 上次升级中断时已有的快照更接近原始状态，沿用而不是在半途的库上另做一份
-	pending, err := c.unfinishedSnapshot(ctx, latest)
+	pending, err := c.unfinishedSnapshot(ctx, version, latest)
 	if err != nil || pending != "" || version >= latest {
 		return pending, err
 	}
@@ -178,14 +182,25 @@ func (c *SQLCipherConnector) snapshotBeforeUpgrade(ctx context.Context) (string,
 	return target, nil
 }
 
-func (c *SQLCipherConnector) unfinishedSnapshot(ctx context.Context, latest int) (string, error) {
+// 版本没往前走而内容变了，说明之后旧版又写过数据（例如回退后继续使用），旧快照不能顶替。
+func (c *SQLCipherConnector) unfinishedSnapshot(ctx context.Context, version, latest int) (string, error) {
 	matches, err := filepath.Glob(c.path + ".v*.bak")
 	if err != nil {
 		return "", fmt.Errorf("failed to list backups: %w", err)
 	}
 	for _, path := range matches {
 		m, err := VerifySnapshot(ctx, path, filepath.Dir(c.path), c.key)
-		if err == nil && !m.Completed && m.TargetVersion == latest {
+		if err != nil || m.Completed || m.TargetVersion != latest {
+			continue
+		}
+		if version > m.SchemaVersion {
+			return path, nil
+		}
+		sum, err := FileSHA256(c.path)
+		if err != nil {
+			return "", fmt.Errorf("failed to hash database: %w", err)
+		}
+		if sum == m.SHA256 {
 			return path, nil
 		}
 	}
@@ -1006,4 +1021,23 @@ func applyMigration(ctx context.Context, db *sql.DB, m schemaMigration) error {
 // migrateSQLiteSchema 执行 SQLite/SQLCipher 共用的 schema 迁移。
 func migrateSQLiteSchema(ctx context.Context, db *sql.DB) error {
 	return applyMigrationsUpTo(ctx, db, math.MaxInt)
+}
+
+// ErrDatabaseMissing 表示数据库文件不见了但备份还在：建一个空库会被当成数据已恢复。
+var ErrDatabaseMissing = errors.New("database file is missing while backups of it exist")
+
+func refuseEmptyOverBackups(dataDir, dbPath string) error {
+	if _, err := os.Stat(dbPath); !errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	for _, pattern := range []string{dbPath + ".v*.bak", filepath.Join(dataDir, RecoveryDir, "preserved-*.db")} {
+		found, err := filepath.Glob(pattern)
+		if err != nil {
+			return fmt.Errorf("failed to look for backups: %w", err)
+		}
+		if len(found) > 0 {
+			return fmt.Errorf("%w: restore %s or move the backups away", ErrDatabaseMissing, filepath.Base(dbPath))
+		}
+	}
+	return nil
 }

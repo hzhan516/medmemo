@@ -75,6 +75,7 @@ export function RecoveryPage({ api }: Props) {
               回退前的数据保存在 {done.preserved_path}，保留到 {formatTime(done.retain_until)}。
             </p>
           )}
+          <p>找回办法：关闭所有版本的应用，用保全副本替换 medmemo.db，删除 recovery/rolled-back.json，再启动当前版本。</p>
           <p>请改用与该版本匹配的旧版应用（{done?.reader ?? '见版本说明'}），或主动选择重新升级。</p>
           <div className="flex gap-2">
             <Button size="sm" disabled={busy} onClick={() => run(() => api.QuitRecovery())}>
@@ -120,6 +121,7 @@ export function RecoveryPage({ api }: Props) {
                 回退后不再出现：{plan.lost_conversations} 个会话、{plan.lost_messages} 条消息、
                 {plan.lost_facts} 条记忆。不会自动合并。
               </p>
+              <p>快照之后新增的知识库文档、模型服务商和其他记录在旧库中同样不存在，可在保全副本中找回。</p>
               <p className="break-all">
                 当前数据会另存到 {plan.preserved_path}，保留到 {formatTime(plan.retain_until)}。
               </p>

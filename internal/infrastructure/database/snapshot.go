@@ -54,7 +54,7 @@ func WriteSnapshot(ctx context.Context, source, target string, key []byte, m Man
 	})
 }
 
-func writeSnapshot(ctx context.Context, dataDir, target string, key []byte, m Manifest, copyTo func(string) error) error {
+func writeSnapshot(ctx context.Context, dataDir, target string, key []byte, m Manifest, copyTo func(string) error) (err error) {
 	if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("snapshot target already exists or cannot be checked: %s", filepath.Base(target))
 	}
@@ -62,6 +62,12 @@ func writeSnapshot(ctx context.Context, dataDir, target string, key []byte, m Ma
 	if err := os.Remove(partial); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("failed to remove partial snapshot: %w", err)
 	}
+	// 失败时不留下半成品：磁盘写满时反复重试会越积越多
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, removeIfPresent(partial), removeIfPresent(target+manifestSuffix))
+		}
+	}()
 	if err := copyTo(partial); err != nil {
 		return fmt.Errorf("failed to copy database: %w", err)
 	}
@@ -73,10 +79,21 @@ func writeSnapshot(ctx context.Context, dataDir, target string, key []byte, m Ma
 	if m.SHA256, err = FileSHA256(partial); err != nil {
 		return fmt.Errorf("failed to hash snapshot: %w", err)
 	}
+	// 先写来源记录再改名：任何时刻都不会出现没有记录、永远清理不掉的副本
+	if err := writeManifest(target, key, m); err != nil {
+		return err
+	}
 	if err := os.Rename(partial, target); err != nil {
 		return fmt.Errorf("failed to finalize snapshot: %w", err)
 	}
-	return writeManifest(target, key, m)
+	return nil
+}
+
+func removeIfPresent(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("failed to remove %s: %w", filepath.Base(path), err)
+	}
+	return nil
 }
 
 // VerifySnapshot 确认副本属于本资料、来源记录未被改动、内容与记录一致且可完整读出。

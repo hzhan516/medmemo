@@ -122,12 +122,16 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		return status, err
 	}
 	status.Notice, status.RolledBack = notice, performed
-	if status.Preserved, err = filepath.Glob(s.path(database.RecoveryDir, "preserved-*.db")); err != nil {
-		return status, fmt.Errorf("failed to list preserved copies: %w", err)
-	}
 	key, err := database.LoadKey(s.Store)
 	if err != nil {
 		return status, err
+	}
+	// 回退状态下应用只开恢复窗口，到期副本要在这里清理
+	if err := database.PurgePreserved(s.DataDir, key, s.Now()); err != nil {
+		return status, err
+	}
+	if status.Preserved, err = filepath.Glob(s.path(database.RecoveryDir, "preserved-*.db")); err != nil {
+		return status, fmt.Errorf("failed to list preserved copies: %w", err)
 	}
 	matches, err := filepath.Glob(s.path(dbName + ".v*.bak"))
 	if err != nil {
@@ -339,11 +343,20 @@ func (s *Service) Confirm(ctx context.Context, token string) error {
 	if err := database.WriteFileAtomic(s.path(database.RecoveryDir, rolledBackFile), marker); err != nil {
 		return fmt.Errorf("could not record the rollback, nothing was changed: %w", err)
 	}
+	// 保全期间不认锁的旧客户端仍可能写入，切换前最后核对一次
+	if got, err := database.FileSHA256(current); err != nil || got != plan.currentSHA {
+		_, _, cleanupErr := s.resolveInterrupted()
+		return errors.Join(ErrPlanStale, err, cleanupErr)
+	}
 	if err := os.Rename(plan.staged, current); err != nil {
 		_, _, cleanupErr := s.resolveInterrupted()
 		return errors.Join(fmt.Errorf("could not replace the database, nothing was changed: %w", err), cleanupErr)
 	}
-	return errors.Join(database.SyncDir(s.DataDir), s.removeStaging())
+	// 已经替换完成，收尾失败不能再报成“回退失败”；残留的暂存目录下次进入时清理
+	if err := errors.Join(database.SyncDir(s.DataDir), s.removeStaging()); err != nil {
+		fmt.Printf("[recovery] cleanup after the swap failed: %v\n", err)
+	}
+	return nil
 }
 
 func (s *Service) unchanged(ctx context.Context, plan *pendingPlan, current string) error {
