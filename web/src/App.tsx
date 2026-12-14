@@ -364,7 +364,8 @@ function App() {
         />
       )}
 
-      {!disclaimerRequired && <RawSendReconfirm />}
+      {/* 原生模态框：免责声明弹层没有焦点约束，须由它挡住背后的输入框 */}
+      <RawSendReconfirm />
 
       <UpdateModal
         info={updateInfo}

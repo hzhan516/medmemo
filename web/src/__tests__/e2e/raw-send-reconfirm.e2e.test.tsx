@@ -71,4 +71,14 @@ describe('E2E: 老用户补充确认关闭脱敏', () => {
 
     expect(modal).toHaveBeenCalled()
   })
+
+  it('重新同意免责声明期间同样先拦下', async () => {
+    setMockHandlers({
+      GetDesensitizationLevel: async () => 'off',
+      GetDisclaimerStatus: async () => ({ required: true, text: '条款', version: 'v1.1' }),
+    })
+    tlRender(<App />)
+
+    expect(await screen.findByRole('button', { name: '改用标准脱敏' })).toBeInTheDocument()
+  })
 })
