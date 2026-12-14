@@ -77,7 +77,6 @@ MedMemo **不会**将以下数据上传到任何服务器：
 
 项目使用以下工具进行依赖安全监控：
 
-- **Dependabot**：自动检测 Go Modules 和 npm 依赖中的已知漏洞
 - **govulncheck**：Go 官方漏洞扫描工具
 - **npm audit**：Node.js 依赖安全审计
 

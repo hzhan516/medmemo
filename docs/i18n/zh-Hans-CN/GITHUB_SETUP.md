@@ -87,8 +87,7 @@ Restrict pushes that create files larger than 100MB
 ### Dependabot
 
 - 开启 Dependabot alerts。
-- 开启 Dependabot security updates。
-- 保持 `.github/dependabot.yml` 生效，用于自动提交依赖更新 PR。
+- 保持 Dependabot security updates 关闭；本仓库不使用 Dependabot 更新 PR。
 
 ### Secret Scanning
 

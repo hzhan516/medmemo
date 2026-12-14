@@ -78,7 +78,6 @@ threshold rationale.
 
 The project uses the following tools for dependency security monitoring:
 
-- **Dependabot**: Automatically detects known vulnerabilities in Go Modules and npm dependencies.
 - **govulncheck**: Official Go vulnerability scanning tool.
 - **npm audit**: Node.js dependency security audit.
 

@@ -87,8 +87,7 @@ Do not make `Cross Platform Build` a required status check while that job is con
 ### Dependabot
 
 - Enable Dependabot alerts.
-- Enable Dependabot security updates.
-- Keep `.github/dependabot.yml` active for automated update PRs.
+- Leave Dependabot security updates off; this repository does not use Dependabot update pull requests.
 
 ### Secret Scanning
 
