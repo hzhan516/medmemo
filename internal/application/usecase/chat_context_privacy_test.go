@@ -48,6 +48,7 @@ func preparedWithContext(t *testing.T, provider *models.ProviderConfig, deid Dei
 	repo := oneDocumentRepo{title: "笔记"}
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
 		ProviderStore: &mockProviderStore{provider: provider},
+		LLMFactory:    &mockLLMClientFactory{client: &mockLLMClient{}},
 		DeidPipeline:  deid,
 		MemoryRetriever: &mockMemoryQuerier{memories: []*entity.HealthMemory{
 			{Content: "虚构档案 紧急联系人 " + syntheticPhone},
@@ -64,7 +65,6 @@ func preparedWithContext(t *testing.T, provider *models.ProviderConfig, deid Dei
 	for _, m := range prepared.Messages {
 		all.WriteString(m.Content + "\n")
 	}
-	assert.NotContains(t, prepared.Deid.Placeholder, "leak", "context placeholders must not be restorable")
 	return all.String()
 }
 
@@ -80,15 +80,26 @@ func TestPreparePrompt_DeidentifiesInjectedContextForCloud(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(outbound, "虚构档案"), "memory and knowledge stay usable")
 }
 
-func TestPreparePrompt_DropsContextThatCannotBeDeidentified(t *testing.T) {
-	outbound := preparedWithContext(t, cloudProvider(), phoneMasker{failOnContext: true})
+func TestPreparePrompt_StandardBlocksWhenInjectedContextCannotBeChecked(t *testing.T) {
+	orch := NewChatOrchestrator(ChatOrchestratorDeps{
+		ProviderStore:   &mockProviderStore{provider: cloudProvider()},
+		LLMFactory:      &mockLLMClientFactory{client: &mockLLMClient{}},
+		DeidPipeline:    phoneMasker{failOnContext: true},
+		MemoryRetriever: &mockMemoryQuerier{memories: []*entity.HealthMemory{{Content: "虚构档案"}}},
+	})
 
-	require.Contains(t, outbound, "联系电话是多少")
-	assert.NotContains(t, outbound, "虚构档案")
+	prepared := orch.PreparePrompt(context.Background(), ChatRequest{
+		Messages:             []models.Message{{Role: models.RoleUser, Content: "联系电话是多少"}},
+		ProviderID:           "p",
+		DesensitizationLevel: models.DesensitizationStandard,
+	})
+
+	require.ErrorIs(t, prepared.Err, ErrRedactionBlocked)
+	assert.Empty(t, prepared.Messages)
 }
 
 func TestPreparePrompt_KeepsContextVerbatimForLocalModels(t *testing.T) {
-	outbound := preparedWithContext(t, &models.ProviderConfig{ID: "p", Type: models.ProviderOllama}, phoneMasker{})
+	outbound := preparedWithContext(t, &models.ProviderConfig{ID: "p", Type: models.ProviderOllama, APIHost: "http://127.0.0.1:11434"}, phoneMasker{})
 
 	assert.Contains(t, outbound, syntheticPhone)
 }
@@ -105,6 +116,7 @@ func TestConfidence_RenamingAUserDocumentDoesNotRaiseSourceTrust(t *testing.T) {
 func TestPreparePrompt_DeidentifiesEarlierTurnsForCloud(t *testing.T) {
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
 		ProviderStore: &mockProviderStore{provider: cloudProvider()},
+		LLMFactory:    &mockLLMClientFactory{client: &mockLLMClient{}},
 		DeidPipeline:  phoneMasker{},
 	})
 

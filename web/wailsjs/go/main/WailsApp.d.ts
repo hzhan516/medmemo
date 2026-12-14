@@ -16,6 +16,8 @@ export function BuildCLIProvider(arg1:string,arg2:string):Promise<models.Provide
 
 export function CancelOAuthDeviceFlow(arg1:string):Promise<void>;
 
+export function CancelSendApproval(arg1:string):Promise<void>;
+
 export function CheckEmergency(arg1:string):Promise<main.EmergencyResult>;
 
 export function CheckProviderHealth(arg1:string):Promise<main.HealthResultResponse>;
@@ -57,8 +59,6 @@ export function EnableAutoRefresh(arg1:string):Promise<void>;
 export function EnsureOllamaAndSmolLM2():Promise<main.OllamaDetectResult>;
 
 export function EstimateContextUsage(arg1:main.EstimateContextUsageRequest):Promise<main.ContextUsageResponse>;
-
-export function GenerateTitle(arg1:string,arg2:string):Promise<void>;
 
 export function GetCompressionSettings():Promise<main.CompressionSettings>;
 

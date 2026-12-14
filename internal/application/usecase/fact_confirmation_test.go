@@ -39,7 +39,7 @@ func newConfirmationFixture(t *testing.T) confirmationFixture {
 	retriever := &mockMemoryQuerier{memories: []*entity.HealthMemory{{
 		ID: models.MemoryID(fact.FactID), Content: "用户 体重是 110公斤", CreatedAt: fact.CreatedAt,
 	}}}
-	orch := newTestOrchestrator(llm, newTestComplianceChecker(t, mustEmptyRulesPath(t)), nil, retriever, repo)
+	orch := newTestOrchestrator(llm, newTestComplianceChecker(t, mustEmptyRulesPath(t)), phoneMasker{}, retriever, repo)
 	return confirmationFixture{orch: orch, llm: llm, repo: repo, fact: fact}
 }
 
@@ -60,6 +60,7 @@ func (f confirmationFixture) resolve(t *testing.T, conv string, choice FactChoic
 func (f confirmationFixture) prompt(conv, query string) string {
 	prepared := f.orch.PreparePrompt(context.Background(), ChatRequest{
 		ConversationID: models.ConversationID(conv),
+		ProviderID:     "p",
 		Messages: []models.Message{
 			{Role: models.RoleUser, Content: "我体重110公斤"},
 			{Role: models.RoleAssistant, Content: "已记录 110公斤"},
@@ -179,10 +180,10 @@ func TestSupersededValuesNeverReachTheModel(t *testing.T) {
 			memories = append(memories, &entity.HealthMemory{ID: models.MemoryID(f.FactID), Content: "用户 体重是 " + f.Object, CreatedAt: f.CreatedAt})
 		}
 		repo := &mockFactRepository{facts: map[string]*entity.ExtractedFact{newer.FactID: newer, older.FactID: older}}
-		orch := newTestOrchestrator(&mockLLMClient{}, newTestComplianceChecker(t, mustEmptyRulesPath(t)), nil, &mockMemoryQuerier{memories: memories}, repo)
+		orch := newTestOrchestrator(&mockLLMClient{}, newTestComplianceChecker(t, mustEmptyRulesPath(t)), phoneMasker{}, &mockMemoryQuerier{memories: memories}, repo)
 		require.NoError(t, orch.ResolveFact(context.Background(), FactResolution{ConversationID: "c1", FactID: newer.FactID, Choice: choice}))
 
-		prepared := orch.PreparePrompt(context.Background(), ChatRequest{ConversationID: "c1", Messages: []models.Message{
+		prepared := orch.PreparePrompt(context.Background(), ChatRequest{ConversationID: "c1", ProviderID: "p", Messages: []models.Message{
 			{Role: models.RoleUser, Content: "我之前说过 102公斤"},
 			{Role: models.RoleUser, Content: "按现在的体重安排运动"},
 		}})

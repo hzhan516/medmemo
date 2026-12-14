@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -259,7 +261,6 @@ func (c *ChatOrchestrator) usableMemories(ctx context.Context, conversation mode
 
 // ScrubSkipped 从出站消息中移除本次跳过的值，避免经历史、摘要或知识片段重新引入。
 // 当前这条用户输入保持原样。
-// ponytail: 按原文匹配，改写过单位或措辞的值无法识别。
 func (c *ChatOrchestrator) ScrubSkipped(conversation models.ConversationID, messages []models.Message) []models.Message {
 	values := c.confirmations.skippedValues(conversation)
 	if len(values) == 0 {
@@ -273,10 +274,38 @@ func (c *ChatOrchestrator) ScrubSkipped(conversation models.ConversationID, mess
 			continue
 		}
 		for _, value := range values {
-			out[i].Content = strings.ReplaceAll(out[i].Content, value, skippedValueMarker)
+			out[i].Content = maskSkipped(out[i].Content, value)
 		}
 	}
 	return out
+}
+
+// ScrubSkippedText 处理单段历史或衍生文本，其中没有“当前输入”可豁免。
+func (c *ChatOrchestrator) ScrubSkippedText(conversation models.ConversationID, text string) string {
+	marked := c.ScrubSkipped(conversation, []models.Message{{Role: models.RoleSystem, Content: text}})
+	return marked[0].Content
+}
+
+var weightValue = regexp.MustCompile(`(?i)^\s*(\d+(?:\.\d+)?)\s*(kg|公斤|千克)\s*$`)
+
+// maskSkipped 清除跳过的值。体重另按等价写法匹配：单位换写、换算成斤、以及“体重”后的裸数字。
+// ponytail: 只覆盖体重；中文数字和其他指标的改写仍按原文匹配。
+func maskSkipped(text, value string) string {
+	match := weightValue.FindStringSubmatch(value)
+	if match == nil {
+		return strings.ReplaceAll(text, value, skippedValueMarker)
+	}
+	kilograms, err := strconv.ParseFloat(match[1], 64)
+	if err != nil {
+		return strings.ReplaceAll(text, value, skippedValueMarker)
+	}
+	number := regexp.QuoteMeta(match[1])
+	jin := regexp.QuoteMeta(strconv.FormatFloat(kilograms*2, 'f', -1, 64))
+	// 前缀组排除更长数字的尾部，例如 165。
+	text = regexp.MustCompile(`(?i)(^|[^\d.])(?:`+number+`\s*(?:kg|公斤|千克)|`+jin+`\s*斤)`).
+		ReplaceAllString(text, "${1}"+skippedValueMarker)
+	return regexp.MustCompile(`((?:体重|(?i:weight))[^\d。\n，,]{0,6})`+number+`($|[\s，,。；;、）)])`).
+		ReplaceAllString(text, "${1}"+skippedValueMarker+"${2}")
 }
 
 // annotated 在记忆上标明测量日期与本次确认，避免模型把估计当作新测量。

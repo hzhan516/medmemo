@@ -45,9 +45,10 @@ func TestResolveCitations(t *testing.T) {
 }
 
 func TestPreparePrompt_NumbersSourcesAndKeepsLocalText(t *testing.T) {
-	for _, level := range []*models.ProviderConfig{cloudProvider(), {ID: "p", Type: models.ProviderOllama}} {
+	for _, level := range []*models.ProviderConfig{cloudProvider(), {ID: "p", Type: models.ProviderOllama, APIHost: "http://127.0.0.1:11434"}} {
 		repo := oneDocumentRepo{title: "笔记"}
 		orch := NewChatOrchestrator(ChatOrchestratorDeps{
+			LLMFactory:      &mockLLMClientFactory{client: &mockLLMClient{}},
 			ProviderStore:   &mockProviderStore{provider: level},
 			DeidPipeline:    phoneMasker{},
 			MemoryRetriever: &mockMemoryQuerier{memories: []*entity.HealthMemory{{ID: "mem_1", Content: "虚构档案 紧急联系人 " + syntheticPhone}}},
@@ -82,6 +83,7 @@ func TestPreparePrompt_NumbersSourcesAndKeepsLocalText(t *testing.T) {
 func TestPreparePrompt_DoesNotOfferWhatItCannotSend(t *testing.T) {
 	repo := oneDocumentRepo{title: "笔记"}
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
+		LLMFactory:      &mockLLMClientFactory{client: &mockLLMClient{}},
 		ProviderStore:   &mockProviderStore{provider: cloudProvider()},
 		DeidPipeline:    phoneMasker{failOnContext: true},
 		KnowledgeSearch: NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), nil, nil, DefaultRetrievalWeights()),

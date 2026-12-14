@@ -7,8 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"github.com/hzhan516/medmemo/internal/application/usecase"
 	"github.com/hzhan516/medmemo/internal/infrastructure/config"
 	"github.com/hzhan516/medmemo/pkg/models"
@@ -243,12 +241,13 @@ func (a *WailsApp) CompressSession(req CompressSessionRequest) error {
 		cfg.RecentCount = req.RecentCount
 	}
 
+	cfg.Scrub = a.skippedScrubber(models.ConversationID(req.ConversationID))
 	_, err := a.compressionService.Compress(ctx, models.ConversationID(req.ConversationID), providerID, modelID, cfg)
 	if err != nil {
 		return fmt.Errorf("failed to compress session: %w", err)
 	}
 
-	runtime.EventsEmit(a.ctx, "context:usage_refresh", map[string]any{
+	a.safeEventsEmit("context:usage_refresh", map[string]any{
 		"conversation_id": req.ConversationID,
 	})
 	return nil
@@ -282,4 +281,12 @@ func (a *WailsApp) TestCompressionModel(providerID, modelID string) (bool, error
 		return false, fmt.Errorf("failed to check availability: %w", err)
 	}
 	return available, nil
+}
+
+// skippedScrubber 返回移除本次咨询中已跳过记录值的函数。
+func (a *WailsApp) skippedScrubber(id models.ConversationID) func(string) string {
+	if a.chatOrchestrator == nil {
+		return nil
+	}
+	return func(text string) string { return a.chatOrchestrator.ScrubSkippedText(id, text) }
 }

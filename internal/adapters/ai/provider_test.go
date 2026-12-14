@@ -8,39 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestProviderFactory_Ollama(t *testing.T) {
-	cfg := &models.AppConfig{
-		ProviderType: models.ProviderOllama,
-	}
-	client := ProviderFactory(cfg)
-	assert.NotNil(t, client)
-}
-
-func TestProviderFactory_Local(t *testing.T) {
-	cfg := &models.AppConfig{
-		ProviderType: models.ProviderLocal,
-	}
-	client := ProviderFactory(cfg)
-	assert.NotNil(t, client)
-}
-
-func TestProviderFactory_Cloud(t *testing.T) {
-	cfg := &models.AppConfig{
-		ProviderType: models.ProviderKimi,
-	}
-	client := ProviderFactory(cfg)
-	assert.NotNil(t, client)
-}
-
-func TestProviderFactory_Cloud_WithEndpoint(t *testing.T) {
-	cfg := &models.AppConfig{
-		ProviderType: models.ProviderOpenAI,
-		APIEndpoint:  "https://custom.api.com",
-	}
-	client := ProviderFactory(cfg)
-	assert.NotNil(t, client)
-}
-
 func TestNewLLMClientFactory(t *testing.T) {
 	factory := NewLLMClientFactory()
 	assert.NotNil(t, factory)

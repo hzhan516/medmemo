@@ -38,19 +38,14 @@ func TestDeidentifyPipeline_L1Only(t *testing.T) {
 	assert.NotContains(t, result.SafeText, "110101199001011234")
 }
 
-// TestL2NERStage_Process_NoNER 验证 NER 不可用时降级透传。
+// TestL2NERStage_Process_NoNER 验证 NER 不可用时报错，不得当作检测通过。
 func TestL2NERStage_Process_NoNER(t *testing.T) {
 	t.Parallel()
 	stage := NewL2NERStage(&mockNERDetector{available: false}, &mockNERDetector{available: false})
-	ctx := context.Background()
 
-	input := Input{
-		Text:     "张三住北京",
-		Metadata: map[string]any{"original_text": "张三住北京"},
-	}
-	output, err := stage.Process(ctx, input)
-	require.NoError(t, err)
-	assert.Equal(t, "张三住北京", output.Text)
+	_, err := stage.Process(context.Background(), Input{Text: "张三住北京", Metadata: map[string]any{}})
+
+	require.ErrorIs(t, err, ErrNERUnavailable)
 }
 
 // TestL2NERStage_Process_EmptyNER 验证 NER 返回空实体时透传。
@@ -208,20 +203,14 @@ func TestL2NERStage_Process_EndToEnd(t *testing.T) {
 	assert.Len(t, l2Entities, 2)
 }
 
-// TestL2NERStage_Process_NERError 验证 NER 推理失败时降级透传。
+// TestL2NERStage_Process_NERError 验证推理失败时报错。
 func TestL2NERStage_Process_NERError(t *testing.T) {
 	t.Parallel()
 	stage := NewL2NERStage(&mockNERDetector{available: true, err: assert.AnError}, &mockNERDetector{available: true, err: assert.AnError})
-	ctx := context.Background()
 
-	input := Input{
-		Text:     "张三住北京",
-		Metadata: map[string]any{"original_text": "张三住北京"},
-	}
-	output, err := stage.Process(ctx, input)
-	// 降级：出错时透传，不返回 error
-	require.NoError(t, err)
-	assert.Equal(t, "张三住北京", output.Text)
+	_, err := stage.Process(context.Background(), Input{Text: "张三住北京", Metadata: map[string]any{}})
+
+	require.ErrorIs(t, err, assert.AnError)
 }
 
 // TestFilterOverlappingEntities 验证重叠过滤逻辑。
@@ -378,7 +367,7 @@ func TestDeidentifyPipeline_LocalRestoreIncludesP2(t *testing.T) {
 // 只进入 LocalRestore，不会进入 Placeholder。
 func TestDeidentifyPipeline_StrictP3GoesToLocalRestoreOnly(t *testing.T) {
 	t.Parallel()
-	p := NewDefaultDeidentifyPipeline(NewL1RuleStage(), NewL2NERStage(&mockNERDetector{available: false}, &mockNERDetector{available: false}), NewL1ExtendedRuleStage())
+	p := NewDefaultDeidentifyPipeline(NewL1RuleStage(), NewL2NERStage(&mockNERDetector{available: true}, &mockNERDetector{available: true}), NewL1ExtendedRuleStage())
 	ctx := context.Background()
 
 	const original = "住址：北京市朝阳区建国路88号"

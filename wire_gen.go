@@ -103,8 +103,6 @@ func InitializeApp() (*App, func(), error) {
 	messageRepoSQLite := repository.NewMessageRepoSQLite(sqlCipherConnector)
 	disclaimerRepoSQLite := repository.NewDisclaimerRepoSQLite(sqlCipherConnector)
 	healthEngine := healthcheck.NewHealthEngine(providerRepoSQLite)
-	llmClient := ai.ProviderFactory(appConfig)
-	titleGenerator := usecase.NewTitleGenerator(llmClient)
 	client := updater.NewDefaultHTTPClient()
 	gitHubUpdater := updater.NewGitHubUpdater(client)
 	installerAdapter := updater.NewInstallerAdapter()
@@ -124,7 +122,7 @@ func InitializeApp() (*App, func(), error) {
 	hfTokenCounter := ai.NewHFTokenCounter()
 	contextEstimator := usecase.NewContextEstimator(hfTokenCounter, contextLengthResolver)
 	compressionService := usecase.NewCompressionService(contextEstimator, llmClientFactory, providerRepoSQLite, messageRepoSQLite, deidentifyPipeline)
-	wailsApp := NewWailsApp(chatOrchestrator, memoryRetriever, appConfig, conversationRepoSQLite, messageRepoSQLite, disclaimerRepoSQLite, providerRepoSQLite, healthEngine, titleGenerator, service, keyringStore, tokenRefreshService, oAuthDeviceFlowService, factRepoSQLite, auditLogRepoSQLite, dialogueRepoSQLite, embeddingServiceAdapter, embeddingRepoSQLite, embeddingMigrator, migrationState, accuracyService, knowledgeRepoSQLite, knowledgeImporter, knowledgeMaintenance, contextLengthResolver, contextEstimator, compressionService, factRepoSQLite, factRepoSQLite)
+	wailsApp := NewWailsApp(chatOrchestrator, memoryRetriever, appConfig, conversationRepoSQLite, messageRepoSQLite, disclaimerRepoSQLite, providerRepoSQLite, healthEngine, service, keyringStore, tokenRefreshService, oAuthDeviceFlowService, factRepoSQLite, auditLogRepoSQLite, dialogueRepoSQLite, embeddingServiceAdapter, embeddingRepoSQLite, embeddingMigrator, migrationState, accuracyService, knowledgeRepoSQLite, knowledgeImporter, knowledgeMaintenance, contextLengthResolver, contextEstimator, compressionService, factRepoSQLite, factRepoSQLite)
 	app, cleanup, err := NewApp(wailsApp, sqlCipherConnector, deidentifyPipeline, healthEngine, engine)
 	if err != nil {
 		return nil, nil, err

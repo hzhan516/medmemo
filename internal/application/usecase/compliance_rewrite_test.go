@@ -19,7 +19,7 @@ func TestChat_ShowsTheRewrittenWording(t *testing.T) {
 	model := &mockLLMClient{chatReply: "根据描述，你患有高血压。", streamChunks: []string{"根据描述，你患有", "高血压。"}}
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
 		LLMFactory:     &mockLLMClientFactory{client: model},
-		ProviderStore:  &mockProviderStore{provider: &models.ProviderConfig{ID: "p", Type: models.ProviderOllama}},
+		ProviderStore:  &mockProviderStore{provider: &models.ProviderConfig{ID: "p", Type: models.ProviderOllama, APIHost: "http://127.0.0.1:11434"}},
 		Compliance:     compliance,
 		IntentResolver: NewIntentResolver(NewQueryExpansionService()),
 		LocalAnswer:    NewLocalAnswerService(NewLocalAnswerConfig()),

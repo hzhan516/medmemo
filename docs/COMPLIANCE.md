@@ -69,8 +69,8 @@ The de-identification strength is user-configurable and applied only to cloud re
 
 At both `standard` and `strict`, everything else that leaves the device with the request (earlier turns,
 system context, approved memory facts and knowledge snippets) also goes through the pipeline, and its
-placeholders are replaced by an irreversible marker. Injected memory or knowledge that cannot be
-de-identified is dropped; an earlier turn falls back to L1-only masking.
+placeholders are replaced by an irreversible marker. The check runs once over the final assembled prompt.
+A detector that is unavailable or fails counts as a failure, never as "nothing found".
 
 **Allergy records.** While memory is on, every approved allergy record accompanies each chat request,
 whatever the question, because missing one is a safety risk. Sensitive records are still withheld.
@@ -87,12 +87,25 @@ The trade-off is reduced precision and possible over-masking. Because L2/strict 
 slightly reduced. This trade-off is acceptable for strict-mode users, who opt into stronger privacy at
 the cost of some prompt detail.
 
-**Strict fail-closed.** If de-identification fails for a message under strict mode, the system never
-sends the raw text. It degrades to L1-only de-identification (or fully masks the message if L1 also
-fails) and requires explicit user confirmation before sending the degraded content.
+**Standard fail-closed.** If any part of the outbound prompt cannot be checked, the send is blocked and
+nothing leaves the device.
 
-**Standard fail-closed.** If de-identification of the current message fails under standard mode for a
-cloud provider, the send is blocked with an error and nothing leaves the device.
+**Strict degraded send.** Strict mode may drop whole messages it cannot check (history or injected
+context), never the current question, and never sends a partially masked substitute. It then shows the
+actual destination, what was removed and the exact content, and sends only after you choose to send that
+one time. The approval is held by the backend, expires after five minutes, can be used once, is not
+retried, and is void after any edit, stop, deletion, or change of model, destination, level, memory or
+knowledge. If the current question cannot be checked, the send is blocked.
+
+**Level `off`.** `off` applies to on-device models only. A request to a remote model is blocked; choose
+`standard` or `strict` and send again. The setting is not changed for you.
+
+**Background requests.** Compression summaries and fact extraction each run their own check with
+the same rules. They never degrade, ask, reuse a chat approval or switch models; if the content cannot be
+checked they are skipped.
+
+**Transport gate.** The model adapters refuse to send content to a non-loopback address unless the exact
+final messages were cleared for that address, and they do not follow redirects.
 
 ### Stored Health Facts: Confirm Before Use
 
@@ -104,12 +117,15 @@ kept), enter a new value (saved as a new record), or do not use it this time (re
 outbound entry point). A choice lasts for the current conversation, at most 24 hours (2 hours for acute
 symptoms), and is not persisted. Emergency input is never held back by this step.
 
-Limits: dependency on a record is detected by keywords, and a skipped value is removed by exact text
-match, so a reworded value or unit is not recognised.
+Limits: dependency on a record is detected by keywords. A skipped weight is also matched in other units
+(kg, 公斤, 千克, 斤) and as a bare number after 体重; other skipped values are removed by exact text match,
+so a reworded value is not recognised.
 
 ### Local / Loopback Skip Assumption (Security Caveat)
 
-Local providers (Ollama / llama.cpp) and loopback endpoints (`localhost`, `127.0.0.1`, `::1`) skip
+A model counts as on-device only when the provider type is Ollama or local, its address is a loopback
+literal or `localhost`, and the model name does not mark a cloud-hosted model (`-cloud`, `:cloud`). Such
+requests skip
 outbound de-identification because data is assumed to **stay on the device**. This assumption breaks if
 a process listening on a loopback address acts as a **proxy that forwards requests to a cloud service**:
 in that case raw, un-de-identified text would leave the device. Treat a localhost proxy that forwards to
@@ -142,7 +158,8 @@ policy.
 
 ### Fail-closed on de-identification failure
 
-If the cloud de-identification pipeline fails for fact extraction, the operation aborts immediately:
+If the cloud de-identification pipeline fails for fact extraction, or the level is `off`, the operation
+aborts immediately and is not retried:
 
 - The LLM is **not** called.
 - No degraded or partially-masked text leaves the device.
@@ -152,7 +169,7 @@ This prevents a failure mode where low-confidence NER entities could leak throug
 
 ### Local provider behavior
 
-Local providers (Ollama / llama.cpp) skip outbound de-identification, so the fact-extraction path also
+On-device models (as defined above) skip outbound de-identification, so the fact-extraction path also
 skips masking. `IsSensitive` is still evaluated after extraction, so any PII that appears in extracted
 facts is flagged before persistence.
 

@@ -27,7 +27,7 @@ const levels: { value: DesensitizationLevel; label: string; desc: string; icon: 
   {
     value: 'off',
     label: '关闭',
-    desc: '不进行脱敏处理，数据以明文传输。请确认您了解相关风险',
+    desc: '仅适用于本机模型；发往远程模型的内容会被拦截',
     icon: ShieldOff,
   },
 ]

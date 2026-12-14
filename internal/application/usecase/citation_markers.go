@@ -88,20 +88,14 @@ func memoryCitation(marker int, m *entity.HealthMemory, local string) entity.Kno
 	}
 }
 
-func keepText(text string) (string, bool) { return text, true }
-
-// injectKnowledge 接着记忆的编号注入资料片段；无法出网的片段不编号、不可引用。
-func injectKnowledge(msgs []models.Message, found knowledgeRecall, offered []entity.KnowledgeCitation, redact redactFunc) ([]models.Message, []entity.KnowledgeCitation) {
+// injectKnowledge 接着记忆的编号注入资料片段。
+func injectKnowledge(msgs []models.Message, found knowledgeRecall, offered []entity.KnowledgeCitation) ([]models.Message, []entity.KnowledgeCitation) {
 	var lines []string
 	for i, snippet := range found.snippets {
-		text, ok := redact(snippet)
-		if !ok {
-			continue
-		}
 		source := found.citations[i]
 		source.Marker = len(offered) + 1
 		offered = append(offered, source)
-		lines = append(lines, fmt.Sprintf("[%d] %s", source.Marker, text))
+		lines = append(lines, fmt.Sprintf("[%d] %s", source.Marker, snippet))
 	}
 	if len(lines) == 0 {
 		return msgs, offered

@@ -24,6 +24,7 @@ type ResolveFactRequest struct {
 
 // ResolveFactConfirmation 记录"仍大致如此 / 更新数据 / 本次不用 / 撤回"。
 func (a *WailsApp) ResolveFactConfirmation(req ResolveFactRequest) error {
+	defer a.voidApprovals()
 	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
 	defer cancel()
 

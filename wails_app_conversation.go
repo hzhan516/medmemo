@@ -170,6 +170,7 @@ func (a *WailsApp) SetDataRetentionDays(days int) error {
 // SetDesensitizationLevel 设置脱敏级别并持久化到配置文件。
 // 仅接受标准小写值 standard / strict / off；非法值将返回错误，不会写入配置。
 func (a *WailsApp) SetDesensitizationLevel(level string) error {
+	defer a.voidApprovals()
 	lvl, ok := models.CanonicalizeDesensitizationLevel(level)
 	if !ok {
 		return fmt.Errorf("invalid desensitization level: %s (must be standard, strict, or off)", level)
@@ -195,6 +196,7 @@ func (a *WailsApp) DeleteConversation(convID string) error {
 	if a.convRepo == nil {
 		return fmt.Errorf("conversation repository not initialized")
 	}
+	a.CancelSendApproval(convID)
 	if err := a.convRepo.Delete(ctx, models.ConversationID(convID)); err != nil {
 		return fmt.Errorf("failed to delete conversation %s: %w", convID, err)
 	}
@@ -223,6 +225,7 @@ func (a *WailsApp) HardDeleteConversation(convID string) error {
 	if a.convRepo == nil {
 		return fmt.Errorf("conversation repository not initialized")
 	}
+	a.CancelSendApproval(convID)
 	if err := a.convRepo.HardDelete(ctx, models.ConversationID(convID)); err != nil {
 		return fmt.Errorf("failed to hard delete conversation %s: %w", convID, err)
 	}

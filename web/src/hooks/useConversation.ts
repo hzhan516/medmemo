@@ -54,8 +54,15 @@ export function useConversation() {
   )
 
   const [error, setError] = useState<string | null>(null)
-  const { pendingFacts, rememberRequest, resolveFact, cancelFactConfirmation } =
-    useFactConfirmation(currentConversationId, setError)
+  const {
+    pendingFacts,
+    rememberRequest,
+    resolveFact,
+    cancelFactConfirmation,
+    pendingSend,
+    approveSend,
+    cancelSend,
+  } = useFactConfirmation(currentConversationId, setError)
 
   // 注册 Wails 流式事件监听
   // 所有事件按 conversation_id 路由到对应会话，消除 currentConversationId 闭包依赖
@@ -279,13 +286,6 @@ export function useConversation() {
         } as Parameters<typeof wails.sendMessageStream>[0]
         rememberRequest(request)
         await wails.sendMessageStream(request)
-
-        // 首条用户消息后异步生成标题（不阻塞流式输出）
-        if (history.filter((m) => m.role === 'user').length === 0) {
-          wails.generateTitle(convId, content.trim()).catch(() => {
-            // 标题生成失败静默处理，不影响对话流程
-          })
-        }
       } catch (e) {
         setLastMessageErrorForConversation(convId, String(e))
         setStreamingForConversation(convId, false)
@@ -432,6 +432,9 @@ export function useConversation() {
     pendingFacts,
     resolveFact,
     cancelFactConfirmation,
+    pendingSend,
+    approveSend,
+    cancelSend,
     reportComplianceFeedback: async (messageId: string, ruleID: string) => {
       const msg = messages.find((m) => m.id === messageId)
       if (!msg) return

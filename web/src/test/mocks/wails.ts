@@ -203,12 +203,6 @@ const defaultCheckEmergency = async (text: string): Promise<EmergencyResult> => 
   return { level: 'none', message: '', action: '' }
 }
 
-const defaultGenerateTitle = async (_convId: string, _userMessage: string): Promise<void> => {
-  setTimeout(() => {
-    EventsEmit('chat:title:generated', { conv_id: _convId, title: '模拟生成的标题' })
-  }, 50)
-}
-
 const defaultShowEmergencyDialog = async (_title: string, _message: string): Promise<void> => {}
 
 const defaultGetDisclaimerStatus = async (): Promise<DisclaimerStatus> => {
@@ -470,7 +464,8 @@ export const MockWailsApp = {
   CreateConversation: () => resolveHandler('CreateConversation', defaultCreateConversation)(),
   GetModels: () => resolveHandler('GetModels', defaultGetModels)(),
   CheckEmergency: (text: string) => resolveHandler('CheckEmergency', defaultCheckEmergency)(text),
-  GenerateTitle: (convId: string, msg: string) => resolveHandler('GenerateTitle', defaultGenerateTitle)(convId, msg),
+  CancelSendApproval: (convId: string) =>
+    resolveHandler('CancelSendApproval', async (_c: string): Promise<void> => {})(convId),
   ShowEmergencyDialog: (title: string, message: string) => resolveHandler('ShowEmergencyDialog', defaultShowEmergencyDialog)(title, message),
   GetDisclaimerStatus: () => resolveHandler('GetDisclaimerStatus', defaultGetDisclaimerStatus)(),
   AcceptDisclaimer: (version: string) => resolveHandler('AcceptDisclaimer', defaultAcceptDisclaimer)(version),

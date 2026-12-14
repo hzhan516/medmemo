@@ -275,7 +275,7 @@ export function SettingsPage() {
   const desensitizationLevels = [
     { id: 'standard' as const, label: '标准', icon: Shield, desc: '规则脱敏 + NER 模型识别' },
     { id: 'strict' as const, label: '严格', icon: ShieldCheck, desc: '三重脱敏兜底，最大程度保护' },
-    { id: 'off' as const, label: '关闭', icon: ShieldOff, desc: '不进行脱敏，明文传输' },
+    { id: 'off' as const, label: '关闭', icon: ShieldOff, desc: '仅限本机模型；发往远程模型时会拦截' },
   ]
 
   const retentionOptions = [

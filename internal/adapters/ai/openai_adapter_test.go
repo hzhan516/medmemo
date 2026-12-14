@@ -472,7 +472,7 @@ func TestOpenAIAdapter_doWithRetry_maxRetries3(t *testing.T) {
 	req, err := http.NewRequest(http.MethodPost, server.URL+"/v1/chat/completions", strings.NewReader(`{}`))
 	require.NoError(t, err)
 
-	_, err = adapter.doWithRetry(adapter.client, req)
+	_, err = adapter.doWithRetry(adapter.client, req, nil)
 	require.Error(t, err)
 	assert.Equal(t, 4, callCount) // 初始 1 次 + 3 次重试
 	assert.Contains(t, err.Error(), "请求过于频繁")

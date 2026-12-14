@@ -97,6 +97,7 @@ func (a *WailsApp) ListKnowledgeSnapshots() ([]KnowledgeSnapshotDTO, error) {
 
 // RestoreKnowledgeSnapshot 用历史版本替换当前知识库。
 func (a *WailsApp) RestoreKnowledgeSnapshot(id string) error {
+	defer a.voidApprovals()
 	ctx, cancel := context.WithTimeout(a.ctx, knowledgeMaintenanceTimeout)
 	defer cancel()
 	if err := a.knowledgeMaintenance.Restore(ctx, id); err != nil {

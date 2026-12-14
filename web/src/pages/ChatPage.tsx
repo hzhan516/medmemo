@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { ChatContainer } from '@/components/chat/ChatContainer'
 import { FactConfirmCard } from '@/components/chat/FactConfirmCard'
+import { SendConfirmCard } from '@/components/chat/SendConfirmCard'
 import { ChatInput, type ChatInputHandle } from '@/components/chat/ChatInput'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { Header } from '@/components/layout/Header'
@@ -35,6 +36,9 @@ export function ChatPage() {
     pendingFacts,
     resolveFact,
     cancelFactConfirmation,
+    pendingSend,
+    approveSend,
+    cancelSend,
   } = useConversation()
 
   const lastDeleted = useChatStore((s) => s.lastDeleted)
@@ -203,10 +207,21 @@ export function ChatPage() {
           />
         )}
 
+        {pendingSend && (
+          <SendConfirmCard
+            key={pendingSend.token}
+            send={pendingSend}
+            onSend={approveSend}
+            onCancel={cancelSend}
+          />
+        )}
+
         <ChatInput
           ref={chatInputRef}
           onSend={sendMessage}
-          onStop={pendingFacts.length > 0 ? cancelFactConfirmation : stopGeneration}
+          onStop={
+            pendingSend ? cancelSend : pendingFacts.length > 0 ? cancelFactConfirmation : stopGeneration
+          }
           onNewConversation={handleNewConversation}
           isLoading={isStreaming}
           blockedByEmergency={inputBlockedByEmergency}

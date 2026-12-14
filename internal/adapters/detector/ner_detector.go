@@ -4,6 +4,9 @@ package detector
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"sort"
 
 	"github.com/google/wire"
 	"github.com/hzhan516/medmemo/internal/infrastructure/onnx"
@@ -20,6 +23,11 @@ const defaultConfidenceThreshold float32 = 0.75
 // 尽量减少出网 PII。代价是精确率下降、可能过度遮蔽（P3 不可逆），
 // 并轻微影响 prompt 保真度；此权衡对严格级用户可接受，详见 docs/COMPLIANCE.md。
 const strictConfidenceThreshold float32 = 0.5
+
+const (
+	nerChunkRunes   = 300
+	nerOverlapRunes = 40
+)
 
 // ONNXNERDetector 基于 ONNX NER 模型的敏感信息检测器。
 // 将 hugot/DistilBERT 推理结果适配为 application/port.NERDetector 接口。
@@ -57,19 +65,57 @@ func NewStrictONNXNERDetector(engine *onnx.Engine) *StrictONNXNERDetector {
 }
 
 // Predict 执行 NER 推理并返回标准化实体列表。
-// 引擎不可用或推理出错时降级返回空列表，不阻断调用方流水线。
+// 引擎不可用或推理出错时返回错误：空列表只能表示“检测过、没有命中”。
 func (d *ONNXNERDetector) Predict(ctx context.Context, text string) ([]models.SensitiveEntity, error) {
 	if d.engine == nil || !d.engine.IsNERAvailable() {
-		return nil, nil
+		return nil, errors.New("ner engine not available")
 	}
-
-	spans, err := d.engine.Predict(ctx, text)
+	spans, err := predictChunked(ctx, text, d.engine.Predict)
 	if err != nil {
-		// 降级：推理失败时不报错，返回空列表让上层继续执行
-		return nil, nil
+		return nil, err
 	}
-
 	return filterSpansByThreshold(spans, d.threshold), nil
+}
+
+// predictChunked 分段推理：模型输入上限 512 token，超长文本会整段推理失败。
+// 中日韩文字约一字一 token，按字符数切分留有余量；重叠区避免实体被切断。
+func predictChunked(ctx context.Context, text string, predict func(context.Context, string) ([]onnx.EntitySpan, error)) ([]onnx.EntitySpan, error) {
+	runes := []rune(text)
+	var spans []onnx.EntitySpan
+	for from, offset := 0, 0; from < len(runes); from += nerChunkRunes - nerOverlapRunes {
+		to := min(from+nerChunkRunes, len(runes))
+		found, err := predict(ctx, string(runes[from:to]))
+		if err != nil {
+			return nil, fmt.Errorf("ner predict failed: %w", err)
+		}
+		for _, span := range found {
+			span.Start += offset
+			span.End += offset
+			spans = append(spans, span)
+		}
+		if to == len(runes) {
+			break
+		}
+		offset += len(string(runes[from : from+nerChunkRunes-nerOverlapRunes]))
+	}
+	return mergeOverlapping(text, spans), nil
+}
+
+// mergeOverlapping 合并重叠区内的重复命中；下游按区间从后向前替换，区间不能交叠。
+func mergeOverlapping(text string, spans []onnx.EntitySpan) []onnx.EntitySpan {
+	sort.Slice(spans, func(i, j int) bool { return spans[i].Start < spans[j].Start })
+	var merged []onnx.EntitySpan
+	for _, span := range spans {
+		last := len(merged) - 1
+		if last < 0 || span.Start >= merged[last].End {
+			merged = append(merged, span)
+			continue
+		}
+		merged[last].End = max(merged[last].End, span.End)
+		merged[last].Score = max(merged[last].Score, span.Score)
+		merged[last].Text = text[merged[last].Start:merged[last].End]
+	}
+	return merged
 }
 
 // filterSpansByThreshold 按置信度阈值过滤 NER 结果并归一化为敏感实体（纯函数）。

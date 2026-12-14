@@ -92,8 +92,8 @@ export function useWails() {
     return await WailsApp.CheckEmergency(text)
   }, [])
 
-  const generateTitle = useCallback(async (convId: string, userMessage: string): Promise<void> => {
-    return await WailsApp.GenerateTitle(convId, userMessage)
+  const cancelSendApproval = useCallback(async (convId: string): Promise<void> => {
+    return await WailsApp.CancelSendApproval(convId)
   }, [])
 
   const getDisclaimerStatus = useCallback(async (): Promise<DisclaimerStatus> => {
@@ -372,7 +372,7 @@ export function useWails() {
     testCompressionModel,
     getModels,
     checkEmergency,
-    generateTitle,
+    cancelSendApproval,
     getDisclaimerStatus,
     acceptDisclaimer,
     declineDisclaimer,

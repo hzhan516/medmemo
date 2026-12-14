@@ -153,6 +153,7 @@ func (a *WailsApp) ListKnowledgeDocuments() ([]KnowledgeDocumentDTO, error) {
 
 // DeleteKnowledgeDocument 删除指定知识库文档及其索引。
 func (a *WailsApp) DeleteKnowledgeDocument(id string) error {
+	defer a.voidApprovals()
 	if id == "" {
 		return fmt.Errorf("document id is required")
 	}

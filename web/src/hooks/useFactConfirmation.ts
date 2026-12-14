@@ -15,6 +15,15 @@ export type FactChoice = 'confirm' | 'update' | 'skip'
 
 type SendRequest = Parameters<ReturnType<typeof useWails>['sendMessageStream']>[0]
 
+/** 严格脱敏降级后，后端等待本人确认的一次性发送。 */
+export interface PendingSend {
+  ai_message_id: string
+  token: string
+  destination: { provider_id: string; provider: string; model: string; endpoint: string }
+  removed: string[]
+  preview: { role: string; content: string }[]
+}
+
 interface Pending {
   aiMessageId: string
   facts: PendingFact[]
@@ -31,6 +40,7 @@ export function useFactConfirmation(
   const wails = useWails()
   const [pending, setPending] = useState<Record<string, Pending>>({})
   const requests = useRef(new Map<string, SendRequest>())
+  const [sends, setSends] = useState<Record<string, PendingSend>>({})
 
   const stopWaiting = useCallback((convId: string, reason: string) => {
     const store = useChatStore.getState()
@@ -48,14 +58,14 @@ export function useFactConfirmation(
         }))
       }
     )
-    const offDeid = EventsOn('chat:deid:confirm', (p: { conversation_id: string }) => {
-      stopWaiting(p.conversation_id, '脱敏失败，已拦截发送，内容未发往云端')
+    const offDeid = EventsOn('chat:deid:confirm', (p: PendingSend & { conversation_id: string }) => {
+      setSends((all) => ({ ...all, [p.conversation_id]: p }))
     })
     return () => {
       offFacts()
       offDeid()
     }
-  }, [stopWaiting])
+  }, [])
 
   const rememberRequest = useCallback((request: SendRequest) => {
     requests.current.set(request.ai_message_id, request)
@@ -102,6 +112,51 @@ export function useFactConfirmation(
     stopWaiting(conversationId, '已取消本次发送')
   }, [conversationId, drop, stopWaiting])
 
+  const takeSend = useCallback(
+    (convId: string) => {
+      const current = sends[convId]
+      setSends((all) => {
+        const { [convId]: _removed, ...rest } = all
+        return rest
+      })
+      return current
+    },
+    [sends]
+  )
+
+  const approveSend = useCallback(async () => {
+    if (!conversationId) return
+    const current = takeSend(conversationId)
+    const request = current && requests.current.get(current.ai_message_id)
+    if (!current || !request) return
+    try {
+      await wails.sendMessageStream({ ...request, approval_token: current.token } as SendRequest)
+    } catch (e) {
+      logger.error('确认发送失败:', e)
+      stopWaiting(conversationId, String(e))
+      setError(String(e))
+    }
+  }, [conversationId, takeSend, wails, stopWaiting, setError])
+
+  const cancelSend = useCallback(async () => {
+    if (!conversationId || !takeSend(conversationId)) return
+    stopWaiting(conversationId, '已取消本次发送，内容未发往云端')
+    try {
+      await wails.cancelSendApproval(conversationId)
+    } catch (e) {
+      logger.error('取消发送失败:', e)
+    }
+  }, [conversationId, takeSend, wails, stopWaiting])
+
   const pendingFacts = (conversationId && pending[conversationId]?.facts) || []
-  return { pendingFacts, rememberRequest, resolveFact, cancelFactConfirmation }
+  const pendingSend = conversationId ? sends[conversationId] : undefined
+  return {
+    pendingFacts,
+    rememberRequest,
+    resolveFact,
+    cancelFactConfirmation,
+    pendingSend,
+    approveSend,
+    cancelSend,
+  }
 }

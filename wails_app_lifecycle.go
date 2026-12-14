@@ -194,6 +194,10 @@ func (a *WailsApp) waitForONNXReady() {
 
 // safeEventsEmit 安全地发射 Wails 事件，在测试环境（标准 context.Background）下静默跳过。
 func (a *WailsApp) safeEventsEmit(eventName string, data ...any) {
+	if a.eventSink != nil {
+		a.eventSink(eventName, data...)
+		return
+	}
 	if a.ctx == nil || a.ctx == context.Background() || a.ctx == context.TODO() {
 		return
 	}

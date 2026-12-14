@@ -127,6 +127,7 @@ func applyMemoryEdit(f *entity.ExtractedFact, edit MemoryEdit) error {
 
 // UpdateMemory 修改记忆内容并保留旧版本。
 func (a *WailsApp) UpdateMemory(factID string, edit MemoryEdit) (MemoryItem, error) {
+	defer a.voidApprovals()
 	ctx, cancel, err := a.curationContext()
 	if err != nil {
 		return MemoryItem{}, err
@@ -279,6 +280,7 @@ func (a *WailsApp) GetDeletedMemories() ([]MemoryItem, error) {
 
 // RestoreMemory 从回收站恢复记忆。
 func (a *WailsApp) RestoreMemory(factID string) error {
+	defer a.voidApprovals()
 	ctx, cancel, err := a.curationContext()
 	if err != nil {
 		return err
@@ -298,6 +300,7 @@ func (a *WailsApp) RestoreMemory(factID string) error {
 
 // PurgeMemory 永久擦除回收站中的记忆。
 func (a *WailsApp) PurgeMemory(factID string) error {
+	defer a.voidApprovals()
 	ctx, cancel, err := a.curationContext()
 	if err != nil {
 		return err

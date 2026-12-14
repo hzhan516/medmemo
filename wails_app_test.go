@@ -352,7 +352,9 @@ func TestWailsApp_SendMessage_RequestMapping(t *testing.T) {
 	comp := wailsNewTestComplianceChecker(t, wailsMustEmptyRulesPath(t))
 	factory := &wailsMockLLMClientFactory{client: mock}
 	store := newMockProviderStore()
+	require.NoError(t, store.Create(t.Context(), &models.ProviderConfig{ID: "test-provider", APIHost: "https://api.example.com"}))
 	orch := usecase.NewChatOrchestrator(usecase.ChatOrchestratorDeps{
+		DeidPipeline:         wailsPassthroughDeidentifier{},
 		LLMFactory:           factory,
 		ProviderStore:        store,
 		Compliance:           comp,
@@ -389,6 +391,7 @@ func TestWailsApp_SendMessage_ErrorPropagation(t *testing.T) {
 	factory := &wailsMockLLMClientFactory{client: mock}
 	store := newMockProviderStore()
 	orch := usecase.NewChatOrchestrator(usecase.ChatOrchestratorDeps{
+		DeidPipeline:         wailsPassthroughDeidentifier{},
 		LLMFactory:           factory,
 		ProviderStore:        store,
 		Compliance:           comp,
@@ -664,4 +667,11 @@ func TestSkipUpdateVersion_NilService(t *testing.T) {
 	err := app.SkipUpdateVersion("v1.0.0")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "updater service not initialized")
+}
+
+// wailsPassthroughDeidentifier 表示检测成功且没有命中。
+type wailsPassthroughDeidentifier struct{}
+
+func (wailsPassthroughDeidentifier) Execute(_ context.Context, raw string, _ models.DesensitizationLevel) (models.DeidentifyResult, error) {
+	return models.DeidentifyResult{SafeText: raw}, nil
 }

@@ -22,6 +22,10 @@ export function CancelOAuthDeviceFlow(arg1) {
   return window['go']['main']['WailsApp']['CancelOAuthDeviceFlow'](arg1);
 }
 
+export function CancelSendApproval(arg1) {
+  return window['go']['main']['WailsApp']['CancelSendApproval'](arg1);
+}
+
 export function CheckEmergency(arg1) {
   return window['go']['main']['WailsApp']['CheckEmergency'](arg1);
 }
@@ -104,10 +108,6 @@ export function EnsureOllamaAndSmolLM2() {
 
 export function EstimateContextUsage(arg1) {
   return window['go']['main']['WailsApp']['EstimateContextUsage'](arg1);
-}
-
-export function GenerateTitle(arg1, arg2) {
-  return window['go']['main']['WailsApp']['GenerateTitle'](arg1, arg2);
 }
 
 export function GetCompressionSettings() {

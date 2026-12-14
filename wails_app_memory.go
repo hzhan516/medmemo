@@ -158,6 +158,7 @@ func (a *WailsApp) GetMemoryByID(factID string) (MemoryItem, error) {
 
 // DeleteMemory 把记忆移入回收站；它立即退出所有读取与召回路径。
 func (a *WailsApp) DeleteMemory(factID string) error {
+	defer a.voidApprovals()
 	if err := a.requireAuth(); err != nil {
 		return fmt.Errorf("requireAuth failed: %w", err)
 	}
@@ -238,6 +239,7 @@ func (a *WailsApp) GetPendingReviews(limit int, offset int) ([]MemoryItem, error
 
 // ApproveFact 审核通过指定事实。
 func (a *WailsApp) ApproveFact(factID string) error {
+	defer a.voidApprovals()
 	if err := a.requireAuth(); err != nil {
 		return fmt.Errorf("requireAuth failed: %w", err)
 	}
@@ -279,6 +281,7 @@ func (a *WailsApp) ApproveFact(factID string) error {
 
 // RejectFact 审核拒绝指定事实。
 func (a *WailsApp) RejectFact(factID string) error {
+	defer a.voidApprovals()
 	if err := a.requireAuth(); err != nil {
 		return fmt.Errorf("requireAuth failed: %w", err)
 	}
@@ -369,6 +372,7 @@ func (a *WailsApp) GetMemoriesBySession(sessionID string) ([]MemoryItem, error) 
 
 // SetMemoryInjectionEnabled 设置记忆注入全局开关。
 func (a *WailsApp) SetMemoryInjectionEnabled(enabled bool) error {
+	defer a.voidApprovals()
 	if err := a.requireAuth(); err != nil {
 		return fmt.Errorf("requireAuth failed: %w", err)
 	}
@@ -381,6 +385,7 @@ func (a *WailsApp) SetMemoryInjectionEnabled(enabled bool) error {
 
 // SetSessionMemoryInjection 设置指定会话的记忆注入开关。
 func (a *WailsApp) SetSessionMemoryInjection(sessionID string, enabled bool) error {
+	defer a.voidApprovals()
 	if err := a.requireAuth(); err != nil {
 		return fmt.Errorf("requireAuth failed: %w", err)
 	}

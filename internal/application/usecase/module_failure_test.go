@@ -35,7 +35,9 @@ func (r listingFacts) ListByStatus(context.Context, entity.FactStatus, int, int)
 func TestPreparePrompt_SurvivesPanickingRecallModules(t *testing.T) {
 	repo := oneDocumentRepo{title: "笔记"}
 	orch := NewChatOrchestrator(ChatOrchestratorDeps{
+		LLMFactory:      &mockLLMClientFactory{client: &mockLLMClient{}},
 		ProviderStore:   &mockProviderStore{provider: cloudProvider()},
+		DeidPipeline:    phoneMasker{},
 		MemoryRetriever: panickingMemories{},
 		KnowledgeSearch: NewKnowledgeSearchService(repo, NewKnowledgeTokenizer(), &panickingEmbedder{}, nil, DefaultRetrievalWeights()),
 		CitationBuilder: NewCitationBuilder(repo),

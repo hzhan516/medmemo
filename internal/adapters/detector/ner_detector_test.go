@@ -2,7 +2,9 @@ package detector
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/hzhan516/medmemo/internal/infrastructure/onnx"
 	"github.com/hzhan516/medmemo/pkg/models"
@@ -23,29 +25,40 @@ func TestONNXNERDetector_IsAvailable_NilEngine(t *testing.T) {
 	assert.False(t, det.IsAvailable())
 }
 
-// TestONNXNERDetector_Predict_NilEngine 验证 nil engine 时降级返回空列表。
+// TestONNXNERDetector_Predict_NilEngine 验证引擎缺失时报错，而不是返回“没有实体”。
 func TestONNXNERDetector_Predict_NilEngine(t *testing.T) {
-	det := NewONNXNERDetector(nil)
-	ctx := context.Background()
-
-	entities, err := det.Predict(ctx, "张三住北京")
-	require.NoError(t, err)
-	assert.Empty(t, entities)
+	_, err := NewONNXNERDetector(nil).Predict(context.Background(), "张三住北京")
+	require.Error(t, err)
 }
 
-// TestONNXNERDetector_Predict_UnavailableEngine 验证不可用引擎时降级返回空列表。
-func TestONNXNERDetector_Predict_UnavailableEngine(t *testing.T) {
-	// 创建一个不可用的 mock engine：无法直接 mock *onnx.Engine，
-	// 但可以通过 NewEngine 传无效路径获得 available=false 的引擎
-	// 由于 onnx 包已就绪，这里直接测试降级路径
-	// 注：实际测试依赖于 onnx.NewEngine 的行为，该函数在模型/库缺失时返回 available=false
-	// 为避免引入 onnx 包的具体依赖（可能触发 CGO），本测试仅验证 nil 情况
-	det := NewONNXNERDetector(nil)
-	ctx := context.Background()
+func TestPredictChunked_CoversTheWholeText(t *testing.T) {
+	text := strings.Repeat("好", 700) + "张三" + strings.Repeat("好", 100)
+	var longest int
+	spans, err := predictChunked(context.Background(), text, func(_ context.Context, chunk string) ([]onnx.EntitySpan, error) {
+		longest = max(longest, utf8.RuneCountInString(chunk))
+		at := strings.Index(chunk, "张三")
+		if at < 0 {
+			return nil, nil
+		}
+		return []onnx.EntitySpan{{Text: "张三", Label: "PER", Start: at, End: at + len("张三"), Score: 0.9}}, nil
+	})
 
-	entities, err := det.Predict(ctx, "任意文本")
 	require.NoError(t, err)
-	assert.Nil(t, entities)
+	assert.LessOrEqual(t, longest, nerChunkRunes)
+	require.Len(t, spans, 1)
+	assert.Equal(t, "张三", text[spans[0].Start:spans[0].End])
+}
+
+func TestPredictChunked_FailsWhenAnyChunkFails(t *testing.T) {
+	calls := 0
+	_, err := predictChunked(context.Background(), strings.Repeat("好", 700), func(context.Context, string) ([]onnx.EntitySpan, error) {
+		calls++
+		if calls == 2 {
+			return nil, assert.AnError
+		}
+		return nil, nil
+	})
+	require.ErrorIs(t, err, assert.AnError)
 }
 
 // TestMapNERLabel 验证 BIO 标签到中文实体类型的映射。

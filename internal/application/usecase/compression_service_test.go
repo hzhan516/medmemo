@@ -144,6 +144,7 @@ var _ port.LLMClient = (*recordingMockLLMClient)(nil)
 // cloudProviderStore 按 ID 返回固定 APIHost 的 provider。
 type cloudProviderStore struct {
 	apiHost string
+	kind    models.ProviderType
 }
 
 func (m *cloudProviderStore) Create(_ context.Context, _ *models.ProviderConfig) error { return nil }
@@ -153,7 +154,7 @@ func (m *cloudProviderStore) List(_ context.Context) ([]*models.ProviderConfig, 
 	return nil, nil
 }
 func (m *cloudProviderStore) Get(_ context.Context, id string) (*models.ProviderConfig, error) {
-	return &models.ProviderConfig{ID: id, APIHost: m.apiHost, ModelID: "test-model"}, nil
+	return &models.ProviderConfig{ID: id, Type: m.kind, APIHost: m.apiHost, ModelID: "test-model"}, nil
 }
 
 var _ port.ProviderStore = (*cloudProviderStore)(nil)
@@ -225,7 +226,7 @@ func TestApplyLLMSelfSummarize_Loopback_SkipDeid(t *testing.T) {
 		available: true,
 	}
 	deid := &transformMockDeidentifier{}
-	svc := newTestCompressionService(t, client, &cloudProviderStore{apiHost: "http://localhost:11434"}, deid)
+	svc := newTestCompressionService(t, client, &cloudProviderStore{apiHost: "http://localhost:11434", kind: models.ProviderOllama}, deid)
 
 	history := []models.Message{
 		{Role: models.RoleUser, Content: "你好"},
@@ -614,28 +615,6 @@ func TestFirstSentence_NoDelimiterTruncatesWithEllipsis(t *testing.T) {
 	text := strings.Repeat("a", 100)
 	got := firstSentence([]rune(text), 10)
 	require.Equal(t, strings.Repeat("a", 10)+"…", got)
-}
-
-// TestIsLoopbackProvider 验证本地回环 host 判断。
-func TestIsLoopbackProvider(t *testing.T) {
-	cases := []struct {
-		apiHost string
-		want    bool
-	}{
-		{"http://localhost:11434", true},
-		{"http://127.0.0.1:11434", true},
-		{"http://[::1]:11434", true},
-		{"https://api.moonshot.cn", false},
-		{"", false},
-		{"not-a-url", false},
-	}
-
-	for _, tt := range cases {
-		p := &models.ProviderConfig{APIHost: tt.apiHost}
-		assert.Equal(t, tt.want, isLoopbackProvider(p), "apiHost=%q", tt.apiHost)
-	}
-
-	require.False(t, isLoopbackProvider(nil))
 }
 
 // modelProviderStore 返回携带指定模型列表的 provider。

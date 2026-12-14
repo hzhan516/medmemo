@@ -28,17 +28,20 @@ type WailsApp struct {
 	disclaimerRepo   port.DisclaimerRepository
 	providerStore    port.ProviderStore
 	healthChecker    port.HealthChecker
-	titleGen         *usecase.TitleGenerator
 	updaterSvc       *updater.Service
 	secretStore      secret.Store
 	tokenRefreshSvc  *auth.TokenRefreshService
 	deviceFlowSvc    *auth.OAuthDeviceFlowService
 	streamMu         sync.Mutex
 	activeStreams    map[string]context.CancelFunc
+	streamSeq        uint64
 
 	// 本地回调服务器管理（每个 Device Flow 会话对应一个）
 	callbackServers map[string]*auth.LocalCallbackServer
 	callbackMu      sync.Mutex
+
+	// eventSink 仅供测试观察事件，生产环境为 nil
+	eventSink func(name string, data ...any)
 
 	// Ollama 操作互斥锁，防止并发启动/下载冲突
 	ollamaMu sync.Mutex
@@ -98,7 +101,6 @@ func NewWailsApp(
 	disclaimerRepo port.DisclaimerRepository,
 	providerStore port.ProviderStore,
 	healthChecker port.HealthChecker,
-	titleGen *usecase.TitleGenerator,
 	updaterSvc *updater.Service,
 	secretStore secret.Store,
 	tokenRefreshSvc *auth.TokenRefreshService,
@@ -129,7 +131,6 @@ func NewWailsApp(
 		disclaimerRepo:        disclaimerRepo,
 		providerStore:         providerStore,
 		healthChecker:         healthChecker,
-		titleGen:              titleGen,
 		updaterSvc:            updaterSvc,
 		secretStore:           secretStore,
 		tokenRefreshSvc:       tokenRefreshSvc,

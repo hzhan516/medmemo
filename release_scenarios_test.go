@@ -55,7 +55,11 @@ type scenarioProvider struct {
 }
 
 func (p *scenarioProvider) Get(context.Context, string) (*models.ProviderConfig, error) {
-	return &models.ProviderConfig{ID: "p", Type: p.kind, APIHost: "https://example.invalid"}, nil
+	host := "https://example.invalid"
+	if p.kind == models.ProviderOllama {
+		host = "http://127.0.0.1:11434"
+	}
+	return &models.ProviderConfig{ID: "p", Type: p.kind, APIHost: host}, nil
 }
 
 type noNames struct{}
