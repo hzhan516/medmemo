@@ -18,6 +18,9 @@ import (
 	"github.com/google/wire"
 )
 
+// ErrNotFound 表示密钥确实不存在，区别于存储读取失败。
+var ErrNotFound = errors.New("secret not found")
+
 // Store 密钥安全存储接口。
 type Store interface {
 	Set(key string, value []byte) error
@@ -109,7 +112,7 @@ func (s *KeyringStore) Get(key string) ([]byte, error) {
 				s.setFallback(fs)
 				return value, nil
 			}
-			return nil, fmt.Errorf("secret not found for key %s: %w", key, err)
+			return nil, fmt.Errorf("%w for key %s: %w", ErrNotFound, key, err)
 		}
 
 		fs, fallbackErr := s.ensureFallback()
@@ -118,7 +121,7 @@ func (s *KeyringStore) Get(key string) ([]byte, error) {
 		}
 		value, fallbackErr := fs.Get(key)
 		if fallbackErr != nil {
-			return nil, fmt.Errorf("keyring get failed for key %s and fallback get failed: %w", key, errors.Join(err, fallbackErr))
+			return nil, fmt.Errorf("keyring get failed for key %s and fallback get failed: %w (fallback: %v)", key, err, fallbackErr)
 		}
 		return value, nil
 	}
@@ -262,7 +265,7 @@ func (s *FileStore) Get(key string) ([]byte, error) {
 	encrypted, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("secret not found for key %s: %w", key, err)
+			return nil, fmt.Errorf("%w for key %s: %w", ErrNotFound, key, err)
 		}
 		return nil, fmt.Errorf("failed to read secret file: %w", err)
 	}

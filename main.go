@@ -85,21 +85,53 @@ func main() {
 
 	_ = ctx // 供后续 graceful shutdown 使用，当前由 cleanup 回调处理资源释放
 
+	if err := run(); err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "failed to start: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+// run 决定打开正常界面还是离线恢复界面。
+func run() error {
+	// 离线恢复入口必须早于会打开并迁移数据库的正常初始化
+	recovery, release, err := prepareRecovery()
+	if err != nil {
+		return err
+	}
+	// release 在启动失败时会换成独占锁
+	defer func() { _ = release() }()
+
+	if recovery.pending {
+		runWindow(recovery, recovery.startup)
+		return nil
+	}
+
 	// 初始化应用（通过 Wire 生成的 InitializeApp）
 	app, cleanup, err := InitializeApp()
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "failed to initialize app: %v\n", err)
-		os.Exit(1)
+		if release, err = recovery.enterStartupRecovery(release, err); err != nil {
+			release = func() error { return nil }
+			return fmt.Errorf("failed to open recovery: %w", err)
+		}
+		runWindow(recovery, recovery.startup)
+		return nil
 	}
 	defer cleanup()
 
 	fmt.Printf("MedMemo %s starting...\n", version)
+	runWindow(app.wailsApp, app.wailsApp.Startup)
+	return nil
+}
+
+// runWindow 启动桌面窗口，bound 是暴露给前端的唯一对象。
+func runWindow(bound any, onStartup func(context.Context)) {
 
 	// 平台策略：Linux 启用应用级窗口按钮（frameless）
 	appWindowControls := useAppWindowControls()
 
 	// 启动 Wails 桌面应用
-	err = wails.Run(&options.App{
+	err := wails.Run(&options.App{
 		Title:     "MedMemo",
 		Width:     1280,
 		Height:    800,
@@ -112,9 +144,9 @@ func main() {
 		Frameless:        appWindowControls,
 		CSSDragProperty:  "--wails-draggable",
 		CSSDragValue:     "drag",
-		OnStartup:        app.wailsApp.Startup,
+		OnStartup:        onStartup,
 		Bind: []interface{}{
-			app.wailsApp,
+			bound,
 		},
 	})
 	if err != nil {
@@ -177,6 +209,7 @@ func NewEmbeddingServiceAdapterWithVersion(engine ai.EmbeddingEngine) *ai.Embedd
 func NewApp(wa *WailsApp, sqlite *database.SQLCipherConnector, _ *pipeline.DeidentifyPipeline, healthChecker port.HealthChecker, engine *onnx.Engine) (*App, func(), error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	sqlite.AppVersion = version
 	if err := sqlite.Migrate(ctx); err != nil {
 		return nil, nil, fmt.Errorf("database migration failed: %w", err)
 	}

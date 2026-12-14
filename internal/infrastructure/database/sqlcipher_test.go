@@ -11,7 +11,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	_ "modernc.org/sqlite"
+
+	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
 )
 
 // setHomeEnv 按平台设置用户主目录环境变量：Windows 使用 USERPROFILE，Unix 使用 HOME。
@@ -26,7 +29,8 @@ func setHomeEnv(t *testing.T, home string) {
 
 // mockSecretStore 是 secret.Store 的内存实现，用于测试。
 type mockSecretStore struct {
-	data map[string][]byte
+	data   map[string][]byte
+	getErr error
 }
 
 func newMockSecretStore() *mockSecretStore {
@@ -39,9 +43,12 @@ func (m *mockSecretStore) Set(key string, value []byte) error {
 }
 
 func (m *mockSecretStore) Get(key string) ([]byte, error) {
+	if m.getErr != nil {
+		return nil, m.getErr
+	}
 	v, ok := m.data[key]
 	if !ok {
-		return nil, fmt.Errorf("secret not found: %s", key)
+		return nil, fmt.Errorf("%w: %s", secret.ErrNotFound, key)
 	}
 	return v, nil
 }
@@ -335,12 +342,12 @@ func TestSQLCipherConnector_getOrCreateKey(t *testing.T) {
 	store := newMockSecretStore()
 
 	// 首次调用生成密钥
-	key1, err := getOrCreateKey(store)
+	key1, err := databaseKey(store, t.TempDir())
 	require.NoError(t, err)
 	require.Len(t, key1, 32)
 
 	// 二次调用复用同一密钥
-	key2, err := getOrCreateKey(store)
+	key2, err := databaseKey(store, t.TempDir())
 	require.NoError(t, err)
 	assert.Equal(t, key1, key2)
 }
@@ -350,7 +357,7 @@ func TestSQLCipherConnector_getOrCreateKey_InvalidLength(t *testing.T) {
 	store := newMockSecretStore()
 	store.data[dbKeyName] = []byte("short-key")
 
-	_, err := getOrCreateKey(store)
+	_, err := databaseKey(store, t.TempDir())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid length")
 }
@@ -398,25 +405,25 @@ func TestSQLCipherConnector_MigrateFromPlaintext_EmptyPlaintext(t *testing.T) {
 // TestResolveDataDir 验证数据目录解析的三种来源与相对路径回退。
 func TestResolveDataDir(t *testing.T) {
 	t.Run("explicit path is kept", func(t *testing.T) {
-		assert.Equal(t, "/tmp/medmemo-data", resolveDataDir("/tmp/medmemo-data"))
+		assert.Equal(t, "/tmp/medmemo-data", ResolveDataDir("/tmp/medmemo-data"))
 	})
 
 	t.Run("env var overrides empty", func(t *testing.T) {
 		t.Setenv("MEDMEMO_DATA_DIR", "/tmp/env-data")
-		assert.Equal(t, "/tmp/env-data", resolveDataDir(""))
+		assert.Equal(t, "/tmp/env-data", ResolveDataDir(""))
 	})
 
 	t.Run("default falls back to home .medmemo/data", func(t *testing.T) {
 		home := t.TempDir()
 		setHomeEnv(t, home)
-		got := resolveDataDir("")
+		got := ResolveDataDir("")
 		assert.Equal(t, home+"/.medmemo/data", got)
 	})
 
 	t.Run("relative path resolves against home", func(t *testing.T) {
 		home := t.TempDir()
 		setHomeEnv(t, home)
-		got := resolveDataDir("custom/data")
+		got := ResolveDataDir("custom/data")
 		assert.Equal(t, home+"/custom/data", got)
 	})
 }

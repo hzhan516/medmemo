@@ -4,9 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hzhan516/medmemo/internal/infrastructure/database"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/hzhan516/medmemo/internal/infrastructure/database"
+	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
 )
 
 // mockSecretStore 实现 secret.Store 接口，用于测试。
@@ -18,7 +20,7 @@ func (m *accuracyMockSecretStore) Get(key string) ([]byte, error) {
 	if v, ok := m.data[key]; ok {
 		return v, nil
 	}
-	return nil, assert.AnError
+	return nil, secret.ErrNotFound
 }
 
 func (m *accuracyMockSecretStore) Set(key string, value []byte) error {

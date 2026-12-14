@@ -466,6 +466,7 @@ export const MockWailsApp = {
   CheckEmergency: (text: string) => resolveHandler('CheckEmergency', defaultCheckEmergency)(text),
   RenameConversation: (convId: string, title: string) =>
     resolveHandler('RenameConversation', async (_c: string, _t: string): Promise<void> => {})(convId, title),
+  EnterRecovery: () => resolveHandler('EnterRecovery', async (): Promise<void> => {})(),
   CancelSendApproval: (convId: string) =>
     resolveHandler('CancelSendApproval', async (_c: string): Promise<void> => {})(convId),
   ShowEmergencyDialog: (title: string, message: string) => resolveHandler('ShowEmergencyDialog', defaultShowEmergencyDialog)(title, message),

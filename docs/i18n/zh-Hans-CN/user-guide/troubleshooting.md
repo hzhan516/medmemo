@@ -85,7 +85,8 @@
 **解决方案：**
 1. 升级前备份数据目录。
 2. 确保系统密钥链可访问（Linux：Secret Service / GNOME Keyring 正在运行）。
-3. 若迁移持续失败，请恢复备份并 [提交 Issue](https://github.com/hzhan516/medmemo/issues)。
+3. 升级失败时应用会进入离线恢复，见 [SECURITY](../SECURITY.md#升级快照与受保护回退)。
+4. 若迁移持续失败，请恢复备份并 [提交 Issue](https://github.com/hzhan516/medmemo/issues)。
 
 ---
 

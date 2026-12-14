@@ -85,3 +85,6 @@ coverage.html
 /.qoder/
 /.worktrees/
 /qodana.yaml
+
+# Old-release readers built by scripts/build/build-readback.sh
+/resources/readback/

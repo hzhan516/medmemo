@@ -259,6 +259,10 @@ func getOrCreateMasterKey(store secret.Store) ([]byte, error) {
 		return nil, fmt.Errorf("provider master key has invalid length %d, expected 32", len(key))
 	}
 
+	if !errors.Is(err, secret.ErrNotFound) {
+		return nil, fmt.Errorf("provider master key could not be read: %w", err)
+	}
+
 	key = make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		return nil, fmt.Errorf("failed to generate provider master key: %w", err)

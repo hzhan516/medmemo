@@ -7,17 +7,19 @@ import (
 	"fmt"
 	legacyrand "math/rand"
 	"math/rand/v2"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
+
+	"github.com/stretchr/testify/require"
+
 	"github.com/hzhan516/medmemo/internal/adapters/repository"
 	"github.com/hzhan516/medmemo/internal/application/usecase"
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 	"github.com/hzhan516/medmemo/internal/infrastructure/database"
-	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -34,7 +36,7 @@ func (k benchmarkKeys) Get(key string) ([]byte, error) {
 	if value, ok := k[key]; ok {
 		return value, nil
 	}
-	return nil, os.ErrNotExist
+	return nil, secret.ErrNotFound
 }
 func (k benchmarkKeys) Set(key string, value []byte) error { k[key] = value; return nil }
 func (k benchmarkKeys) Delete(key string) error            { delete(k, key); return nil }

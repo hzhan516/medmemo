@@ -12,7 +12,7 @@ Release candidates `rc.5` to `rc.13` are included in this entry.
 
 - A confirmation card before outdated health records are used: still about right, update, skip this time, or cancel the question.
 - Measurement time recorded separately from entry time, with a validity period per data type.
-- Encrypted copy of the database before a schema upgrade.
+- Verified, encrypted copy of the database before a schema upgrade, and offline recovery to roll back to it from Settings or after a failed start. The newer database is preserved for the recycle-bin period.
 - Failed memory extraction is retried three times, then listed on the memory page with a retry button.
 - Weights for keyword and vector knowledge search in `config.yaml`.
 

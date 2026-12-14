@@ -106,6 +106,10 @@ export function EnsureOllamaAndSmolLM2() {
   return window['go']['main']['WailsApp']['EnsureOllamaAndSmolLM2']();
 }
 
+export function EnterRecovery() {
+  return window['go']['main']['WailsApp']['EnterRecovery']();
+}
+
 export function EstimateContextUsage(arg1) {
   return window['go']['main']['WailsApp']['EstimateContextUsage'](arg1);
 }

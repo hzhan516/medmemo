@@ -64,7 +64,7 @@ export function SettingsPage() {
   const updateProvider = useProviderStore((s) => s.updateProvider)
   const removeProvider = useProviderStore((s) => s.removeProvider)
   const hasProvider = useProviderStore((s) => s.hasProvider)
-  const { saveAPIKey, createProvider, updateProvider: updateProviderApi, deleteProvider: deleteProviderApi, setUpdateSettings, getCompressionSettings, setCompressionSettings: setBackendCompressionSettings, testCompressionModel } = useWails()
+  const { saveAPIKey, createProvider, updateProvider: updateProviderApi, deleteProvider: deleteProviderApi, setUpdateSettings, getCompressionSettings, setCompressionSettings: setBackendCompressionSettings, testCompressionModel, enterRecovery } = useWails()
 
   const [toastMsg, setToastMsg] = useState<string | null>(null)
   const [compressionTestStatus, setCompressionTestStatus] = useState<'idle' | 'testing' | 'ok' | 'error'>('idle')
@@ -521,6 +521,22 @@ export function SettingsPage() {
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* 升级回退 */}
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">升级回退</p>
+              <p className="text-xs text-muted-foreground">
+                应用会退出，下次启动时在打开数据库之前进入离线恢复。
+              </p>
+              <button
+                className="px-3 py-1.5 rounded-md text-xs font-medium bg-muted text-muted-foreground hover:bg-accent"
+                onClick={() => {
+                  if (window.confirm('应用将退出。请重新打开应用进入离线恢复。继续？')) void enterRecovery()
+                }}
+              >
+                进入离线恢复
+              </button>
             </div>
           </div>
         </section>

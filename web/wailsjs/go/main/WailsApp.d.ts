@@ -58,6 +58,8 @@ export function EnableAutoRefresh(arg1:string):Promise<void>;
 
 export function EnsureOllamaAndSmolLM2():Promise<main.OllamaDetectResult>;
 
+export function EnterRecovery():Promise<void>;
+
 export function EstimateContextUsage(arg1:main.EstimateContextUsageRequest):Promise<main.ContextUsageResponse>;
 
 export function GetCompressionSettings():Promise<main.CompressionSettings>;

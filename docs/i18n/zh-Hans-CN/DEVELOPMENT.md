@@ -259,6 +259,7 @@ defer cancel()
 | `make test` | 运行带 race detector 与覆盖率的单元测试 | — |
 | `make test-integration` | 运行集成测试 | — |
 | `make test-e2e` | 运行端到端测试 | — |
+| `make test-readback` | 用旧版本代码写入并读回数据以测试回退；需要本地有 `v1.1.3` 与 `v1.1.10-rc.13` 标签 | `MEDMEMO_SMALL_FS=<很小的文件系统>` |
 | `make coverage` | 从 `coverage.out` 生成 `coverage.html` | — |
 | `make lint` | 全项目运行 `golangci-lint` | — |
 | `make fmt` | 格式化 Go 代码并自动修复前端 lint | — |

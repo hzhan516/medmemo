@@ -51,6 +51,14 @@ test:
 test-integration:
 	CGO_LDFLAGS="$(CGO_LDFLAGS_LINUX)" go test -race -tags=integration,ORT ./...
 
+# 用旧标签自身的代码写入并读回，验证受保护回退（需要本地有 v1.1.3 与 v1.1.10-rc.13 标签）
+test-readback:
+	@work=$$(mktemp -d) && trap 'rm -rf "$$work"' EXIT && \
+	bash scripts/build/build-readback.sh "$$work/readers" && \
+	bash scripts/build/build-readback.sh "$$work/seeders" internal/infrastructure/recovery/testdata/seed.go.txt && \
+	MEDMEMO_READBACK_DIR="$$work/readers" MEDMEMO_SEED_DIR="$$work/seeders" MEDMEMO_SMALL_FS="$${MEDMEMO_SMALL_FS:?mount a tiny filesystem and set MEDMEMO_SMALL_FS}" \
+	CGO_LDFLAGS="$(CGO_LDFLAGS_LINUX)" go test -tags=readback,ORT,webkit2_41 -v ./internal/infrastructure/recovery/
+
 # 运行 E2E 测试
 test-e2e:
 	go test -tags=e2e ./e2e/go/...

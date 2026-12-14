@@ -2,9 +2,10 @@ package main
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
+
+	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,7 +22,7 @@ func (m memoryKeyStore) Get(key string) ([]byte, error) {
 	if v, ok := m[key]; ok {
 		return v, nil
 	}
-	return nil, os.ErrNotExist
+	return nil, secret.ErrNotFound
 }
 func (m memoryKeyStore) Set(key string, value []byte) error { m[key] = value; return nil }
 func (m memoryKeyStore) Delete(key string) error            { delete(m, key); return nil }

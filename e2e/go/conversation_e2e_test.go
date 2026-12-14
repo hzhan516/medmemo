@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/hzhan516/medmemo/internal/adapters/repository"
 	"github.com/hzhan516/medmemo/internal/application"
 	"github.com/hzhan516/medmemo/internal/application/port"
@@ -18,8 +21,6 @@ import (
 	"github.com/hzhan516/medmemo/internal/infrastructure/database"
 	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
 	"github.com/hzhan516/medmemo/pkg/models"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // mockLLMClient 是 port.LLMClient 的手动 Mock 实现。
@@ -66,7 +67,7 @@ func (m *mockSecretStore) Set(key string, value []byte) error {
 func (m *mockSecretStore) Get(key string) ([]byte, error) {
 	v, ok := m.data[key]
 	if !ok {
-		return nil, fmt.Errorf("secret not found: %s", key)
+		return nil, fmt.Errorf("%w: %s", secret.ErrNotFound, key)
 	}
 	return v, nil
 }

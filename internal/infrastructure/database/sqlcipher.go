@@ -15,9 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
 	sqlite3 "github.com/mutecomm/go-sqlcipher"
 	"github.com/viant/sqlite-vec/engine"
+
+	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
 )
 
 func init() {
@@ -36,12 +37,15 @@ const busyTimeoutMS = 30000
 type SQLCipherConnector struct {
 	db   *sql.DB
 	path string
+	key  []byte
+	// AppVersion 写入快照来源记录
+	AppVersion string
 }
 
-// resolveDataDir 解析数据目录路径。
+// ResolveDataDir 解析数据目录路径。
 // 空值时优先从 MEDMEMO_DATA_DIR 环境变量读取，其次回退到 ~/.medmemo/data。
 // 相对路径会自动解析为绝对路径（以用户主目录为基准）。
-func resolveDataDir(dataDir string) string {
+func ResolveDataDir(dataDir string) string {
 	if dataDir == "" {
 		if envDir := os.Getenv("MEDMEMO_DATA_DIR"); envDir != "" {
 			dataDir = envDir
@@ -60,7 +64,7 @@ func resolveDataDir(dataDir string) string {
 // NewSQLCipherConnector 创建 SQLCipher 加密数据库连接。
 // 流程：获取主密钥 → 检测明文迁移 → 打开加密库 → 验证密钥 → 配置连接池。
 func NewSQLCipherConnector(dataDir string, store secret.Store) (*SQLCipherConnector, error) {
-	dataDir = resolveDataDir(dataDir)
+	dataDir = ResolveDataDir(dataDir)
 	if err := os.MkdirAll(dataDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create data directory: %w", err)
 	}
@@ -68,7 +72,7 @@ func NewSQLCipherConnector(dataDir string, store secret.Store) (*SQLCipherConnec
 	dbPath := filepath.Join(dataDir, "medmemo.db")
 
 	// 获取或生成 32 字节主密钥
-	key, err := getOrCreateKey(store)
+	key, err := databaseKey(store, dataDir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get database key: %w", err)
 	}
@@ -114,7 +118,7 @@ func NewSQLCipherConnector(dataDir string, store secret.Store) (*SQLCipherConnec
 		fmt.Printf("[SQLCipher] failed to chmod %s to 0600: %v\n", dbPath, err)
 	}
 
-	return &SQLCipherConnector{db: db, path: dbPath}, nil
+	return &SQLCipherConnector{db: db, path: dbPath, key: key}, nil
 }
 
 // DB 返回底层 *sql.DB，供 repository 层使用。
@@ -131,45 +135,77 @@ func (c *SQLCipherConnector) Close() error {
 }
 
 // Migrate 执行版本化数据库迁移，复用 SQLiteConnector 的 schema 逻辑。
+// 升级前必须先有一份校验通过的快照，否则不动原库。
 func (c *SQLCipherConnector) Migrate(ctx context.Context) error {
-	if err := c.backupBeforeUpgrade(ctx); err != nil {
+	snapshot, err := c.snapshotBeforeUpgrade(ctx)
+	if err != nil {
 		return fmt.Errorf("failed to back up database before upgrade: %w", err)
 	}
 	// SQLCipher 的 schema 和 SQLite 完全一致，直接复用现有迁移
-	return migrateSQLiteSchema(ctx, c.db)
+	if err := migrateSQLiteSchema(ctx, c.db); err != nil {
+		return err
+	}
+	return c.finishSnapshot(ctx, snapshot)
 }
 
-// backupBeforeUpgrade 在结构升级前留一份同密钥加密的副本，使升级可回退。
-// 只保留最近一份：更早的副本会让用户已删除的健康数据长期滞留。
-func (c *SQLCipherConnector) backupBeforeUpgrade(ctx context.Context) error {
+// snapshotBeforeUpgrade 返回本次升级对应快照的路径，无需升级时返回空。
+func (c *SQLCipherConnector) snapshotBeforeUpgrade(ctx context.Context) (string, error) {
 	var version int
 	if err := c.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return fmt.Errorf("failed to read schema version: %w", err)
+		return "", fmt.Errorf("failed to read schema version: %w", err)
 	}
-	if version == 0 || version >= migrations[len(migrations)-1].version {
-		return nil
+	latest := migrations[len(migrations)-1].version
+	if version == 0 {
+		return "", nil
 	}
-
+	// 上次升级中断时已有的快照更接近原始状态，沿用而不是在半途的库上另做一份
+	pending, err := c.unfinishedSnapshot(ctx, latest)
+	if err != nil || pending != "" || version >= latest {
+		return pending, err
+	}
 	target := fmt.Sprintf("%s.v%d.bak", c.path, version)
-	// 上次升级中断时已有的副本更接近原始状态，不覆盖
-	if _, err := os.Stat(target); err == nil {
-		return nil
-	} else if !os.IsNotExist(err) {
-		return fmt.Errorf("failed to check existing backup: %w", err)
+	if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+		// 同名文件未经验证不复用，也不覆盖
+		target = fmt.Sprintf("%s.v%d-%d.bak", c.path, version, time.Now().UnixNano())
 	}
+	manifest := Manifest{Kind: KindPreUpgrade, TargetVersion: latest, AppVersion: c.AppVersion}
+	err = writeSnapshot(ctx, filepath.Dir(c.path), target, c.key, manifest, func(partial string) error {
+		return c.copyWhileWriteLocked(ctx, partial)
+	})
+	if err != nil {
+		return "", err
+	}
+	return target, nil
+}
 
-	// 先写临时文件再改名，避免中断后把残缺文件当成备份
-	partial := target + ".partial"
-	if err := os.Remove(partial); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("failed to remove partial backup: %w", err)
+func (c *SQLCipherConnector) unfinishedSnapshot(ctx context.Context, latest int) (string, error) {
+	matches, err := filepath.Glob(c.path + ".v*.bak")
+	if err != nil {
+		return "", fmt.Errorf("failed to list backups: %w", err)
 	}
-	if err := c.copyWhileWriteLocked(ctx, partial); err != nil {
-		return fmt.Errorf("failed to copy database: %w", err)
+	for _, path := range matches {
+		m, err := VerifySnapshot(ctx, path, filepath.Dir(c.path), c.key)
+		if err == nil && !m.Completed && m.TargetVersion == latest {
+			return path, nil
+		}
 	}
-	if err := os.Rename(partial, target); err != nil {
-		return fmt.Errorf("failed to finalize backup: %w", err)
+	return "", nil
+}
+
+// finishSnapshot 在升级完成后标记快照，并只保留这一份：更早的副本会让已删除的健康数据长期滞留。
+func (c *SQLCipherConnector) finishSnapshot(ctx context.Context, path string) error {
+	if path == "" {
+		return nil
 	}
-	return removeOtherBackups(c.path, target)
+	m, err := VerifySnapshot(ctx, path, filepath.Dir(c.path), c.key)
+	if err != nil {
+		return fmt.Errorf("upgrade snapshot changed during the upgrade: %w", err)
+	}
+	m.Completed = true
+	if err := writeManifest(path, c.key, m); err != nil {
+		return fmt.Errorf("failed to record finished upgrade: %w", err)
+	}
+	return removeOtherBackups(c.path, path)
 }
 
 // copyWhileWriteLocked 持写锁复制数据库文件（密文原样复制）。
@@ -188,10 +224,11 @@ func (c *SQLCipherConnector) copyWhileWriteLocked(ctx context.Context, target st
 		_, unlockErr := conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
 		err = errors.Join(err, unlockErr)
 	}()
-	return copyPrivateFile(c.path, target)
+	return CopyPrivateFile(c.path, target)
 }
 
-func copyPrivateFile(source, target string) (err error) {
+// CopyPrivateFile 复制为仅本人可读的新文件并落盘，目标已存在时失败。
+func CopyPrivateFile(source, target string) (err error) {
 	in, err := os.Open(source)
 	if err != nil {
 		return fmt.Errorf("failed to open source: %w", err)
@@ -222,7 +259,7 @@ func removeOtherBackups(dbPath, keep string) error {
 		if path == keep {
 			continue
 		}
-		if err := os.Remove(path); err != nil {
+		if err := removeSnapshot(path); err != nil {
 			return fmt.Errorf("failed to remove old backup: %w", err)
 		}
 	}
@@ -248,22 +285,36 @@ func (c *SQLCipherConnector) PurgeBackupsBefore(cutoff time.Time) error {
 		if !info.ModTime().Before(cutoff) {
 			continue
 		}
-		if err := os.Remove(path); err != nil {
+		if err := removeSnapshot(path); err != nil {
 			return fmt.Errorf("failed to remove expired backup: %w", err)
 		}
 	}
-	return nil
+	// 保全副本按回退时承诺的日期清理，不受这里的回收站期限影响
+	return PurgePreserved(filepath.Dir(c.path), c.key, time.Now())
 }
 
-// getOrCreateKey 从 secret.Store 获取数据库密钥，不存在则生成并存储。
+// ErrKeyUnavailable 表示读不到已有数据的密钥。此时绝不生成替代密钥。
+var ErrKeyUnavailable = errors.New("database key unavailable")
+
+// databaseKey 读取数据库密钥；只有确认是全新初始化时才生成。
 // 密钥长度非 32 字节视为损坏，直接返回错误。
-func getOrCreateKey(store secret.Store) ([]byte, error) {
+func databaseKey(store secret.Store, dataDir string) ([]byte, error) {
 	key, err := store.Get(dbKeyName)
 	if err == nil {
 		if len(key) == 32 {
 			return key, nil
 		}
-		return nil, fmt.Errorf("database key in store has invalid length %d, expected 32", len(key))
+		return nil, fmt.Errorf("%w: stored key has invalid length %d", ErrKeyUnavailable, len(key))
+	}
+	if !errors.Is(err, secret.ErrNotFound) {
+		return nil, fmt.Errorf("%w: secret storage could not be read: %w", ErrKeyUnavailable, err)
+	}
+	existing, err := hasEncryptedData(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	if existing {
+		return nil, fmt.Errorf("%w: data exists but its key is missing", ErrKeyUnavailable)
 	}
 
 	// 生成 256 位随机密钥
@@ -271,12 +322,58 @@ func getOrCreateKey(store secret.Store) ([]byte, error) {
 	if _, err := rand.Read(key); err != nil {
 		return nil, fmt.Errorf("failed to generate database key: %w", err)
 	}
-
 	if err := store.Set(dbKeyName, key); err != nil {
 		return nil, fmt.Errorf("failed to store database key: %w", err)
 	}
-
 	return key, nil
+}
+
+// LoadKey 只读取密钥，供离线恢复使用。
+func LoadKey(store secret.Store) ([]byte, error) {
+	key, err := store.Get(dbKeyName)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrKeyUnavailable, err)
+	}
+	if len(key) != 32 {
+		return nil, fmt.Errorf("%w: stored key has invalid length %d", ErrKeyUnavailable, len(key))
+	}
+	return key, nil
+}
+
+// hasEncryptedData 判断是否存在需要原密钥才能读出的文件。明文旧库首次加密时本就没有密钥。
+func hasEncryptedData(dataDir string) (bool, error) {
+	for _, pattern := range []string{"medmemo.db", "medmemo.db.*", filepath.Join(RecoveryDir, "*.db")} {
+		matches, err := filepath.Glob(filepath.Join(dataDir, pattern))
+		if err != nil {
+			return false, fmt.Errorf("failed to inspect data directory: %w", err)
+		}
+		for _, path := range matches {
+			header, err := readHeader(path)
+			if err != nil {
+				return false, fmt.Errorf("failed to inspect existing data: %w", err)
+			}
+			if len(header) > 0 && string(header) != plaintextHeader {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+const plaintextHeader = "SQLite format 3\x00"
+
+func readHeader(path string) (header []byte, err error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	buffer := make([]byte, len(plaintextHeader))
+	n, err := io.ReadFull(file, buffer)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil, err
+	}
+	return buffer[:n], nil
 }
 
 // isPlaintextDB 检测数据库是否为明文 SQLite。

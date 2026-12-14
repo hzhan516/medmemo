@@ -60,6 +60,10 @@ export function useWails() {
     return await WailsApp.GetDeletedConversations()
   }, [])
 
+  const enterRecovery = useCallback(async (): Promise<void> => {
+    return await WailsApp.EnterRecovery()
+  }, [])
+
   const setDataRetentionDays = useCallback(async (days: number): Promise<void> => {
     return await WailsApp.SetDataRetentionDays(days)
   }, [])
@@ -369,6 +373,7 @@ export function useWails() {
     getConversations,
     getDeletedConversations,
     setDataRetentionDays,
+    enterRecovery,
     getConversationMessages,
     createConversation,
     getCompressionSettings,

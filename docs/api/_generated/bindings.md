@@ -188,6 +188,12 @@ Public methods exposed by `WailsApp` and callable from the frontend via `window.
 | `ListProviders` | `() ([]models.ProviderConfig, error)` | ListProviders 获取全部 Provider 配置列表。 |
 | `UpdateProvider` | `(config models.ProviderConfig) error` | UpdateProvider 更新已有 Provider 配置。 |
 
+## `wails_app_recovery.go`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `EnterRecovery` | `() error` | EnterRecovery 记录请求并退出；下次启动时在打开数据库之前进入离线恢复。 |
+
 ## `wails_app_title.go`
 
 | Method | Signature | Description |

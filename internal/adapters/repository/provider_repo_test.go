@@ -8,11 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hzhan516/medmemo/internal/infrastructure/secret"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/hzhan516/medmemo/internal/domain/entity"
 	"github.com/hzhan516/medmemo/internal/infrastructure/database"
 	"github.com/hzhan516/medmemo/pkg/models"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // mockSecretStore 是 secret.Store 的内存实现，用于测试。
@@ -32,7 +35,7 @@ func (m *mockSecretStore) Set(key string, value []byte) error {
 func (m *mockSecretStore) Get(key string) ([]byte, error) {
 	v, ok := m.data[key]
 	if !ok {
-		return nil, fmt.Errorf("secret not found: %s", key)
+		return nil, fmt.Errorf("%w: %s", secret.ErrNotFound, key)
 	}
 	return v, nil
 }

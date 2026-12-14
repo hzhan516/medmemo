@@ -259,6 +259,7 @@ Set `CGO_CFLAGS="-O2 -g -DHAVE_USLEEP=1"` when running `go build` or `go test` d
 | `make test` | Run unit tests with race detector and coverage | — |
 | `make test-integration` | Run integration tests | — |
 | `make test-e2e` | Run end-to-end tests | — |
+| `make test-readback` | Write and read data through old releases to test rollback; needs the `v1.1.3` and `v1.1.10-rc.13` tags | `MEDMEMO_SMALL_FS=<tiny filesystem>` |
 | `make coverage` | Generate `coverage.html` from `coverage.out` | — |
 | `make lint` | Run `golangci-lint` on the whole project | — |
 | `make fmt` | Format Go code and auto-fix frontend lint | — |
