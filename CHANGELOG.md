@@ -38,6 +38,7 @@ Release candidates `rc.5` to `rc.13` are included in this entry.
 
 - Requests are blocked when redaction fails at the standard level, and injected records and earlier turns are redacted too.
 - The de-identification level applies to local models as well as cloud models. `off` sends text as typed to any model; it is marked high-risk and asks for confirmation. Users who already had it off are asked once after upgrading.
+- The disclaimer states this exception (version 1.1), so everyone is asked to accept it again.
 - Fact extraction goes through redaction before reaching a cloud model.
 - Updates are refused without a matching checksum.
 
