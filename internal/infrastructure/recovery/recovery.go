@@ -343,8 +343,8 @@ func (s *Service) Confirm(ctx context.Context, token string) error {
 	if err := database.WriteFileAtomic(s.path(database.RecoveryDir, rolledBackFile), marker); err != nil {
 		return fmt.Errorf("could not record the rollback, nothing was changed: %w", err)
 	}
-	// 保全期间不认锁的旧客户端仍可能写入，切换前最后核对一次
-	if got, err := database.FileSHA256(current); err != nil || got != plan.currentSHA {
+	// 保全期间不认锁的旧客户端仍可能写入，切换前连同未提交日志再核对一次
+	if err := s.unchanged(ctx, plan, current); err != nil {
 		_, _, cleanupErr := s.resolveInterrupted()
 		return errors.Join(ErrPlanStale, err, cleanupErr)
 	}
