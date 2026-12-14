@@ -17,3 +17,14 @@ test('no build entry overrides the Go toolchain declared by go.mod', () => {
         /GOTOOLCHAIN\s*(\?=|=|:)\s*['"]?go\d/.test(fs.readFileSync(path.join(root, file), 'utf8')));
     assert.deepStrictEqual(pins, []);
 });
+
+// A floating tool version breaks the build as soon as upstream requires a newer
+// Go than go.mod declares.
+test('CI workflows install Go tools at a pinned version', () => {
+    const files = execFileSync('git', ['ls-files', '.github/workflows'], { cwd: root, encoding: 'utf8' })
+        .split('\n')
+        .filter(Boolean);
+    const floating = files.filter((file) =>
+        /go install \S+@latest/.test(fs.readFileSync(path.join(root, file), 'utf8')));
+    assert.deepStrictEqual(floating, []);
+});
