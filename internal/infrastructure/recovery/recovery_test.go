@@ -325,3 +325,15 @@ func TestStatus_RemovesExpiredCopiesWhileStillRolledBack(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, f.preserved(t))
 }
+
+// A copy cut off by a crash is still a full copy of health data.
+func TestStatus_RemovesPartialCopies(t *testing.T) {
+	f := newFixture(t)
+	partial := filepath.Join(f.dir, database.RecoveryDir, "preserved-1.db.partial")
+	require.NoError(t, os.WriteFile(partial, []byte("x"), 0o600))
+
+	_, err := f.service.Status(context.Background())
+
+	require.NoError(t, err)
+	assert.NoFileExists(t, partial)
+}

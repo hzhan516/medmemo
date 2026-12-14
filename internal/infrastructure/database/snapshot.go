@@ -154,6 +154,16 @@ func OpenEncrypted(path string, key []byte) (*sql.DB, error) {
 // PurgePreserved 删除承诺期限已到的保全副本。来源记录读不出的副本保留不动。
 // 应用未运行期间到期的副本在下次启动的定期清理中处理。
 func PurgePreserved(dataDir string, key []byte, now time.Time) error {
+	// 崩溃或断电留下的半成品是完整的健康数据副本，且永远不会被记录
+	partials, err := filepath.Glob(filepath.Join(dataDir, RecoveryDir, "preserved-*.db"+partialSuffix))
+	if err != nil {
+		return fmt.Errorf("failed to list partial copies: %w", err)
+	}
+	for _, path := range partials {
+		if err := removeIfPresent(path); err != nil {
+			return err
+		}
+	}
 	matches, err := filepath.Glob(filepath.Join(dataDir, RecoveryDir, "preserved-*.db"))
 	if err != nil {
 		return fmt.Errorf("failed to list preserved copies: %w", err)
