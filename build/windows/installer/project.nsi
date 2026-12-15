@@ -32,7 +32,8 @@ ManifestDPIAware true
 !insertmacro MUI_LANGUAGE "English"
 
 Name "${INFO_PRODUCTNAME}"
-OutFile "..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe"
+; release-assets-manifest.json, the updater and the release evidence all expect this name
+OutFile "..\..\bin\${INFO_PROJECTNAME}Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\MedMemo"
 ShowInstDetails show
 

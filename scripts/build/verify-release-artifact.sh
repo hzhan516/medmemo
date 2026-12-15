@@ -45,7 +45,7 @@ case "$PLATFORM" in
     ;;
   windows)
     verify_binary "build/bin/MedMemo.exe"
-    INSTALLER="build/bin/MedMemo-amd64-installer.exe"
+    INSTALLER="build/bin/MedMemoSetup.exe"
     if [ ! -f "$INSTALLER" ]; then
       echo "ERROR: Windows installer not found: $INSTALLER"
       exit 1

@@ -2,10 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
-const { tempDir, fakeGitHub, run, writeAssets, installerNames } = require('./testdata/release-fixtures');
+const { execFileSync, spawnSync } = require('child_process');
+const { root, tempDir, fakeGitHub, run, writeAssets, installerNames } = require('./testdata/release-fixtures');
 
 const TAG = 'v1.1.10';
+const RC_TAG = 'v1.1.10-rc.1';
 const VERIFY = 'scripts/build/verify-release-assets.sh';
 const API = 'scripts/build/release-api.sh';
 const RC = 'scripts/build/rc-tag.sh';
@@ -118,4 +119,38 @@ test('publishing never moves an RC tag that names another commit', (t) => {
     assert.strictEqual(repo.rc('publish', 'v1.1.10-rc.1', repo.second).status, 0);
     assert.notStrictEqual(repo.rc('publish', 'v1.1.10-rc.1', repo.first).status, 0);
     assert.match(repo.git('ls-remote', 'origin', 'refs/tags/v1.1.10-rc.1'), new RegExp(`^${repo.second}`));
+});
+
+// The file makensis writes for the Windows build, taken from the installer script itself.
+function nsisOutputName() {
+    const script = fs.readFileSync(path.join(root, 'build/windows/installer/project.nsi'), 'utf8');
+    const outFile = script.match(/^OutFile "(.+)"/m)[1];
+    return outFile.split('\\').pop().replace('${INFO_PROJECTNAME}', 'MedMemo').replace('${ARCH}', 'amd64');
+}
+
+// Lays out the parts of a Windows build/bin that the release pipeline inspects.
+function writeWindowsBuild(dir) {
+    const bin = path.join(dir, 'build', 'bin');
+    fs.mkdirSync(path.join(bin, 'resources/models/distilbert-ner'), { recursive: true });
+    fs.writeFileSync(path.join(bin, 'resources/models/distilbert-ner/model.onnx'), 'model');
+    fs.writeFileSync(path.join(bin, 'MedMemo.exe'), 'web/dist/index.html\nweb/dist/assets/index-abc.js\n');
+    fs.writeFileSync(path.join(bin, nsisOutputName()), 'installer');
+    return bin;
+}
+
+test('the Windows installer a build produces is verified and staged for release', (t) => {
+    const work = tempDir(t);
+    const windows = writeWindowsBuild(work);
+
+    const verified = spawnSync('bash', [path.join(root, 'scripts/build/verify-release-artifact.sh'), 'windows'], {
+        cwd: work,
+        encoding: 'utf8',
+    });
+    assert.strictEqual(verified.status, 0, verified.stdout + verified.stderr);
+
+    const others = writeAssets(tempDir(t), RC_TAG);
+    const staged = run('scripts/build/prepare-release-assets.sh', [
+        RC_TAG, path.join(work, 'release-assets'), others, windows, others, others,
+    ]);
+    assert.strictEqual(staged.status, 0, staged.stdout + staged.stderr);
 });
